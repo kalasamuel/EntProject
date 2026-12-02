@@ -1,8 +1,10 @@
 # React Application Functionality
 
 The React app preserves the 35 source pages and their local, frontend
-interactions. Operations requiring an account service, server, or database are
-presented as demos and do not claim remote persistence.
+interactions. Its existing operations do not claim remote persistence. A
+separate development backend for instructor video-to-lesson processing is
+documented in [`../backend/README.md`](../backend/README.md); it is not yet
+connected to the React app.
 
 ## Shared behavior
 

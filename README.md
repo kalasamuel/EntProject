@@ -15,9 +15,11 @@ npm run dev
 ```
 
 The development server serves the 35 legacy page routes, including direct
-`.html` paths. The SPA supports English and Luganda language controls. Form
-submissions, authentication, exports, and other data operations are local
-demos; there is no backend or persistent service.
+`.html` paths. The SPA supports English and Luganda language controls. Its
+existing forms, authentication, exports, and data operations remain local
+demos. A separate local prototype backend for instructor video-to-lesson
+processing is documented in [`backend/README.md`](./backend/README.md); it is
+not yet connected to the React UI.
 
 ## Build and test
 
@@ -28,6 +30,8 @@ npm test
 npm run build
 npm run test:e2e
 ```
+
+To run the instructor-processing backend, see [`backend/README.md`](./backend/README.md).
 
 Vitest covers React component behavior. Playwright covers route and
 interaction behavior, language controls, internal links/anchors, and the

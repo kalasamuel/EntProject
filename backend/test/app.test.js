@@ -177,6 +177,16 @@ test("supports editing and unpublishing a completed lesson", async (t) => {
   assert.equal(learnerResponse.status, 200);
   assert.equal((await learnerResponse.json()).lesson.courseId, "course-1");
 
+  const catalogResponse = await fetch(`${baseUrl}/api/learner/lessons`);
+  assert.equal(catalogResponse.status, 200);
+  assert.deepEqual((await catalogResponse.json()).lessons, [{
+    id: "published",
+    title: "Original title",
+    description: "",
+    courseId: "course-1",
+    createdAt: now,
+  }]);
+
   const patchResponse = await fetch(`${baseUrl}/api/instructor/lessons/published`, {
     method: "PATCH",
     headers: {

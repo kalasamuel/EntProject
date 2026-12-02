@@ -65,6 +65,9 @@ export function createDatabase(databasePath) {
   `);
   const selectById = connection.prepare("SELECT * FROM lessons WHERE id = ?");
   const selectAll = connection.prepare("SELECT * FROM lessons ORDER BY created_at DESC");
+  const selectPublished = connection.prepare(
+    "SELECT * FROM lessons WHERE status = 'published' ORDER BY created_at DESC",
+  );
   const updateStatus = connection.prepare(`
     UPDATE lessons
     SET status = ?, error = ?, progress = 0, progress_message = ?,
@@ -105,6 +108,9 @@ export function createDatabase(databasePath) {
     },
     listLessons() {
       return selectAll.all().map(mapLesson);
+    },
+    listPublishedLessons() {
+      return selectPublished.all().map(mapLesson);
     },
     listQueuedLessons() {
       return connection.prepare("SELECT id FROM lessons WHERE status = 'queued'").all();

@@ -232,6 +232,18 @@ export function createApp({ config, db, queue }) {
     });
   });
 
+  app.get("/api/learner/lessons", (_request, response) => {
+    response.json({
+      lessons: db.listPublishedLessons().map((lesson) => ({
+        id: lesson.id,
+        title: lesson.title,
+        description: lesson.description,
+        courseId: lesson.course_id,
+        createdAt: lesson.created_at,
+      })),
+    });
+  });
+
   app.get("/api/learner/lessons/:id/video", (request, response, next) => {
     const lesson = db.getLesson(request.params.id);
     if (!lesson || lesson.status !== "published") {

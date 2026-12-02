@@ -5,7 +5,12 @@ import { createLessonPipeline } from "../src/pipeline.js";
 const lessonContent = {
   title: "Safe browsing",
   objectives: ["Identify suspicious links."],
-  sections: [{ heading: "Check links", content: "Inspect links before opening." }],
+  sections: [{
+    heading: "Check links",
+    content: "Inspect links before opening.",
+    startTime: 0,
+    endTime: 2,
+  }],
   keyPoints: ["Use trusted websites."],
   quiz: [{
     question: "What should you inspect?",
@@ -85,6 +90,8 @@ test("publishes only after transcription, lesson generation, and translation fin
     "translating",
   ]);
   assert.equal(db.completed[0].lg.title, "lg:Safe browsing");
+  assert.equal(db.completed[0].en.sections[0].startTime, 0);
+  assert.equal(db.completed[0].lg.sections[0].endTime, 2);
   assert.equal(db.completed[1].lg[0].start, 0);
   assert.match(db.completed[2].lg, /lg:Check a link\./);
   assert.deepEqual(db.progress[0], [

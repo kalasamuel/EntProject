@@ -67,7 +67,7 @@ export function createLessonPipeline({
           currentStage = "generating";
           db.setStatus(lessonId, currentStage);
           englishLesson = await generator.generateLesson(englishSegments);
-          const lessonError = validateLessonContent(englishLesson);
+          const lessonError = validateLessonContent(englishLesson, englishSegments);
           if (lessonError) {
             throw new Error(`Generated lesson is invalid: ${lessonError}`);
           }

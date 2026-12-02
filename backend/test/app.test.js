@@ -122,7 +122,12 @@ test("supports editing and unpublishing a completed lesson", async (t) => {
     en: {
       title: "Safe browsing",
       objectives: ["Identify suspicious links."],
-      sections: [{ heading: "Check links", content: "Inspect links before opening." }],
+      sections: [{
+        heading: "Check links",
+        content: "Inspect links before opening.",
+        startTime: 0,
+        endTime: 2,
+      }],
       keyPoints: ["Use trusted websites."],
       quiz: [{
         question: "What should you inspect?",
@@ -134,7 +139,12 @@ test("supports editing and unpublishing a completed lesson", async (t) => {
     lg: {
       title: "Okwekuuma ku mutimbagano",
       objectives: ["Manya enyunzi eziteeberezebwa."],
-      sections: [{ heading: "Kebera enyunzi", content: "Kebera enyunzi nga tonnagiggulawo." }],
+      sections: [{
+        heading: "Kebera enyunzi",
+        content: "Kebera enyunzi nga tonnagiggulawo.",
+        startTime: 0,
+        endTime: 2,
+      }],
       keyPoints: ["Kozesa emikutu egyesigika."],
       quiz: [{
         question: "Kiki ky'olina okukebera?",
@@ -200,4 +210,76 @@ test("supports editing and unpublishing a completed lesson", async (t) => {
 
   const hiddenResponse = await fetch(`${baseUrl}/api/learner/lessons/published`);
   assert.equal(hiddenResponse.status, 404);
+});
+
+test("regenerates timed sections from the saved transcript without re-uploading", async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edtech-backend-test-"));
+  const uploadsDir = path.join(dataDir, "uploads");
+  const db = createDatabase(path.join(dataDir, "lessons.sqlite"));
+  const now = new Date().toISOString();
+  const english = {
+    title: "Safe browsing",
+    objectives: ["Identify suspicious links."],
+    sections: [{ heading: "Check links", content: "Inspect links before opening." }],
+    keyPoints: ["Use trusted websites."],
+    quiz: [{
+      question: "What should you inspect?",
+      options: ["The link", "Nothing"],
+      correctAnswerIndex: 0,
+      explanation: "Inspect the link before opening it.",
+    }],
+  };
+  const transcript = [{ start: 0, end: 4, text: "Check links before opening them." }];
+  db.createLesson({
+    id: "legacy",
+    title: "Safe browsing",
+    description: "",
+    courseId: "",
+    videoPath: path.join(uploadsDir, "legacy.mp4"),
+    status: "queued",
+    createdAt: now,
+    updatedAt: now,
+  });
+  db.completeLesson("legacy", {
+    en: english,
+    lg: { ...english, title: "Okwekuuma ku mutimbagano" },
+  }, {
+    en: transcript,
+    lg: transcript,
+  }, {
+    en: "WEBVTT",
+    lg: "WEBVTT",
+  });
+
+  const queued = [];
+  const app = createApp({
+    config: {
+      uploadsDir,
+      maxVideoBytes: 1024,
+      frontendOrigin: "http://localhost:5173",
+      instructorApiToken: token,
+    },
+    db,
+    queue: { enqueue: (id) => queued.push(id) },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const address = server.address();
+
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    db.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  const response = await fetch(`http://127.0.0.1:${address.port}/api/instructor/lessons/legacy/regenerate`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const payload = await response.json();
+
+  assert.equal(response.status, 202);
+  assert.equal(payload.lesson.status, "queued");
+  assert.deepEqual(queued, ["legacy"]);
+  assert.deepEqual(db.getLesson("legacy").transcript.en, transcript);
 });

@@ -1,4 +1,4 @@
-export function validateLessonContent(value) {
+export function validateLessonContent(value, transcriptSegments) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return "Lesson content must be an object.";
   }
@@ -16,10 +16,38 @@ export function validateLessonContent(value) {
     return "Lesson must have 1–12 sections.";
   }
 
+  let previousSectionEnd = -1;
   for (const section of value.sections) {
     if (!section || typeof section.heading !== "string" || !section.heading.trim()
         || typeof section.content !== "string" || !section.content.trim()) {
       return "Every section needs a heading and content.";
+    }
+    if (!Number.isFinite(section.startTime) || !Number.isFinite(section.endTime)
+        || section.startTime < 0 || section.endTime <= section.startTime
+        || section.startTime < previousSectionEnd) {
+      return "Every section needs valid, chronological start and end timestamps.";
+    }
+    previousSectionEnd = section.endTime;
+  }
+
+  if (transcriptSegments) {
+    if (!Array.isArray(transcriptSegments) || transcriptSegments.length === 0
+        || transcriptSegments.some((segment) => !Number.isFinite(segment.start)
+          || !Number.isFinite(segment.end) || segment.start < 0 || segment.end <= segment.start)) {
+      return "Transcript segments need valid start and end times.";
+    }
+    const transcriptStart = transcriptSegments.reduce(
+      (start, segment) => Math.min(start, segment.start),
+      Number.POSITIVE_INFINITY,
+    );
+    const transcriptEnd = transcriptSegments.reduce(
+      (end, segment) => Math.max(end, segment.end),
+      0,
+    );
+    if (value.sections.some((section) =>
+      section.startTime < transcriptStart - 1 || section.endTime > transcriptEnd + 1
+    )) {
+      return "Section timestamps must fit within the transcript timeline.";
     }
   }
 
@@ -60,8 +88,10 @@ export function buildLessonSchema() {
           properties: {
             heading: { type: "STRING" },
             content: { type: "STRING" },
+            startTime: { type: "NUMBER" },
+            endTime: { type: "NUMBER" },
           },
-          required: ["heading", "content"],
+          required: ["heading", "content", "startTime", "endTime"],
         },
       },
       keyPoints: { type: "ARRAY", items: { type: "STRING" } },
@@ -91,6 +121,8 @@ export function translateLessonContent(lesson, translations) {
     title: next(),
     objectives: lesson.objectives.map(() => next()),
     sections: lesson.sections.map((section) => ({
+      startTime: section.startTime,
+      endTime: section.endTime,
       heading: next(),
       content: next(),
     })),

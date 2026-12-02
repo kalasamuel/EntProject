@@ -147,6 +147,21 @@ export default function InstructorLessonWorkflow() {
     }
   }
 
+  async function regenerateTimedSections(lessonId) {
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`/api/instructor/lessons/${lessonId}/regenerate`, {
+        method: "POST",
+      });
+      await readResponse(response);
+      setNotice("Regenerating timed sections from the saved transcript; the video will not be transcribed again.");
+      await refreshLessons();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
   async function changePublishStatus(lesson) {
     setError("");
     setNotice("");
@@ -291,6 +306,9 @@ export default function InstructorLessonWorkflow() {
             const content = lesson.content?.[previewLanguage];
             const transcript = lesson.transcript?.[previewLanguage];
             const isProcessing = PROCESSING_STATUSES.has(lesson.status);
+            const needsTimedSections = lesson.content?.en?.sections?.some((section) =>
+              !Number.isFinite(section.startTime) || !Number.isFinite(section.endTime),
+            ) ?? false;
             const hasMeasuredProgress = isProcessing
               && lesson.status !== "generating"
               && Number.isFinite(lesson.progress)
@@ -308,6 +326,16 @@ export default function InstructorLessonWorkflow() {
                     )}
                   </div>
                   <div className="lesson-workflow__actions">
+                    {lesson.status === "published" && needsTimedSections && (
+                      <button
+                        className="btn btn-secondary"
+                        type="button"
+                        disabled={!lesson.transcript?.en?.length}
+                        onClick={() => regenerateTimedSections(lesson.id)}
+                      >
+                        Regenerate lesson with section times
+                      </button>
+                    )}
                     {lesson.status === "failed" && (
                       <button
                         className="btn btn-secondary"
@@ -342,6 +370,13 @@ export default function InstructorLessonWorkflow() {
                 </div>
 
                 {lesson.description && <p>{lesson.description}</p>}
+                {lesson.status === "published" && needsTimedSections && (
+                  <p className="lesson-workflow__hint">
+                    {lesson.transcript?.en?.length
+                      ? "Regenerating rebuilds the lesson and its timestamps from the saved transcript; the video will not be transcribed again."
+                      : "This older lesson has no saved transcript; upload the video again to add timed sections."}
+                  </p>
+                )}
                 {lesson.status === "failed" && lesson.failed_stage && (
                   <p className="lesson-workflow__hint">
                     Failed during {FAILED_STAGE_LABELS[lesson.failed_stage] || lesson.failed_stage}.
@@ -401,7 +436,12 @@ export default function InstructorLessonWorkflow() {
                     <ul>{content.objectives.map((objective) => <li key={objective}>{objective}</li>)}</ul>
                     {content.sections.map((section, index) => (
                       <section key={`${section.heading}-${index}`}>
-                        <h6>{section.heading}</h6>
+                        <h6>
+                          {section.heading}
+                          {Number.isFinite(section.startTime) && Number.isFinite(section.endTime)
+                            ? ` (${formatOffset(section.startTime)}–${formatOffset(section.endTime)})`
+                            : ""}
+                        </h6>
                         <p>{section.content}</p>
                       </section>
                     ))}

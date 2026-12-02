@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { LearnerHeader } from "../components/SiteHeaders.jsx";
@@ -442,11 +442,19 @@ function DemoLessonPage({ currentPath }) {
 function PublishedLessonPage({ currentPath, lessonId }) {
   const [lesson, setLesson] = useState(null);
   const [language, setLanguage] = useState("en");
+  const [activeSectionIndex, setActiveSectionIndex] = useState(0);
+  const [quizAnswers, setQuizAnswers] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const videoRef = useRef(null);
+  const pendingSeekRef = useRef(null);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setError("");
+    setLesson(null);
+    setQuizAnswers({});
     fetch(`/api/learner/lessons/${encodeURIComponent(lessonId)}`)
       .then(async (response) => {
         const payload = await response.json();
@@ -471,6 +479,42 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   }, [lessonId]);
 
   const content = lesson?.content?.[language] || lesson?.content?.en;
+  const answeredCount = content?.quiz?.filter((_, index) =>
+    quizAnswers[index] !== undefined,
+  ).length ?? 0;
+  const correctAnswerCount = content?.quiz?.reduce((score, question, index) =>
+    score + Number(quizAnswers[index] === question.correctAnswerIndex),
+  0) ?? 0;
+
+  function seekToSection(section, index) {
+    setActiveSectionIndex(index);
+    if (!Number.isFinite(section.startTime) || !videoRef.current) return;
+    if (videoRef.current.readyState >= 1) {
+      videoRef.current.currentTime = section.startTime;
+    } else {
+      pendingSeekRef.current = section.startTime;
+      videoRef.current.load();
+    }
+  }
+
+  function updateActiveSection() {
+    const currentTime = videoRef.current?.currentTime;
+    if (!Number.isFinite(currentTime) || !content) return;
+    const index = content.sections.findIndex((section) =>
+      Number.isFinite(section.startTime)
+      && Number.isFinite(section.endTime)
+      && currentTime >= section.startTime
+      && currentTime < section.endTime,
+    );
+    if (index >= 0) setActiveSectionIndex(index);
+  }
+
+  function chooseQuizAnswer(questionIndex, optionIndex) {
+    setQuizAnswers((current) => ({
+      ...current,
+      [questionIndex]: current[questionIndex] === optionIndex ? undefined : optionIndex,
+    }));
+  }
 
   return (
     <LearnerLayout currentPath={currentPath}>
@@ -489,71 +533,138 @@ function PublishedLessonPage({ currentPath, lessonId }) {
           </div>
         )}
         {content && lesson && (
-          <article className="card lesson-content">
-            <div className="cluster">
-              <span className="tag">Published lesson</span>
-              <label className="form-field">
-                <span className="form-label">Lesson language</span>
-                <select
-                  className="select-control"
-                  aria-label="Lesson language"
-                  value={language}
-                  onChange={(event) => setLanguage(event.target.value)}
-                >
-                  <option value="en">English</option>
-                  <option value="lg">Luganda</option>
-                </select>
-              </label>
-            </div>
-            <h1>{content.title}</h1>
-            {lesson.description && <p>{lesson.description}</p>}
-            <video
-              controls
-              preload="metadata"
-              src={lesson.videoUrl}
-              style={{ display: "block", maxWidth: "100%", margin: "1.5rem 0" }}
-            >
-              <track
-                kind="subtitles"
-                src={`/api/learner/lessons/${encodeURIComponent(lessonId)}/subtitles/${language}.vtt`}
-                srcLang={language}
-                label={language === "en" ? "English" : "Luganda"}
-                default
-              />
-            </video>
-            <h2>Learning objectives</h2>
-            <ul>
-              {content.objectives.map((objective) => <li key={objective}>{objective}</li>)}
-            </ul>
-            {content.sections.map((section) => (
-              <section key={section.heading}>
-                <h2>{section.heading}</h2>
-                <p>{section.content}</p>
-              </section>
-            ))}
-            <h2>Key points</h2>
-            <ul>
-              {content.keyPoints.map((point) => <li key={point}>{point}</li>)}
-            </ul>
-            <h2>Knowledge check</h2>
-            {content.quiz.map((question, index) => (
-              <section className="exercise" key={`${index}-${question.question}`}>
-                <h3>{question.question}</h3>
-                <ol>
-                  {question.options.map((option) => <li key={option}>{option}</li>)}
-                </ol>
-                <details>
-                  <summary>Show answer</summary>
-                  <p>{question.options[question.correctAnswerIndex]}</p>
-                  <p>{question.explanation}</p>
-                </details>
-              </section>
-            ))}
-          </article>
+          <div className="learner-video-lesson">
+            <aside className="card learner-section-menu">
+              <h2>Video sections</h2>
+              <nav className="learner-section-menu__list" aria-label="Video sections">
+                {content.sections.map((section, index) => (
+                  <button
+                    className="learner-section-menu__item"
+                    type="button"
+                    key={`${section.heading}-${index}`}
+                    aria-pressed={activeSectionIndex === index}
+                    disabled={!Number.isFinite(section.startTime)}
+                    onClick={() => seekToSection(section, index)}
+                  >
+                    <span>{Number.isFinite(section.startTime)
+                      ? formatLessonTime(section.startTime)
+                      : "Time unavailable"}</span>
+                    {section.heading}
+                  </button>
+                ))}
+              </nav>
+            </aside>
+            <article className="card lesson-content">
+              <div className="cluster">
+                <span className="tag">Published lesson</span>
+                <label className="form-field">
+                  <span className="form-label">Lesson language</span>
+                  <select
+                    className="select-control"
+                    aria-label="Lesson language"
+                    value={language}
+                    onChange={(event) => setLanguage(event.target.value)}
+                  >
+                    <option value="en">English</option>
+                    <option value="lg">Luganda</option>
+                  </select>
+                </label>
+              </div>
+              <h1>{content.title}</h1>
+              {lesson.description && <p>{lesson.description}</p>}
+              <video
+                ref={videoRef}
+                controls
+                preload="metadata"
+                src={lesson.videoUrl}
+                aria-label={`${content.title} video`}
+                onLoadedMetadata={() => {
+                  if (pendingSeekRef.current !== null && videoRef.current) {
+                    videoRef.current.currentTime = pendingSeekRef.current;
+                    pendingSeekRef.current = null;
+                  }
+                }}
+                onTimeUpdate={updateActiveSection}
+                style={{ display: "block", maxWidth: "100%", margin: "1.5rem 0" }}
+              >
+                <track
+                  kind="subtitles"
+                  src={`/api/learner/lessons/${encodeURIComponent(lessonId)}/subtitles/${language}.vtt`}
+                  srcLang={language}
+                  label={language === "en" ? "English" : "Luganda"}
+                  default
+                />
+              </video>
+              <h2>Learning objectives</h2>
+              <ul>
+                {content.objectives.map((objective) => <li key={objective}>{objective}</li>)}
+              </ul>
+              {content.sections.map((section, index) => (
+                <section key={`${section.heading}-${index}`}>
+                  <h2>{section.heading}</h2>
+                  <p className="learner-section-time">
+                    {Number.isFinite(section.startTime) && Number.isFinite(section.endTime)
+                      ? `${formatLessonTime(section.startTime)}–${formatLessonTime(section.endTime)}`
+                      : "Video timing unavailable"}
+                  </p>
+                  <p>{section.content}</p>
+                </section>
+              ))}
+              <h2>Key points</h2>
+              <ul>
+                {content.keyPoints.map((point) => <li key={point}>{point}</li>)}
+              </ul>
+              <h2>Knowledge check</h2>
+              <p role="status" aria-live="polite">
+                Score: {correctAnswerCount} / {content.quiz.length}
+                {" · "}
+                {answeredCount} of {content.quiz.length} answered
+              </p>
+              {content.quiz.map((question, index) => (
+                <section className="exercise" key={`${index}-${question.question}`}>
+                  <fieldset className="quiz-question">
+                    <legend>{question.question}</legend>
+                    <div className="quiz-choice-list">
+                      {question.options.map((option, optionIndex) => (
+                        <label className="quiz-choice" key={`${option}-${optionIndex}`}>
+                          <input
+                            type="checkbox"
+                            name={`quiz-question-${index}`}
+                            checked={quizAnswers[index] === optionIndex}
+                            onChange={() => chooseQuizAnswer(index, optionIndex)}
+                          />
+                          <span>{option}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {quizAnswers[index] !== undefined && (
+                    quizAnswers[index] === question.correctAnswerIndex ? (
+                      <p className="quiz-feedback quiz-feedback--correct" role="status">
+                        Correct answer: {question.options[question.correctAnswerIndex]}.
+                        {" "}{question.explanation}
+                      </p>
+                    ) : (
+                      <p className="quiz-feedback" role="status">
+                        Not quite. Try another option.
+                      </p>
+                    )
+                  )}
+                </section>
+              ))}
+            </article>
+          </div>
         )}
       </main>
     </LearnerLayout>
   );
+}
+
+function formatLessonTime(seconds) {
+  const totalSeconds = Math.floor(seconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainder = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}:${remainder}`;
 }
 
 export function LessonPage({ currentPath }) {

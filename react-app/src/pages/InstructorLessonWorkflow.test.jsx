@@ -69,7 +69,12 @@ describe("instructor video lesson workflow", () => {
         en: {
           title: "Safe browsing",
           objectives: ["Identify risky links."],
-          sections: [{ heading: "Check the link", content: "Inspect it before opening." }],
+          sections: [{
+            heading: "Check the link",
+            content: "Inspect it before opening.",
+            startTime: 0,
+            endTime: 2,
+          }],
           keyPoints: ["Pause before you click."],
           quiz: [{
             question: "What should you check?",
@@ -81,7 +86,12 @@ describe("instructor video lesson workflow", () => {
         lg: {
           title: "Okwekuuma ku mutimbagano",
           objectives: ["Manya enyunzi ez'obulabe."],
-          sections: [{ heading: "Kebera enyunzi", content: "Gikebere nga tonnagiggulawo." }],
+          sections: [{
+            heading: "Kebera enyunzi",
+            content: "Gikebere nga tonnagiggulawo.",
+            startTime: 0,
+            endTime: 2,
+          }],
           keyPoints: ["Sooka olowooze nga tonnanyiga."],
           quiz: [{
             question: "Kiki ky'olina okukebera?",
@@ -169,5 +179,40 @@ describe("instructor video lesson workflow", () => {
     expect(fetchMock.mock.calls[1][1].method).toBe("POST");
     expect(await screen.findByRole("progressbar", { name: "Queued progress" }))
       .toBeInTheDocument();
+  });
+
+  it("regenerates section timestamps from a published lesson's saved transcript", async () => {
+    const lesson = {
+      id: "legacy-lesson",
+      title: "Safe browsing",
+      status: "published",
+      transcript: { en: [{ start: 0, end: 5, text: "Check links." }] },
+      content: {
+        en: {
+          title: "Safe browsing",
+          objectives: ["Identify risky links."],
+          sections: [{ heading: "Check links", content: "Inspect before opening." }],
+          keyPoints: ["Pause before you click."],
+          quiz: [],
+        },
+      },
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ lessons: [lesson] }))
+      .mockResolvedValueOnce(jsonResponse({
+        lesson: { ...lesson, status: "queued" },
+      }, 202))
+      .mockResolvedValueOnce(jsonResponse({
+        lessons: [{ ...lesson, status: "queued" }],
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InstructorLessonWorkflow />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Regenerate lesson with section times" }));
+    expect(await screen.findByText(
+      "Regenerating timed sections from the saved transcript; the video will not be transcribed again.",
+    )).toHaveAttribute("role", "status");
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/instructor/lessons/legacy-lesson/regenerate");
+    expect(fetchMock.mock.calls[1][1].method).toBe("POST");
   });
 });

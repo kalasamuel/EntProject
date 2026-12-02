@@ -10,7 +10,12 @@ import { toWebVtt } from "../src/subtitles.js";
 const lesson = {
   title: "Digital safety",
   objectives: ["Recognize suspicious links."],
-  sections: [{ heading: "Check the sender", content: "Review the sender address." }],
+  sections: [{
+    heading: "Check the sender",
+    content: "Review the sender address.",
+    startTime: 4.5,
+    endTime: 12,
+  }],
   keyPoints: ["Do not share passwords."],
   quiz: [{
     question: "What should you do with a suspicious link?",
@@ -37,8 +42,34 @@ test("translates content text without changing quiz answer indices", () => {
 
   assert.equal(translated.title, "lg:Digital safety");
   assert.equal(translated.sections[0].heading, "lg:Check the sender");
+  assert.equal(translated.sections[0].startTime, 4.5);
+  assert.equal(translated.sections[0].endTime, 12);
   assert.equal(translated.quiz[0].correctAnswerIndex, 1);
   assert.equal(translated.quiz[0].options[1], "lg:Verify it first");
+});
+
+test("rejects missing or out-of-order section timestamps", () => {
+  assert.match(
+    validateLessonContent({
+      ...lesson,
+      sections: [{ heading: "Untimed", content: "No video timing." }],
+    }),
+    /timestamps/,
+  );
+  assert.match(
+    validateLessonContent({
+      ...lesson,
+      sections: [
+        { ...lesson.sections[0], startTime: 4, endTime: 12 },
+        { ...lesson.sections[0], startTime: 11, endTime: 15 },
+      ],
+    }),
+    /chronological/,
+  );
+  assert.match(
+    validateLessonContent(lesson, [{ start: 13, end: 15, text: "Later speech." }]),
+    /transcript timeline/,
+  );
 });
 
 test("builds timestamped WebVTT subtitles", () => {

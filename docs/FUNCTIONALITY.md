@@ -32,6 +32,10 @@ workflow backed by the development service in
 - My Learning tabs switch between in-progress, completed, and not-started
   course content.
 - Lesson and assessment selections provide immediate explanatory feedback.
+- Generated lesson quizzes use single-answer checkboxes, reveal feedback on
+  selection, and update the learner's score.
+- Published instructor video lessons appear in My Learning; generated section
+  timestamps power a left-side menu that seeks the video to a selected section.
 - Certificate preview opens and closes an accessible modal-style presentation.
 
 ## Instructor pages
@@ -41,7 +45,9 @@ workflow backed by the development service in
   shows animated activity and measured transcription/translation progress,
   previews generated lesson content in English or Luganda, retries failed
   jobs from the failed stage using saved earlier outputs, and lets instructors
-  publish or unpublish completed lessons.
+  publish or unpublish completed lessons. Gemini uses the timed transcript to
+  generate chronological video sections; older published lessons can regenerate
+  those sections from their saved transcripts.
 - During local development, the Vite proxy forwards API calls to the backend
   and adds the instructor token server-side from `backend/.env`. This is not a
   production authentication mechanism.

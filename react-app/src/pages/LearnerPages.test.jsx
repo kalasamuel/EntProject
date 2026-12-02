@@ -52,7 +52,12 @@ describe("learner published lessons", () => {
           en: {
             title: "Safe browsing",
             objectives: ["Identify risky links."],
-            sections: [{ heading: "Check the link", content: "Inspect it before opening." }],
+            sections: [{
+              heading: "Check the link",
+              content: "Inspect it before opening.",
+              startTime: 5,
+              endTime: 12,
+            }],
             keyPoints: ["Pause before you click."],
             quiz: [{
               question: "What should you check?",
@@ -64,7 +69,12 @@ describe("learner published lessons", () => {
           lg: {
             title: "Okwekuuma ku mutimbagano",
             objectives: ["Manya enyunzi ez'obulabe."],
-            sections: [{ heading: "Kebera enyunzi", content: "Gikebere nga tonnagiggulawo." }],
+            sections: [{
+              heading: "Kebera enyunzi",
+              content: "Gikebere nga tonnagiggulawo.",
+              startTime: 5,
+              endTime: 12,
+            }],
             keyPoints: ["Sooka olowooze nga tonnanyiga."],
             quiz: [{
               question: "Kiki ky'olina okukebera?",
@@ -88,6 +98,23 @@ describe("learner published lessons", () => {
 
     expect(await screen.findByRole("heading", { name: "Safe browsing" }))
       .toBeInTheDocument();
+    const video = screen.getByLabelText("Safe browsing video");
+    Object.defineProperty(video, "readyState", { configurable: true, value: 1 });
+    Object.defineProperty(video, "currentTime", {
+      configurable: true,
+      writable: true,
+      value: 0,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Check the link/ }));
+    expect(video.currentTime).toBe(5);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Nothing" }));
+    expect(screen.getByText("Not quite. Try another option.")).toBeInTheDocument();
+    expect(screen.getByText(/Score: 0 \/ 1/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "The link" }));
+    expect(screen.getByText(/Correct answer: The link/)).toBeInTheDocument();
+    expect(screen.getByText(/Score: 1 \/ 1/)).toBeInTheDocument();
+
     fireEvent.change(screen.getByRole("combobox", { name: "Lesson language" }), {
       target: { value: "lg" },
     });

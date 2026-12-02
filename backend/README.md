@@ -2,10 +2,11 @@
 
 This development backend accepts instructor video uploads, stores lesson/job
 data in SQLite, transcribes English audio with local `faster-whisper`, asks
-Gemini to generate structured English lesson content and a quiz, translates
-the lesson and transcript to Luganda with Gemini, and publishes only after
-every processing step succeeds. If `GOOGLE_TRANSLATE_API_KEY` is configured,
-Google Cloud Translation is used instead.
+Gemini to generate structured English lesson content, timestamped video
+sections, and a quiz, translates the lesson and transcript to Luganda with
+Gemini, and publishes only after every processing step succeeds. If
+`GOOGLE_TRANSLATE_API_KEY` is configured, Google Cloud Translation is used
+instead.
 
 It is a local prototype, not a production deployment. It uses a shared
 instructor bearer token, local disk storage, and a single-process job queue.
@@ -50,6 +51,11 @@ All instructor endpoints require `Authorization: Bearer <INSTRUCTOR_API_TOKEN>`.
 - `POST /api/instructor/lessons/:id/retry` — retry a failed processing job from
   its failed stage. Successful English transcription and lesson generation
   stages are saved and reused.
+- `POST /api/instructor/lessons/:id/regenerate` — add timestamps to a published
+  lesson that predates timed sections, reusing its saved transcript. This
+  rebuilds generated lesson and translated content but does not transcribe
+  the video again.
+- `GET /api/learner/lessons` — list published lessons.
 - `GET /api/learner/lessons/:id` — retrieve published lesson content.
 - `GET /api/learner/lessons/:id/video` — stream its video when published.
 - `GET /api/learner/lessons/:id/subtitles/:language.vtt` — fetch `en` or `lg`

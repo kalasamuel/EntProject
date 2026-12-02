@@ -7,7 +7,12 @@ import { createGoogleTranslateProvider } from "../src/providers/google-translate
 const lesson = {
   title: "Safe browsing",
   objectives: ["Identify suspicious links."],
-  sections: [{ heading: "Check links", content: "Inspect links before opening." }],
+  sections: [{
+    heading: "Check links",
+    content: "Inspect links before opening.",
+    startTime: 0,
+    endTime: 2,
+  }],
   keyPoints: ["Use trusted websites."],
   quiz: [{
     question: "What should you inspect?",
@@ -37,6 +42,11 @@ test("sends transcript to Gemini with a structured lesson schema and validates i
   const body = JSON.parse(request.options.body);
   assert.equal(body.generationConfig.responseMimeType, "application/json");
   assert.equal(body.generationConfig.responseSchema.properties.quiz.type, "ARRAY");
+  assert.match(body.systemInstruction.parts[0].text, /startTime and endTime/);
+  assert.deepEqual(
+    body.generationConfig.responseSchema.properties.sections.items.required,
+    ["heading", "content", "startTime", "endTime"],
+  );
 });
 
 test("translates in bounded batches to Luganda", async () => {

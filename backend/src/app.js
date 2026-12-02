@@ -212,6 +212,32 @@ export function createApp({ config, db, queue }) {
     response.status(202).json({ lesson: safeLesson(db.getLesson(lesson.id)) });
   });
 
+  app.post("/api/instructor/lessons/:id/regenerate", requireInstructor, (request, response) => {
+    const lesson = db.getLesson(request.params.id);
+    if (!lesson) {
+      response.status(404).json({ error: "Lesson not found." });
+      return;
+    }
+    if (lesson.status !== "published") {
+      response.status(409).json({ error: "Only published lessons can have their sections regenerated." });
+      return;
+    }
+    if (!Array.isArray(lesson.transcript?.en) || lesson.transcript.en.length === 0) {
+      response.status(409).json({ error: "This lesson has no saved transcript. Upload the video again to generate timed sections." });
+      return;
+    }
+    if (lesson.content?.en?.sections?.every((section) =>
+      Number.isFinite(section.startTime) && Number.isFinite(section.endTime)
+    )) {
+      response.status(409).json({ error: "This lesson already has timed sections." });
+      return;
+    }
+
+    db.setStatus(lesson.id, "queued");
+    queue.enqueue(lesson.id);
+    response.status(202).json({ lesson: safeLesson(db.getLesson(lesson.id)) });
+  });
+
   app.get("/api/learner/lessons/:id", (request, response) => {
     const lesson = db.getLesson(request.params.id);
     if (!lesson || lesson.status !== "published") {

@@ -1,0 +1,40 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const backendRoot = path.resolve(here, "..");
+
+function positiveInteger(value, name) {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new Error(`${name} must be a positive integer.`);
+  }
+  return parsed;
+}
+
+export function loadConfig(env = process.env) {
+  if (!env.INSTRUCTOR_API_TOKEN || env.INSTRUCTOR_API_TOKEN.length < 24
+      || env.INSTRUCTOR_API_TOKEN === "replace-with-a-long-random-local-token") {
+    throw new Error("INSTRUCTOR_API_TOKEN must contain at least 24 characters.");
+  }
+
+  const dataDir = path.resolve(backendRoot, env.DATA_DIR || "data");
+  return {
+    host: env.HOST || "127.0.0.1",
+    port: positiveInteger(env.PORT || "3001", "PORT"),
+    frontendOrigin: env.FRONTEND_ORIGIN || "http://localhost:5173",
+    instructorApiToken: env.INSTRUCTOR_API_TOKEN,
+    dataDir,
+    uploadsDir: path.join(dataDir, "uploads"),
+    databasePath: path.join(dataDir, "lessons.sqlite"),
+    maxVideoBytes: positiveInteger(env.MAX_VIDEO_BYTES || "524288000", "MAX_VIDEO_BYTES"),
+    maxProcessingChars: positiveInteger(env.MAX_PROCESSING_CHARS || "100000", "MAX_PROCESSING_CHARS"),
+    geminiApiKey: env.GEMINI_API_KEY || "",
+    geminiModel: env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+    googleTranslateApiKey: env.GOOGLE_TRANSLATE_API_KEY || "",
+    pythonBin: env.PYTHON_BIN || "python",
+    whisperModel: env.WHISPER_MODEL || "small.en",
+    whisperDevice: env.WHISPER_DEVICE || "cpu",
+    whisperComputeType: env.WHISPER_COMPUTE_TYPE || "int8",
+  };
+}

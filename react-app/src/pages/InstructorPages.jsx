@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { InstructorHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
+import InstructorLessonWorkflow from "./InstructorLessonWorkflow.jsx";
 import instructorStyles from "../styles/legacy/pages/instructor.css?inline";
 
 function InstructorLayout({ currentPath, children }) {
@@ -48,9 +49,14 @@ export function DashboardPage({ currentPath }) {
             </h1>
             <p>Here is a quick view of your teaching responsibilities.</p>
           </div>
-          <Link className="btn btn-primary" to="/pages/instructor/classes.html">
-            View my classes
-          </Link>
+          <div className="cluster">
+            <Link className="btn btn-secondary" to="/pages/instructor/classes.html#lesson-upload">
+              Add video lesson
+            </Link>
+            <Link className="btn btn-primary" to="/pages/instructor/classes.html">
+              View my classes
+            </Link>
+          </div>
         </div>
 
         <section className="summary-grid">
@@ -200,6 +206,8 @@ export function ClassesPage({ currentPath }) {
             <option value="upcoming">Upcoming</option>
           </select>
         </div>
+
+        <InstructorLessonWorkflow />
 
         <div className="instructor-grid">
           {visibleClasses.map((item) => (

@@ -1,8 +1,10 @@
 # React Application Functionality
 
 The React app preserves the 35 source pages and their local, frontend
-interactions. Operations requiring an account service, server, or database are
-presented as demos and do not claim remote persistence.
+interactions. Most existing operations do not claim remote persistence. The
+instructor classes page also provides a local prototype video-to-lesson
+workflow backed by the development service in
+[`../backend/README.md`](../backend/README.md).
 
 ## Shared behavior
 
@@ -30,11 +32,25 @@ presented as demos and do not claim remote persistence.
 - My Learning tabs switch between in-progress, completed, and not-started
   course content.
 - Lesson and assessment selections provide immediate explanatory feedback.
+- Generated lesson quizzes use single-answer checkboxes, reveal feedback on
+  selection, and update the learner's score.
+- Published instructor video lessons appear in My Learning; generated section
+  timestamps power a left-side menu that seeks the video to a selected section.
 - Certificate preview opens and closes an accessible modal-style presentation.
 
 ## Instructor pages
 
 - Class status controls filter the displayed classes.
+- The classes page uploads a video to the backend, displays processing status,
+  shows animated activity and measured transcription/translation progress,
+  previews generated lesson content in English or Luganda, retries failed
+  jobs from the failed stage using saved earlier outputs, and lets instructors
+  publish or unpublish completed lessons. Gemini uses the timed transcript to
+  generate chronological video sections; older published lessons can regenerate
+  those sections from their saved transcripts.
+- During local development, the Vite proxy forwards API calls to the backend
+  and adds the instructor token server-side from `backend/.env`. This is not a
+  production authentication mechanism.
 - Report export downloads a sample/demo CSV.
 - Role navigation connects dashboard, classes, class details, learner details,
   and reports.

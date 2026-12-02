@@ -37,28 +37,56 @@ export function createDatabase(databasePath) {
       transcript_json TEXT,
       subtitles_json TEXT,
       error TEXT,
+      failed_stage TEXT,
+      progress INTEGER NOT NULL DEFAULT 0,
+      progress_message TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS lessons_status_updated
       ON lessons(status, updated_at);
   `);
+  const lessonColumns = connection.prepare("PRAGMA table_info(lessons)").all();
+  if (!lessonColumns.some((column) => column.name === "progress")) {
+    connection.exec("ALTER TABLE lessons ADD COLUMN progress INTEGER NOT NULL DEFAULT 0");
+  }
+  if (!lessonColumns.some((column) => column.name === "progress_message")) {
+    connection.exec("ALTER TABLE lessons ADD COLUMN progress_message TEXT NOT NULL DEFAULT ''");
+  }
+  if (!lessonColumns.some((column) => column.name === "failed_stage")) {
+    connection.exec("ALTER TABLE lessons ADD COLUMN failed_stage TEXT");
+  }
 
   const insert = connection.prepare(`
     INSERT INTO lessons
-      (id, title, description, course_id, video_path, status, created_at, updated_at)
+      (id, title, description, course_id, video_path, status, progress_message, created_at, updated_at)
     VALUES
-      (@id, @title, @description, @courseId, @videoPath, @status, @createdAt, @updatedAt)
+      (@id, @title, @description, @courseId, @videoPath, @status, @progressMessage, @createdAt, @updatedAt)
   `);
   const selectById = connection.prepare("SELECT * FROM lessons WHERE id = ?");
   const selectAll = connection.prepare("SELECT * FROM lessons ORDER BY created_at DESC");
   const updateStatus = connection.prepare(`
-    UPDATE lessons SET status = ?, error = ?, updated_at = ? WHERE id = ?
+    UPDATE lessons
+    SET status = ?, error = ?, progress = 0, progress_message = ?,
+        failed_stage = CASE
+          WHEN ? = 'failed' THEN ?
+          WHEN ? = 'queued' THEN failed_stage
+          ELSE NULL
+        END,
+        updated_at = ?
+    WHERE id = ?
+  `);
+  const saveTranscript = connection.prepare(`
+    UPDATE lessons SET transcript_json = ?, updated_at = ? WHERE id = ?
+  `);
+  const saveEnglishLesson = connection.prepare(`
+    UPDATE lessons SET content_json = ?, updated_at = ? WHERE id = ?
   `);
   const complete = connection.prepare(`
     UPDATE lessons
     SET status = 'published', content_json = ?, transcript_json = ?,
-        subtitles_json = ?, error = NULL, updated_at = ?
+        subtitles_json = ?, error = NULL, failed_stage = NULL, progress = 100,
+        progress_message = 'Processing complete', updated_at = ?
     WHERE id = ?
   `);
   const updateDetails = connection.prepare(`
@@ -69,7 +97,7 @@ export function createDatabase(databasePath) {
 
   return {
     createLesson(lesson) {
-      insert.run(lesson);
+      insert.run({ ...lesson, progressMessage: "Queued for processing" });
       return mapLesson(selectById.get(lesson.id));
     },
     getLesson(id) {
@@ -84,12 +112,50 @@ export function createDatabase(databasePath) {
     requeueInterruptedLessons() {
       connection.prepare(`
         UPDATE lessons
-        SET status = 'queued', error = NULL, updated_at = ?
+        SET status = 'queued', error = NULL, progress = 0,
+            progress_message = 'Queued for processing', updated_at = ?
         WHERE status IN ('transcribing', 'generating', 'translating')
       `).run(new Date().toISOString());
     },
-    setStatus(id, status, error = null) {
-      updateStatus.run(status, error, new Date().toISOString(), id);
+    setStatus(id, status, error = null, failedStage = null) {
+      const progressMessages = {
+        queued: "Queued for processing",
+        transcribing: "Loading Whisper and transcribing audio",
+        generating: "Generating lesson sections and quiz",
+        translating: "Translating lesson and transcript to Luganda",
+        failed: error || "Processing failed",
+      };
+      updateStatus.run(
+        status,
+        error,
+        progressMessages[status] || status,
+        status,
+        failedStage,
+        status,
+        new Date().toISOString(),
+        id,
+      );
+    },
+    setProgress(id, progress, message) {
+      connection.prepare(`
+        UPDATE lessons
+        SET progress = ?, progress_message = ?, updated_at = ?
+        WHERE id = ?
+      `).run(progress, message, new Date().toISOString(), id);
+    },
+    saveEnglishTranscript(id, segments) {
+      saveTranscript.run(
+        JSON.stringify({ en: segments }),
+        new Date().toISOString(),
+        id,
+      );
+    },
+    saveEnglishLesson(id, lesson) {
+      saveEnglishLesson.run(
+        JSON.stringify({ en: lesson }),
+        new Date().toISOString(),
+        id,
+      );
     },
     completeLesson(id, content, transcript, subtitles) {
       complete.run(

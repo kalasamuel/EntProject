@@ -19,12 +19,37 @@ export function createLessonPipeline({
         throw new Error(`Lesson ${lessonId} does not exist.`);
       }
 
+      let currentStage = lesson.content?.en
+        ? "translating"
+        : lesson.transcript?.en
+          ? "generating"
+          : "transcribing";
+
       try {
-        db.setStatus(lessonId, "transcribing");
-        const englishSegments = await transcriber.transcribe(lesson.video_path);
+        let englishSegments = lesson.transcript?.en;
         if (!Array.isArray(englishSegments) || englishSegments.length === 0) {
-          throw new Error("No English speech was detected.");
+          currentStage = "transcribing";
+          db.setStatus(lessonId, currentStage);
+          englishSegments = await transcriber.transcribe(
+            lesson.video_path,
+            ({ percent, seconds, duration }) => {
+              const progress = Math.max(0, Math.min(99, Math.round(percent)));
+              const elapsed = Math.floor(seconds);
+              const total = Math.floor(duration);
+              const formatTime = (value) =>
+                `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
+              db.setProgress(
+                lessonId,
+                progress,
+                `Transcribing audio: ${formatTime(elapsed)} of ${formatTime(total)}`,
+              );
+            },
+          );
+          if (!Array.isArray(englishSegments) || englishSegments.length === 0) {
+            throw new Error("No English speech was detected.");
+          }
         }
+        db.setProgress(lessonId, 100, "Transcription complete");
         const transcriptCharacters = englishSegments.reduce(
           (total, segment) => total + (typeof segment.text === "string" ? segment.text.length : 0),
           0,
@@ -33,15 +58,24 @@ export function createLessonPipeline({
           throw new Error(`Transcript exceeds the ${maxProcessingChars}-character processing limit.`);
         }
         const englishSubtitles = toWebVtt(englishSegments);
-
-        db.setStatus(lessonId, "generating");
-        const englishLesson = await generator.generateLesson(englishSegments);
-        const lessonError = validateLessonContent(englishLesson);
-        if (lessonError) {
-          throw new Error(`Generated lesson is invalid: ${lessonError}`);
+        if (!lesson.transcript?.en) {
+          db.saveEnglishTranscript(lessonId, englishSegments);
         }
 
-        db.setStatus(lessonId, "translating");
+        let englishLesson = lesson.content?.en;
+        if (validateLessonContent(englishLesson)) {
+          currentStage = "generating";
+          db.setStatus(lessonId, currentStage);
+          englishLesson = await generator.generateLesson(englishSegments);
+          const lessonError = validateLessonContent(englishLesson);
+          if (lessonError) {
+            throw new Error(`Generated lesson is invalid: ${lessonError}`);
+          }
+          db.saveEnglishLesson(lessonId, englishLesson);
+        }
+
+        currentStage = "translating";
+        db.setStatus(lessonId, currentStage);
         const sourceValues = [
           ...englishSegments.map((segment) => segment.text),
           ...lessonTextValues(englishLesson),
@@ -50,7 +84,15 @@ export function createLessonPipeline({
         if (translationCharacters > maxProcessingChars) {
           throw new Error(`Lesson content exceeds the ${maxProcessingChars}-character translation limit.`);
         }
-        const translatedValues = await translator.translateMany(sourceValues);
+        const translatedValues = await translator.translateMany(sourceValues, {
+          onProgress: ({ completed, total, percent }) => {
+            db.setProgress(
+              lessonId,
+              Math.max(0, Math.min(99, Math.round(percent))),
+              `Translating to Luganda: ${completed} of ${total} text segments`,
+            );
+          },
+        });
         if (!Array.isArray(translatedValues) || translatedValues.length !== sourceValues.length
             || translatedValues.some((text) => typeof text !== "string" || !text.trim())) {
           throw new Error("Translation returned incomplete Luganda content.");
@@ -77,7 +119,7 @@ export function createLessonPipeline({
 
         db.completeLesson(lessonId, content, transcript, subtitles);
       } catch (error) {
-        db.setStatus(lessonId, "failed", error.message);
+        db.setStatus(lessonId, "failed", error.message, currentStage);
         throw error;
       }
     },

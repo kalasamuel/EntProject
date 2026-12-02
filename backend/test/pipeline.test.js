@@ -16,17 +16,45 @@ const lessonContent = {
 };
 
 function fakeDatabase() {
-  const lesson = { id: "lesson-1", video_path: "video.mp4" };
+  let lesson = { id: "lesson-1", video_path: "video.mp4" };
   const statuses = [];
+  const progress = [];
   let completed;
 
   return {
-    lesson,
+    get lesson() { return lesson; },
     statuses,
+    progress,
     get completed() { return completed; },
     getLesson: () => lesson,
-    setStatus: (_id, ...args) => statuses.push(args),
-    completeLesson: (_id, ...args) => { completed = args; },
+    setStatus: (_id, status, error = null, failedStage = null) => {
+      statuses.push([status, error, failedStage]);
+      lesson = {
+        ...lesson,
+        status,
+        error,
+        failed_stage: status === "failed"
+          ? failedStage
+          : status === "queued" ? lesson.failed_stage : null,
+      };
+    },
+    setProgress: (_id, ...args) => progress.push(args),
+    saveEnglishTranscript: (_id, segments) => {
+      lesson = { ...lesson, transcript: { en: segments } };
+    },
+    saveEnglishLesson: (_id, englishLesson) => {
+      lesson = { ...lesson, content: { en: englishLesson } };
+    },
+    completeLesson: (_id, ...args) => {
+      completed = args;
+      lesson = {
+        ...lesson,
+        status: "published",
+        content: args[0],
+        transcript: args[1],
+        subtitles: args[2],
+      };
+    },
   };
 }
 
@@ -35,11 +63,17 @@ test("publishes only after transcription, lesson generation, and translation fin
   const pipeline = createLessonPipeline({
     db,
     transcriber: {
-      transcribe: async () => [{ start: 0, end: 2, text: "Check a link." }],
+      transcribe: async (_path, onProgress) => {
+        onProgress({ percent: 42, seconds: 10, duration: 24 });
+        return [{ start: 0, end: 2, text: "Check a link." }];
+      },
     },
     generator: { generateLesson: async () => lessonContent },
     translator: {
-      translateMany: async (texts) => texts.map((text) => `lg:${text}`),
+      translateMany: async (texts, { onProgress }) => {
+        onProgress({ completed: 5, total: texts.length, percent: 50 });
+        return texts.map((text) => `lg:${text}`);
+      },
     },
   });
 
@@ -53,6 +87,11 @@ test("publishes only after transcription, lesson generation, and translation fin
   assert.equal(db.completed[0].lg.title, "lg:Safe browsing");
   assert.equal(db.completed[1].lg[0].start, 0);
   assert.match(db.completed[2].lg, /lg:Check a link\./);
+  assert.deepEqual(db.progress[0], [
+    42,
+    "Transcribing audio: 0:10 of 0:24",
+  ]);
+  assert.match(db.progress.at(-1)[1], /Translating to Luganda/);
 });
 
 test("marks a lesson failed and does not publish when transcription fails", async () => {
@@ -66,5 +105,92 @@ test("marks a lesson failed and does not publish when transcription fails", asyn
 
   await assert.rejects(pipeline.process("lesson-1"), /Whisper unavailable/);
   assert.equal(db.completed, undefined);
-  assert.deepEqual(db.statuses.at(-1), ["failed", "Whisper unavailable"]);
+  assert.deepEqual(db.statuses.at(-1), ["failed", "Whisper unavailable", "transcribing"]);
+});
+
+test("retries failed lesson generation without transcribing the video again", async () => {
+  const db = fakeDatabase();
+  let transcriptionCalls = 0;
+  let generationCalls = 0;
+  let translationCalls = 0;
+  const pipeline = createLessonPipeline({
+    db,
+    transcriber: {
+      transcribe: async () => {
+        transcriptionCalls += 1;
+        return [{ start: 0, end: 2, text: "Check a link." }];
+      },
+    },
+    generator: {
+      generateLesson: async () => {
+        generationCalls += 1;
+        if (generationCalls === 1) {
+          throw new Error("Gemini is temporarily busy.");
+        }
+        return lessonContent;
+      },
+    },
+    translator: {
+      translateMany: async (texts) => {
+        translationCalls += 1;
+        return texts.map((text) => `lg:${text}`);
+      },
+    },
+  });
+
+  await assert.rejects(pipeline.process("lesson-1"), /temporarily busy/);
+  assert.equal(db.lesson.failed_stage, "generating");
+  assert.deepEqual(db.lesson.transcript.en, [{ start: 0, end: 2, text: "Check a link." }]);
+
+  db.setStatus("lesson-1", "queued");
+  await pipeline.process("lesson-1");
+
+  assert.equal(transcriptionCalls, 1);
+  assert.equal(generationCalls, 2);
+  assert.equal(translationCalls, 1);
+  assert.equal(db.lesson.status, "published");
+  assert.equal(db.lesson.failed_stage, null);
+});
+
+test("retries translation from saved English content", async () => {
+  const db = fakeDatabase();
+  let transcriptionCalls = 0;
+  let generationCalls = 0;
+  let translationCalls = 0;
+  const pipeline = createLessonPipeline({
+    db,
+    transcriber: {
+      transcribe: async () => {
+        transcriptionCalls += 1;
+        return [{ start: 0, end: 2, text: "Check a link." }];
+      },
+    },
+    generator: {
+      generateLesson: async () => {
+        generationCalls += 1;
+        return lessonContent;
+      },
+    },
+    translator: {
+      translateMany: async (texts) => {
+        translationCalls += 1;
+        if (translationCalls === 1) {
+          throw new Error("Translation quota exceeded.");
+        }
+        return texts.map((text) => `lg:${text}`);
+      },
+    },
+  });
+
+  await assert.rejects(pipeline.process("lesson-1"), /quota exceeded/);
+  assert.equal(db.lesson.failed_stage, "translating");
+  assert.deepEqual(db.lesson.content.en, lessonContent);
+
+  db.setStatus("lesson-1", "queued");
+  await pipeline.process("lesson-1");
+
+  assert.equal(transcriptionCalls, 1);
+  assert.equal(generationCalls, 1);
+  assert.equal(translationCalls, 2);
+  assert.equal(db.lesson.status, "published");
 });

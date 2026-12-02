@@ -17,9 +17,34 @@ npm run dev
 The development server serves the 35 legacy page routes, including direct
 `.html` paths. The SPA supports English and Luganda language controls. Its
 existing forms, authentication, exports, and data operations remain local
-demos. A separate local prototype backend for instructor video-to-lesson
-processing is documented in [`backend/README.md`](./backend/README.md); it is
-not yet connected to the React UI.
+demos. The instructor classes page includes a local prototype workflow for
+uploading videos and reviewing generated lessons; it requires the backend to
+be running.
+
+## Run the instructor lesson workflow
+
+Set `GEMINI_API_KEY` and `INSTRUCTOR_API_TOKEN` in `backend/.env`; Gemini is
+used for both lesson generation and Luganda translation. Then use separate
+terminals:
+
+```powershell
+cd backend
+npm install
+python -m pip install -r requirements.txt
+npm run dev
+```
+
+```powershell
+cd react-app
+npm install
+npm run dev
+```
+
+Open `/pages/instructor/classes.html` and use the “AI lesson studio” form.
+During local development, the Vite server proxies `/api` requests to the
+backend and supplies the instructor token server-side from `backend/.env`;
+the token is not included in the frontend bundle. This is a local prototype,
+not a production authentication setup.
 
 ## Build and test
 
@@ -30,8 +55,6 @@ npm test
 npm run build
 npm run test:e2e
 ```
-
-To run the instructor-processing backend, see [`backend/README.md`](./backend/README.md).
 
 Vitest covers React component behavior. Playwright covers route and
 interaction behavior, language controls, internal links/anchors, and the

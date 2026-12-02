@@ -15,5 +15,6 @@ test("loads local backend defaults and processing limits", () => {
   assert.equal(config.host, "127.0.0.1");
   assert.equal(config.port, 3001);
   assert.equal(config.maxProcessingChars, 100000);
+  assert.equal(config.geminiModel, "gemini-3.5-flash-lite");
   assert.equal(config.whisperModel, "small.en");
 });

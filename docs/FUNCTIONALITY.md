@@ -1,10 +1,10 @@
 # React Application Functionality
 
 The React app preserves the 35 source pages and their local, frontend
-interactions. Its existing operations do not claim remote persistence. A
-separate development backend for instructor video-to-lesson processing is
-documented in [`../backend/README.md`](../backend/README.md); it is not yet
-connected to the React app.
+interactions. Most existing operations do not claim remote persistence. The
+instructor classes page also provides a local prototype video-to-lesson
+workflow backed by the development service in
+[`../backend/README.md`](../backend/README.md).
 
 ## Shared behavior
 
@@ -37,6 +37,14 @@ connected to the React app.
 ## Instructor pages
 
 - Class status controls filter the displayed classes.
+- The classes page uploads a video to the backend, displays processing status,
+  shows animated activity and measured transcription/translation progress,
+  previews generated lesson content in English or Luganda, retries failed
+  jobs from the failed stage using saved earlier outputs, and lets instructors
+  publish or unpublish completed lessons.
+- During local development, the Vite proxy forwards API calls to the backend
+  and adds the instructor token server-side from `backend/.env`. This is not a
+  production authentication mechanism.
 - Report export downloads a sample/demo CSV.
 - Role navigation connects dashboard, classes, class details, learner details,
   and reports.

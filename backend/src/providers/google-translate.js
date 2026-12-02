@@ -3,7 +3,7 @@ const BATCH_SIZE = 100;
 
 export function createGoogleTranslateProvider(config, fetchImpl = fetch) {
   return {
-    async translateMany(texts) {
+    async translateMany(texts, { onProgress = () => {} } = {}) {
       if (!config.googleTranslateApiKey) {
         throw new Error("GOOGLE_TRANSLATE_API_KEY is not configured.");
       }
@@ -42,6 +42,11 @@ export function createGoogleTranslateProvider(config, fetchImpl = fetch) {
         }
 
         output.push(...translations.map((item) => item.translatedText));
+        onProgress({
+          completed: output.length,
+          total: texts.length,
+          percent: Math.round((output.length / texts.length) * 100),
+        });
       }
       return output;
     },

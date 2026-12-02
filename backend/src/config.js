@@ -30,7 +30,7 @@ export function loadConfig(env = process.env) {
     maxVideoBytes: positiveInteger(env.MAX_VIDEO_BYTES || "524288000", "MAX_VIDEO_BYTES"),
     maxProcessingChars: positiveInteger(env.MAX_PROCESSING_CHARS || "100000", "MAX_PROCESSING_CHARS"),
     geminiApiKey: env.GEMINI_API_KEY || "",
-    geminiModel: env.GEMINI_MODEL || "gemini-3.8-flash",
+    geminiModel: env.GEMINI_MODEL || "gemini-3.5-flash-lite",
     googleTranslateApiKey: env.GOOGLE_TRANSLATE_API_KEY || "",
     pythonBin: env.PYTHON_BIN || "python",
     whisperModel: env.WHISPER_MODEL || "small.en",

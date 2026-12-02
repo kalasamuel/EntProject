@@ -7,7 +7,7 @@ const workerPath = path.resolve(here, "..", "transcribe.py");
 
 export function createTranscriber(config) {
   return {
-    transcribe(videoPath) {
+    transcribe(videoPath, onProgress = () => {}) {
       return new Promise((resolve, reject) => {
         const child = spawn(config.pythonBin, [
           workerPath,
@@ -17,11 +17,36 @@ export function createTranscriber(config) {
           config.whisperComputeType,
         ], { windowsHide: true });
 
-        let stdout = "";
+        let stdoutBuffer = "";
         let stderr = "";
+        let result;
         child.stdout.setEncoding("utf8");
         child.stderr.setEncoding("utf8");
-        child.stdout.on("data", (chunk) => { stdout += chunk; });
+        child.stdout.on("data", (chunk) => {
+          stdoutBuffer += chunk;
+          let newlineIndex = stdoutBuffer.indexOf("\n");
+          while (newlineIndex !== -1) {
+            const line = stdoutBuffer.slice(0, newlineIndex).trim();
+            stdoutBuffer = stdoutBuffer.slice(newlineIndex + 1);
+            if (line) {
+              try {
+                const message = JSON.parse(line);
+                if (message.type === "progress"
+                    && Number.isFinite(message.percent)
+                    && Number.isFinite(message.seconds)
+                    && Number.isFinite(message.duration)
+                    && message.duration > 0) {
+                  onProgress(message);
+                } else if (message.type === "result") {
+                  result = message;
+                }
+              } catch (error) {
+                stderr += `Invalid Whisper output: ${error.message}\n`;
+              }
+            }
+            newlineIndex = stdoutBuffer.indexOf("\n");
+          }
+        });
         child.stderr.on("data", (chunk) => { stderr += chunk; });
         child.on("error", (error) => reject(new Error(`Could not start Whisper: ${error.message}`)));
         child.on("close", (code) => {
@@ -30,15 +55,23 @@ export function createTranscriber(config) {
             return;
           }
 
-          try {
-            const result = JSON.parse(stdout);
-            if (!Array.isArray(result.segments) || result.segments.length === 0) {
-              throw new Error("No speech was detected in the uploaded video.");
+          const lastLine = stdoutBuffer.trim();
+          if (lastLine) {
+            try {
+              const message = JSON.parse(lastLine);
+              if (message.type === "result") {
+                result = message;
+              }
+            } catch (error) {
+              reject(new Error(`Whisper returned invalid output: ${error.message}`));
+              return;
             }
-            resolve(result.segments);
-          } catch (error) {
-            reject(new Error(`Whisper returned invalid output: ${error.message}`));
           }
+          if (!Array.isArray(result?.segments) || result.segments.length === 0) {
+            reject(new Error("No speech was detected in the uploaded video."));
+            return;
+          }
+          resolve(result.segments);
         });
       });
     },

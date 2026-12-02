@@ -6,17 +6,21 @@ import { createDatabase } from "./database.js";
 import { createJobQueue } from "./job-queue.js";
 import { createLessonPipeline } from "./pipeline.js";
 import { createGeminiProvider } from "./providers/gemini.js";
+import { createGeminiTranslateProvider } from "./providers/gemini-translate.js";
 import { createGoogleTranslateProvider } from "./providers/google-translate.js";
 import { createTranscriber } from "./providers/transcriber.js";
 
 export function createBackend(config) {
   fs.mkdirSync(config.dataDir, { recursive: true });
   const db = createDatabase(config.databasePath);
+  const translator = config.googleTranslateApiKey
+    ? createGoogleTranslateProvider(config)
+    : createGeminiTranslateProvider(config);
   const pipeline = createLessonPipeline({
     db,
     transcriber: createTranscriber(config),
     generator: createGeminiProvider(config),
-    translator: createGoogleTranslateProvider(config),
+    translator,
     maxProcessingChars: config.maxProcessingChars,
   });
   const queue = createJobQueue({ db, pipeline });

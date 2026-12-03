@@ -37,6 +37,30 @@ async function readResponse(response) {
 
 const EDITABLE_STATUSES = new Set(["processing_complete", "published", "unpublished"]);
 
+const REVIEW_LABELS = {
+  draft: "Draft",
+  waiting: "Waiting for review",
+  changes: "Changes requested",
+  approved: "Approved, waiting to be published",
+  published: "Published",
+};
+
+// Where the newest version of a processed lesson is in organisation review.
+function reviewState(lesson) {
+  const review = lesson.review;
+  if (!review || !EDITABLE_STATUSES.has(lesson.status)) return null;
+  if (review.live) return "published";
+  if (["changes_requested", "rejected"].includes(review.status)) return "changes";
+  if (review.status === "approved") return "approved";
+  if (review.status.startsWith("pending")) return "waiting";
+  return "draft";
+}
+
+function moduleLabel(module, showOrganisation) {
+  const label = `${module.courseTitle}: ${module.title}`;
+  return showOrganisation && module.organisationName ? `${module.organisationName}, ${label}` : label;
+}
+
 function formatDate(value) {
   if (!value) {
     return "";
@@ -54,6 +78,7 @@ function formatOffset(seconds) {
 // classes: the instructor's active classes, used to assign lessons.
 export default function InstructorLessonWorkflow({ classes = [], onAssigned = () => {} }) {
   const [lessons, setLessons] = useState([]);
+  const [modules, setModules] = useState([]);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -95,6 +120,22 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/instructor/modules")
+      .then((payload) => {
+        if (active) setModules(payload.modules || []);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showModuleOrganisation = new Set(modules.map((module) => module.organisationId)).size > 1;
 
   const hasProcessingLessons = lessons.some((lesson) =>
     PROCESSING_STATUSES.has(lesson.status),
@@ -182,14 +223,12 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
     }
   }
 
-  async function changePublishStatus(lesson, action) {
+  async function submitForReview(lesson) {
     setError("");
     setNotice("");
     try {
-      await apiRequest(`/api/instructor/lessons/${lesson.id}/${action}`, { method: "POST" });
-      setNotice(action === "publish"
-        ? "Lesson published. Students in assigned classes can now open it."
-        : "Lesson unpublished. Students can no longer open it.");
+      await apiRequest(`/api/instructor/lessons/${lesson.id}/submit`, { method: "POST" });
+      setNotice(`"${lesson.title}" was sent for review. An organisation admin will check both languages and publish it.`);
       await refreshLessons();
     } catch (requestError) {
       setError(requestError.message);
@@ -204,8 +243,8 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
       await apiRequest(`/api/instructor/lessons/${lesson.id}`, { method: "PATCH", body: changes });
       setEditing(null);
       setNotice(lesson.status === "published"
-        ? "Changes saved. Publish the changes when you want students to see them."
-        : "Changes saved.");
+        ? "Changes saved. Submit them for review; students see the published version until they are approved."
+        : "Changes saved. Submit the lesson for review when it is ready.");
       await refreshLessons();
     } catch (requestError) {
       setError(requestError.message);
@@ -252,8 +291,9 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
           <p>
             Upload an English teaching video. The system transcribes it,
             splits it into lesson sections, writes a quiz and translates
-            everything into Luganda. Review and edit the result, then publish
-            it to the classes you choose.
+            everything into Luganda. Check and edit the result, then submit it
+            for review. An organisation admin approves the English and Luganda
+            versions and publishes it to the classes you choose.
           </p>
         </div>
       </div>
@@ -270,6 +310,15 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
               required
               placeholder="For example, Staying safe online"
             />
+          </label>
+          <label className="form-field">
+            <span className="form-label">Module</span>
+            <select className="select-control" name="moduleId" defaultValue="" required>
+              <option value="" disabled>Choose a module</option>
+              {modules.map((module) => (
+                <option key={module.id} value={module.id}>{moduleLabel(module, showModuleOrganisation)}</option>
+              ))}
+            </select>
           </label>
           <label className="form-field">
             <span className="form-label">Class (optional)</span>
@@ -355,6 +404,7 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
             const needsTimedSections = lesson.content?.en?.sections?.some((section) =>
               !Number.isFinite(section.startTime) || !Number.isFinite(section.endTime),
             ) ?? false;
+            const review = reviewState(lesson);
             const hasMeasuredProgress = isProcessing
               && lesson.status !== "generating"
               && Number.isFinite(lesson.progress)
@@ -364,7 +414,7 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
                 <div className="lesson-workflow__item-head">
                   <div>
                     <span className={`lesson-workflow__status lesson-workflow__status--${lesson.status}`}>
-                      {STATUS_LABELS[lesson.status] || lesson.status}
+                      {review ? REVIEW_LABELS[review] : STATUS_LABELS[lesson.status] || lesson.status}
                     </span>
                     <h4>{lesson.title}</h4>
                     {lesson.created_at && (
@@ -402,23 +452,13 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
                         {editing === lesson.id ? "Close editor" : "Edit lesson"}
                       </button>
                     )}
-                    {EDITABLE_STATUSES.has(lesson.status)
-                      && (lesson.status !== "published" || lesson.has_unpublished_changes) && (
+                    {(review === "draft" || review === "changes") && (
                       <button
                         className="btn btn-primary"
                         type="button"
-                        onClick={() => changePublishStatus(lesson, "publish")}
+                        onClick={() => submitForReview(lesson)}
                       >
-                        {lesson.status === "published" ? "Publish changes" : "Publish"}
-                      </button>
-                    )}
-                    {lesson.status === "published" && (
-                      <button
-                        className="btn btn-secondary"
-                        type="button"
-                        onClick={() => changePublishStatus(lesson, "unpublish")}
-                      >
-                        Unpublish
+                        Submit for review
                       </button>
                     )}
                     {EDITABLE_STATUSES.has(lesson.status) && classes.length > 0 && (
@@ -446,14 +486,25 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
                 </div>
 
                 {lesson.description && <p>{lesson.description}</p>}
-                {lesson.status === "processing_complete" && (
+                {lesson.status === "processing_complete" && review === "draft" && (
                   <p className="lesson-workflow__hint">
-                    The AI draft is ready. Check it, edit anything you want to change, then publish it.
+                    The AI draft is ready. Check it, edit anything you want to change, then submit it for review.
                   </p>
                 )}
-                {lesson.has_unpublished_changes && lesson.status === "published" && (
+                {review === "changes" && (
+                  <p className="lesson-workflow__hint" role="note">
+                    Changes requested{lesson.review.changesRequested ? `: ${lesson.review.changesRequested}` : "."}
+                    {" "}Edit the lesson, then submit it again.
+                  </p>
+                )}
+                {review === "waiting" && (
                   <p className="lesson-workflow__hint">
-                    You have saved changes that students cannot see yet. Publish the changes to update the lesson.
+                    An organisation admin is checking the English and Luganda versions.
+                  </p>
+                )}
+                {lesson.status === "published" && review !== "published" && (
+                  <p className="lesson-workflow__hint">
+                    Students see the published version until your changes are approved and published.
                   </p>
                 )}
                 {editing === lesson.id && lesson.content && (

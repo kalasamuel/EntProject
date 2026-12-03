@@ -1,0 +1,270 @@
+import { useCallback, useEffect, useState } from "react";
+import { apiRequest } from "../lib/api.js";
+
+const LANGUAGES = [
+  { code: "en", name: "English", reviewType: "educational", approvedKey: "englishApproved" },
+  { code: "lg", name: "Luganda", reviewType: "language", approvedKey: "lugandaApproved" },
+];
+
+function reviewSummary(review) {
+  if (review.englishApproved && review.lugandaApproved) return "Both languages approved, ready to publish";
+  if (review.englishApproved) return "English approved, Luganda waiting";
+  if (review.lugandaApproved) return "Luganda approved, English waiting";
+  return "Waiting for review";
+}
+
+function LessonLanguage({ name, content }) {
+  if (!content) {
+    return (
+      <div>
+        <h4>{name}</h4>
+        <p>No {name} version yet.</p>
+      </div>
+    );
+  }
+  return (
+    <div lang={name === "Luganda" ? "lg" : "en"}>
+      <h4>{name}: {content.title}</h4>
+      {content.objectives?.length > 0 && (
+        <>
+          <h5>Objectives</h5>
+          <ul>{content.objectives.map((item, index) => <li key={index}>{item}</li>)}</ul>
+        </>
+      )}
+      {content.sections?.map((section, index) => (
+        <div key={index}>
+          <h5>{section.heading}</h5>
+          <p>{section.content}</p>
+        </div>
+      ))}
+      {content.keyPoints?.length > 0 && (
+        <>
+          <h5>Key points</h5>
+          <ul>{content.keyPoints.map((item, index) => <li key={index}>{item}</li>)}</ul>
+        </>
+      )}
+      {content.quiz?.length > 0 && (
+        <>
+          <h5>Quiz</h5>
+          <ol>
+            {content.quiz.map((item, index) => (
+              <li key={index}>
+                {item.question}
+                <ul>
+                  {item.options.map((option, optionIndex) => (
+                    <li key={optionIndex}>
+                      {option}
+                      {optionIndex === item.correctAnswerIndex ? " (correct answer)" : ""}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </div>
+  );
+}
+
+// The organisation admin's queue of lessons that instructors sent for review.
+export default function LessonReview({ organisationId }) {
+  const [queue, setQueue] = useState({ waiting: [], published: [] });
+  const [loading, setLoading] = useState(true);
+  const [openLesson, setOpenLesson] = useState(null);
+  const [comments, setComments] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [forbidden, setForbidden] = useState(false);
+
+  const load = useCallback(async () => {
+    const payload = await apiRequest(`/api/v1/organisations/${organisationId}/lessons/review`);
+    setQueue({ waiting: payload.waiting || [], published: payload.published || [] });
+  }, [organisationId]);
+
+  useEffect(() => {
+    let active = true;
+    load()
+      .catch((requestError) => {
+        if (!active) return;
+        if (requestError.status === 403) setForbidden(true);
+        else setError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [load]);
+
+  async function act(path, body, message) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest(path, { method: "POST", body });
+      setNotice(message);
+      await load();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function approve(lesson, language) {
+    return act(
+      `/api/v1/lessons/${lesson.id}/reviews`,
+      { reviewType: language.reviewType, decision: "approved", comments: comments[lesson.id] || "" },
+      `The ${language.name} version of "${lesson.title}" is approved.`,
+    );
+  }
+
+  function requestChanges(lesson) {
+    const comment = (comments[lesson.id] || "").trim();
+    if (!comment) {
+      setNotice("");
+      setError("Write a comment so the instructor knows what to change.");
+      return undefined;
+    }
+    const reviewType = lesson.review.englishApproved ? "language" : "educational";
+    return act(
+      `/api/v1/lessons/${lesson.id}/reviews`,
+      { reviewType, decision: "changes_requested", comments: comment },
+      `"${lesson.title}" was sent back to the instructor.`,
+    );
+  }
+
+  if (forbidden) return null;
+
+  return (
+    <section className="section" aria-labelledby="lesson-review-heading">
+      <div className="section-title">
+        <span className="eyebrow">Lesson review</span>
+        <h2 id="lesson-review-heading">Lessons awaiting review</h2>
+        <p>
+          Instructors send lessons here once they have checked the AI draft. Read both
+          languages, approve each one or ask for changes, then publish the lesson.
+        </p>
+      </div>
+
+      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{error}</p>}
+
+      {loading ? (
+        <p role="status">Loading lessons...</p>
+      ) : queue.waiting.length === 0 ? (
+        <p>No lessons are waiting for review.</p>
+      ) : (
+        <div className="stack">
+          {queue.waiting.map((lesson) => {
+            const open = openLesson === lesson.id;
+            const bothApproved = lesson.review.englishApproved && lesson.review.lugandaApproved;
+            return (
+              <article className="card" key={lesson.id}>
+                <span className="tag">{reviewSummary(lesson.review)}</span>
+                <h3>{lesson.title}</h3>
+                {lesson.instructorName && <p>From {lesson.instructorName}</p>}
+                {lesson.description && <p>{lesson.description}</p>}
+                <div className="cluster">
+                  <button
+                    className="btn btn-secondary"
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpenLesson(open ? null : lesson.id)}
+                  >
+                    {open ? "Hide lesson" : "Read lesson"}
+                  </button>
+                  {bothApproved && (
+                    <button
+                      className="btn btn-primary"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => act(
+                        `/api/v1/lessons/${lesson.id}/publish`,
+                        {},
+                        `"${lesson.title}" is published. Students in assigned classes can open it.`,
+                      )}
+                    >
+                      Publish
+                    </button>
+                  )}
+                </div>
+                {open && (
+                  <>
+                    <div className="two-column">
+                      {LANGUAGES.map((language) => (
+                        <LessonLanguage key={language.code} name={language.name} content={lesson.content?.[language.code]} />
+                      ))}
+                    </div>
+                    <label className="form-field">
+                      <span className="form-label">Comment for the instructor (optional when approving)</span>
+                      <textarea
+                        className="form-control"
+                        maxLength={4000}
+                        value={comments[lesson.id] || ""}
+                        onChange={(event) => setComments({ ...comments, [lesson.id]: event.target.value })}
+                      />
+                    </label>
+                    <div className="cluster">
+                      {LANGUAGES.map((language) => (
+                        <button
+                          key={language.code}
+                          className="btn btn-primary"
+                          type="button"
+                          disabled={busy || lesson.review[language.approvedKey]}
+                          onClick={() => approve(lesson, language)}
+                        >
+                          {lesson.review[language.approvedKey] ? `${language.name} approved` : `Approve ${language.name}`}
+                        </button>
+                      ))}
+                      <button
+                        className="btn btn-secondary"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => requestChanges(lesson)}
+                      >
+                        Request changes
+                      </button>
+                    </div>
+                  </>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {queue.published.length > 0 && (
+        <>
+          <h3>Published lessons</h3>
+          <ul className="stack">
+            {queue.published.map((lesson) => (
+              <li className="cluster" key={lesson.id}>
+                <span>
+                  {lesson.title}
+                  {lesson.instructorName ? `, from ${lesson.instructorName}` : ""}
+                </span>
+                <button
+                  className="btn btn-secondary"
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Unpublish ${lesson.title}`}
+                  onClick={() => act(
+                    `/api/v1/lessons/${lesson.id}/unpublish`,
+                    {},
+                    `"${lesson.title}" is unpublished. Students can no longer open it.`,
+                  )}
+                >
+                  Unpublish
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}

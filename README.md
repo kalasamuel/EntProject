@@ -24,8 +24,12 @@ The development server serves the 35 legacy page routes, including direct
   copied and shared.
 - An instructor uploads a video with a short description on the classes page.
   The backend transcribes it, writes lesson sections and a quiz, and translates
-  everything into Luganda. The instructor edits the result, publishes it,
-  creates classes, adds students by email and assigns lessons to classes.
+  everything into Luganda. The instructor picks the module, edits the result
+  and submits it for review, creates classes, adds students by email and
+  assigns lessons to classes.
+- An organisation admin reviews submitted lessons on the organisation
+  dashboard, approves the English and Luganda versions or asks for changes,
+  and publishes them.
 - A learner sees the lessons assigned to their classes, takes the quiz and gets
   a score from the server. The instructor sees the scores on the class page.
 

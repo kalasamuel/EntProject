@@ -11,25 +11,49 @@ function jsonResponse(payload, status = 200) {
   };
 }
 
+const MODULES = [
+  { id: "module-1", title: "Lessons", courseTitle: "Class lessons", organisationId: "org-1" },
+  { id: "module-2", title: "Week 1", courseTitle: "Digital skills", organisationId: "org-1" },
+];
+
+// Answers each "METHOD path" with its queued responses in order; the last one
+// repeats. Module requests get the module list unless a test overrides them.
+function routedFetch(routes) {
+  const queues = { "GET /api/instructor/modules": [jsonResponse({ modules: MODULES })], ...routes };
+  const calls = [];
+  const fetchMock = vi.fn(async (path, options = {}) => {
+    const key = `${options.method || "GET"} ${path}`;
+    calls.push([path, options]);
+    const queue = queues[key];
+    if (!queue) throw new Error(`Unexpected request ${key}`);
+    return queue.length > 1 ? queue.shift() : queue[0];
+  });
+  fetchMock.callsTo = (key) => calls.filter(([path, options]) => `${options.method || "GET"} ${path}` === key);
+  return fetchMock;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe("instructor video lesson workflow", () => {
   it("uploads a video and refreshes the processing list", async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(jsonResponse({ lessons: [] }))
-      .mockResolvedValueOnce(jsonResponse({
+    const fetchMock = routedFetch({
+      "GET /api/instructor/lessons": [
+        jsonResponse({ lessons: [] }),
+        jsonResponse({
+          lessons: [{
+            id: "lesson-1",
+            title: "Online safety",
+            status: "queued",
+            created_at: "2026-12-02T10:00:00.000Z",
+          }],
+        }),
+      ],
+      "POST /api/instructor/lessons": [jsonResponse({
         lesson: { id: "lesson-1", title: "Online safety", status: "queued" },
-      }, 202))
-      .mockResolvedValueOnce(jsonResponse({
-        lessons: [{
-          id: "lesson-1",
-          title: "Online safety",
-          status: "published",
-          created_at: "2026-12-02T10:00:00.000Z",
-        }],
-      }));
+      }, 202)],
+    });
     vi.stubGlobal("fetch", fetchMock);
     render(<InstructorLessonWorkflow />);
 
@@ -37,6 +61,10 @@ describe("instructor video lesson workflow", () => {
     fireEvent.change(screen.getByLabelText("Lesson title"), {
       target: { value: "Online safety" },
     });
+    const moduleSelect = screen.getByLabelText("Module");
+    expect(moduleSelect).toBeRequired();
+    expect(await screen.findByRole("option", { name: "Digital skills: Week 1" })).toBeInTheDocument();
+    fireEvent.change(moduleSelect, { target: { value: "module-2" } });
     const fileInput = screen.getByLabelText("English video");
     const file = new window.File(["video"], "safety.mp4", { type: "video/mp4" });
     Object.defineProperty(fileInput, "files", {
@@ -49,17 +77,16 @@ describe("instructor video lesson workflow", () => {
 
     expect(await screen.findByText('"Online safety" was uploaded and is being processed.'))
       .toHaveAttribute("role", "status");
-    expect(await screen.findByText("Published")).toBeInTheDocument();
+    expect(await screen.findByRole("progressbar", { name: "Queued progress" })).toBeInTheDocument();
 
-    const uploadCall = fetchMock.mock.calls[1];
-    expect(uploadCall[0]).toBe("/api/instructor/lessons");
-    expect(uploadCall[1].method).toBe("POST");
+    const [uploadCall] = fetchMock.callsTo("POST /api/instructor/lessons");
     expect(uploadCall[1].body).toBeInstanceOf(FormData);
     expect(uploadCall[1].body.get("title")).toBe("Online safety");
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(uploadCall[1].body.get("moduleId")).toBe("module-2");
+    await waitFor(() => expect(fetchMock.callsTo("GET /api/instructor/lessons")).toHaveLength(2));
   });
 
-  it("previews Luganda lesson content and allows unpublishing", async () => {
+  it("previews Luganda lesson content and leaves publishing to the organisation", async () => {
     const lesson = {
       id: "lesson-2",
       title: "Safe browsing",
@@ -102,13 +129,8 @@ describe("instructor video lesson workflow", () => {
         },
       },
     };
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(jsonResponse({ lessons: [lesson] }))
-      .mockResolvedValueOnce(jsonResponse({ lesson: { ...lesson, status: "unpublished" } }))
-      .mockResolvedValueOnce(jsonResponse({
-        lessons: [{ ...lesson, status: "unpublished" }],
-      }));
-    vi.stubGlobal("fetch", fetchMock);
+    lesson.review = { status: "approved", live: true, englishApproved: true, lugandaApproved: true, changesRequested: null };
+    vi.stubGlobal("fetch", routedFetch({ "GET /api/instructor/lessons": [jsonResponse({ lessons: [lesson] })] }));
     render(<InstructorLessonWorkflow />);
 
     await screen.findByText("Safe browsing");
@@ -119,22 +141,23 @@ describe("instructor video lesson workflow", () => {
     expect(screen.getByRole("heading", { name: "Okwekuuma ku mutimbagano" }))
       .toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
-    expect(await screen.findByText("Unpublished")).toBeInTheDocument();
-    expect(fetchMock.mock.calls[1][0]).toBe("/api/instructor/lessons/lesson-2/unpublish");
-    expect(fetchMock.mock.calls[1][1].method).toBe("POST");
+    expect(screen.getByText("Published")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /publish/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit for review" })).not.toBeInTheDocument();
   });
 
   it("shows measured Whisper progress while a lesson is transcribing", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
-      lessons: [{
-        id: "lesson-3",
-        title: "Video in progress",
-        status: "transcribing",
-        progress: 37,
-        progress_message: "Transcribing audio: 0:37 of 1:40",
-      }],
-    })));
+    vi.stubGlobal("fetch", routedFetch({
+      "GET /api/instructor/lessons": [jsonResponse({
+        lessons: [{
+          id: "lesson-3",
+          title: "Video in progress",
+          status: "transcribing",
+          progress: 37,
+          progress_message: "Transcribing audio: 0:37 of 1:40",
+        }],
+      })],
+    }));
     render(<InstructorLessonWorkflow />);
 
     const progress = await screen.findByRole("progressbar", {
@@ -145,28 +168,31 @@ describe("instructor video lesson workflow", () => {
   });
 
   it("explains that retrying lesson generation reuses earlier stages", async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(jsonResponse({
-        lessons: [{
-          id: "lesson-4",
-          title: "Retry lesson",
-          status: "failed",
-          failed_stage: "generating",
-          error: "Gemini is temporarily busy.",
-          transcript: { en: [{ start: 0, end: 2, text: "Saved transcript." }] },
-        }],
-      }))
-      .mockResolvedValueOnce(jsonResponse({
+    const fetchMock = routedFetch({
+      "GET /api/instructor/lessons": [
+        jsonResponse({
+          lessons: [{
+            id: "lesson-4",
+            title: "Retry lesson",
+            status: "failed",
+            failed_stage: "generating",
+            error: "Gemini is temporarily busy.",
+            transcript: { en: [{ start: 0, end: 2, text: "Saved transcript." }] },
+          }],
+        }),
+        jsonResponse({
+          lessons: [{
+            id: "lesson-4",
+            title: "Retry lesson",
+            status: "queued",
+            failed_stage: "generating",
+          }],
+        }),
+      ],
+      "POST /api/instructor/lessons/lesson-4/retry": [jsonResponse({
         lesson: { id: "lesson-4", status: "queued", failed_stage: "generating" },
-      }, 202))
-      .mockResolvedValueOnce(jsonResponse({
-        lessons: [{
-          id: "lesson-4",
-          title: "Retry lesson",
-          status: "queued",
-          failed_stage: "generating",
-        }],
-      }));
+      }, 202)],
+    });
     vi.stubGlobal("fetch", fetchMock);
     render(<InstructorLessonWorkflow />);
 
@@ -176,7 +202,7 @@ describe("instructor video lesson workflow", () => {
     expect(await screen.findByText(
       "Retrying lesson generation; completed earlier stages will be reused.",
     )).toHaveAttribute("role", "status");
-    expect(fetchMock.mock.calls[1][1].method).toBe("POST");
+    expect(fetchMock.callsTo("POST /api/instructor/lessons/lesson-4/retry")).toHaveLength(1);
     expect(await screen.findByRole("progressbar", { name: "Queued progress" }))
       .toBeInTheDocument();
   });
@@ -197,14 +223,15 @@ describe("instructor video lesson workflow", () => {
         },
       },
     };
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(jsonResponse({ lessons: [lesson] }))
-      .mockResolvedValueOnce(jsonResponse({
+    const fetchMock = routedFetch({
+      "GET /api/instructor/lessons": [
+        jsonResponse({ lessons: [lesson] }),
+        jsonResponse({ lessons: [{ ...lesson, status: "queued" }] }),
+      ],
+      "POST /api/instructor/lessons/legacy-lesson/regenerate": [jsonResponse({
         lesson: { ...lesson, status: "queued" },
-      }, 202))
-      .mockResolvedValueOnce(jsonResponse({
-        lessons: [{ ...lesson, status: "queued" }],
-      }));
+      }, 202)],
+    });
     vi.stubGlobal("fetch", fetchMock);
     render(<InstructorLessonWorkflow />);
 
@@ -212,11 +239,10 @@ describe("instructor video lesson workflow", () => {
     expect(await screen.findByText(
       "Regenerating timed sections from the saved transcript; the video will not be transcribed again.",
     )).toHaveAttribute("role", "status");
-    expect(fetchMock.mock.calls[1][0]).toBe("/api/instructor/lessons/legacy-lesson/regenerate");
-    expect(fetchMock.mock.calls[1][1].method).toBe("POST");
+    expect(fetchMock.callsTo("POST /api/instructor/lessons/legacy-lesson/regenerate")).toHaveLength(1);
   });
 
-  it("edits the generated lesson and publishes the saved changes", async () => {
+  it("edits the generated lesson and submits it for review", async () => {
     const language = (prefix) => ({
       title: `${prefix}Safe browsing`,
       objectives: [`${prefix}Identify risky links.`],
@@ -229,13 +255,18 @@ describe("instructor video lesson workflow", () => {
       title: "Safe browsing",
       status: "processing_complete",
       content: { en: language(""), lg: language("lg:") },
+      review: { status: "draft", live: false, englishApproved: false, lugandaApproved: false, changesRequested: null },
     };
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(jsonResponse({ lessons: [lesson] }))
-      .mockResolvedValueOnce(jsonResponse({ lesson }))
-      .mockResolvedValueOnce(jsonResponse({ lessons: [lesson] }))
-      .mockResolvedValueOnce(jsonResponse({ lesson: { ...lesson, status: "published" } }))
-      .mockResolvedValueOnce(jsonResponse({ lessons: [{ ...lesson, status: "published" }] }));
+    const waiting = { ...lesson, review: { ...lesson.review, status: "pending_educational_review" } };
+    const fetchMock = routedFetch({
+      "GET /api/instructor/lessons": [
+        jsonResponse({ lessons: [lesson] }),
+        jsonResponse({ lessons: [lesson] }),
+        jsonResponse({ lessons: [waiting] }),
+      ],
+      "PATCH /api/instructor/lessons/lesson-3": [jsonResponse({ lesson })],
+      "POST /api/instructor/lessons/lesson-3/submit": [jsonResponse({ lesson: waiting })],
+    });
     vi.stubGlobal("fetch", fetchMock);
     render(<InstructorLessonWorkflow classes={[{ id: "class-1", title: "Group A" }]} />);
 
@@ -247,16 +278,39 @@ describe("instructor video lesson workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add question" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
-    const saved = JSON.parse(fetchMock.mock.calls[1][1].body);
-    expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
+    expect(await screen.findByText("Changes saved. Submit the lesson for review when it is ready.")).toBeInTheDocument();
+    const [patchCall] = fetchMock.callsTo("PATCH /api/instructor/lessons/lesson-3");
+    const saved = JSON.parse(patchCall[1].body);
     expect(saved.content.en.sections[0].heading).toBe("Look before you click");
     expect(saved.content.lg.sections[0].heading).toBe("lg:Check the link");
     expect(saved.content.en.quiz).toHaveLength(2);
     expect(saved.content.lg.quiz).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-    expect(await screen.findByText(/Lesson published/)).toBeInTheDocument();
-    expect(fetchMock.mock.calls[3][0]).toBe("/api/instructor/lessons/lesson-3/publish");
+    expect(screen.getByText("Draft")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /publish/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+    expect(await screen.findByText(/was sent for review/)).toBeInTheDocument();
+    expect(await screen.findByText("Waiting for review")).toBeInTheDocument();
+    expect(fetchMock.callsTo("POST /api/instructor/lessons/lesson-3/submit")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Submit for review" })).not.toBeInTheDocument();
+  });
+
+  it("shows the reviewer's comment when changes are requested", async () => {
+    vi.stubGlobal("fetch", routedFetch({
+      "GET /api/instructor/lessons": [jsonResponse({
+        lessons: [{
+          id: "lesson-5",
+          title: "Strong passwords",
+          status: "processing_complete",
+          content: { en: { title: "Strong passwords", sections: [] } },
+          review: { status: "changes_requested", live: false, englishApproved: true, lugandaApproved: false, changesRequested: "Use simpler Luganda words." },
+        }],
+      })],
+    }));
+    render(<InstructorLessonWorkflow />);
+
+    expect(await screen.findByText("Changes requested")).toBeInTheDocument();
+    expect(screen.getByText(/Use simpler Luganda words\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit for review" })).toBeInTheDocument();
   });
 });

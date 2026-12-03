@@ -76,22 +76,34 @@ Organisations and invitations:
 
 Instructor lessons:
 
+- `GET /api/instructor/modules`: the modules you can upload to. Each
+  organisation always has a "Class lessons" module.
 - `POST /api/instructor/lessons`: multipart upload: `video`, `title`,
-  optional `description` and `moduleId`; returns `202` with the queued lesson.
-  The description is passed to the AI as context.
+  `moduleId` and an optional `description`; returns `202` with the queued
+  lesson. The description is passed to the AI as context.
 - `GET /api/instructor/lessons`: list the lessons in your organisations.
 - `GET /api/instructor/lessons/:id`: retrieve the lesson, transcript, and
   generated language versions, including stage progress and its message.
 - `PATCH /api/instructor/lessons/:id`: save edits to the title, description or
   generated content as a new draft.
-- `POST /api/instructor/lessons/:id/publish` and `/unpublish`: publish the
-  latest draft or take the lesson down.
+- `POST /api/instructor/lessons/:id/submit`: send the latest version for
+  organisation review. Lessons carry a `review` object with its state.
 - `GET /api/instructor/lessons/:id/results`: learners' best quiz scores.
 - `POST /api/instructor/lessons/:id/retry`: retry a failed processing job from
   its failed stage. Successful English transcription and lesson generation
   stages are saved and reused.
 - `POST /api/instructor/lessons/:id/regenerate`: add timestamps to a published
   lesson that predates timed sections, reusing its saved transcript.
+
+Lesson review (organisation admins, and platform admins):
+
+- `GET /api/v1/organisations/:id/lessons/review`: lessons waiting for review
+  with both language versions, and the published lessons.
+- `POST /api/v1/lessons/:id/reviews`: `reviewType` `educational` approves the
+  English version and `language` the Luganda version; `decision` is
+  `approved`, `changes_requested` or `rejected`, with optional `comments`.
+- `POST /api/v1/lessons/:id/publish` once both languages are approved, and
+  `POST /api/v1/lessons/:id/unpublish`.
 
 Classes:
 

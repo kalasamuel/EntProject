@@ -7,6 +7,7 @@ import organisationStyles from "../styles/legacy/pages/organisation.css?inline";
 import CopyLinkField from "../components/CopyLinkField.jsx";
 import { apiRequest } from "../lib/api.js";
 import { PlanChoices } from "./AuthPages.jsx";
+import LessonReview from "../components/LessonReview.jsx";
 
 function OrganisationLayout({ currentPath, children }) {
   return (
@@ -43,6 +44,7 @@ export function DashboardPage({ currentPath }) {
     programmes: 0,
     cohorts: 0,
   });
+  const [organisationId, setOrganisationId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -53,6 +55,7 @@ export function DashboardPage({ currentPath }) {
         const organisationsPayload = await organisationsResponse.json();
         const organisation = organisationsPayload.organisations?.[0];
         if (!organisation) return;
+        if (active) setOrganisationId(organisation.id);
         const [programmesResponse, cohortsResponse] = await Promise.all([
           fetch(`/api/v1/programmes?organisationId=${encodeURIComponent(organisation.id)}`, { credentials: "include" }),
           fetch(`/api/v1/cohorts?organisationId=${encodeURIComponent(organisation.id)}`, { credentials: "include" }),
@@ -101,6 +104,8 @@ export function DashboardPage({ currentPath }) {
           <SummaryCard title="Cohorts" value={summary.cohorts} tone="blue" />
           <SummaryCard title="Completion rate" value="64%" tone="orange" />
         </section>
+
+        {organisationId && <LessonReview organisationId={organisationId} />}
 
         <section className="section">
           <div className="section-title">

@@ -865,7 +865,16 @@ export function AssessmentPage({ currentPath }) {
 
   const handleSelection = (option) => {
     setSelectedId(option.id);
-    setSelectedAnswers((current) => ({ ...current, [currentQuestion.id]: [option.id] }));
+    setSelectedAnswers((current) => {
+      if (currentQuestion.type === "multiple_choice") {
+        const selected = current[currentQuestion.id] || [];
+        const next = selected.includes(option.id)
+          ? selected.filter((id) => id !== option.id)
+          : [...selected, option.id];
+        return { ...current, [currentQuestion.id]: next };
+      }
+      return { ...current, [currentQuestion.id]: [option.id] };
+    });
   };
 
   const handleNext = async () => {

@@ -2985,6 +2985,7 @@ export function createApp({ config, db, queue, auth, email }) {
       try {
         const session = await requireSession(request, response);
         if (!session) return;
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
         const result = await db.pool.query(`
           SELECT a.id,a.title,a.course_id,a.module_id,a.status,a.pass_mark,
                  av.version,av.status AS version_status
@@ -2995,8 +2996,27 @@ export function createApp({ config, db, queue, auth, email }) {
             ORDER BY version DESC LIMIT 1
           ) av ON true
           WHERE a.status='published'
+            AND (
+              $1=true
+              OR a.organisation_id IS NULL
+              OR EXISTS (
+                SELECT 1 FROM enrolments e
+                WHERE e.learner_id=$2
+                  AND e.status='active'
+                  AND (
+                    e.course_id=a.course_id
+                    OR e.organisation_id=a.organisation_id
+                    AND e.cohort_id IS NOT NULL
+                  )
+              )
+              OR a.organisation_id IN (
+                SELECT organisation_id FROM organisation_memberships
+                WHERE user_id=$2 AND status='active'
+                  AND role_id IN (SELECT id FROM roles WHERE name='organisation_admin')
+              )
+            )
           ORDER BY a.title
-        `);
+        `, [platformAdmin,session.user_id]);
         response.json({ assessments:result.rows });
       } catch (error) {
         next(error);
@@ -3024,6 +3044,38 @@ export function createApp({ config, db, queue, auth, email }) {
           return;
         }
         const row = assessment.rows[0];
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        if (!platformAdmin && row.organisation_id) {
+          const entitled = await db.pool.query(`
+            SELECT 1 FROM enrolments
+            WHERE learner_id=$1 AND organisation_id=$2
+              AND status='active'
+              AND (course_id=$3 OR cohort_id IS NOT NULL)
+            LIMIT 1
+          `, [session.user_id,row.organisation_id,row.course_id]);
+          if (!entitled.rows.length) {
+            response.status(403).json({ error:"Assessment is not available for this learner." });
+            return;
+          }
+        }
+        if (row.course_id) {
+          const mandatoryLessons = Array.isArray(row.eligibility_json?.mandatoryLessonIds)
+            ? row.eligibility_json.mandatoryLessonIds
+            : Array.isArray(row.eligibility_json?.mandatoryLessons)
+              ? row.eligibility_json.mandatoryLessons
+              : [];
+          if (mandatoryLessons.length) {
+            const completed = await db.pool.query(`
+              SELECT count(*)::int AS count
+              FROM lesson_progress
+              WHERE learner_id=$1 AND status='completed' AND lesson_id=ANY($2::uuid[])
+            `, [session.user_id,mandatoryLessons]);
+            if (completed.rows[0].count !== mandatoryLessons.length) {
+              response.status(409).json({ error:"Required lessons must be completed before this assessment." });
+              return;
+            }
+          }
+        }
         if (row.status !== "published" || !row.version_id) {
           response.status(404).json({ error: "Assessment is not published." });
           return;
@@ -3123,6 +3175,34 @@ export function createApp({ config, db, queue, auth, email }) {
           return;
         }
         const row = assessment.rows[0];
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        if (!platformAdmin && row.organisation_id) {
+          const entitled = await db.pool.query(`
+            SELECT 1 FROM enrolments
+            WHERE learner_id=$1 AND organisation_id=$2
+              AND status='active'
+              AND (course_id=$3 OR cohort_id IS NOT NULL)
+            LIMIT 1
+          `, [session.user_id,row.organisation_id,row.course_id]);
+          if (!entitled.rows.length) {
+            response.status(403).json({ error:"Assessment is not available for this learner." });
+            return;
+          }
+        }
+        const mandatoryLessons = Array.isArray(row.eligibility_json?.mandatoryLessonIds)
+          ? row.eligibility_json.mandatoryLessonIds
+          : [];
+        if (mandatoryLessons.length) {
+          const completed = await db.pool.query(`
+            SELECT count(*)::int AS count
+            FROM lesson_progress
+            WHERE learner_id=$1 AND status='completed' AND lesson_id=ANY($2::uuid[])
+          `, [session.user_id,mandatoryLessons]);
+          if (completed.rows[0].count !== mandatoryLessons.length) {
+            response.status(409).json({ error:"Required lessons must be completed before this assessment." });
+            return;
+          }
+        }
         const activeAttempt = await db.pool.query(`
           SELECT id FROM assessment_attempts
           WHERE learner_id=$1 AND assessment_version_id=$2 AND status='in_progress'
@@ -3440,12 +3520,39 @@ export function createApp({ config, db, queue, auth, email }) {
           return;
         }
         const submission = await db.pool.query(
-          "SELECT * FROM practical_submissions WHERE id=$1",
+          `SELECT ps.*,aa.learner_id,av.assessment_id,a.organisation_id,a.course_id
+           FROM practical_submissions ps
+           JOIN assessment_attempts aa ON aa.id=ps.attempt_id
+           JOIN assessment_versions av ON av.id=aa.assessment_version_id
+           JOIN assessments a ON a.id=av.assessment_id
+           WHERE ps.id=$1`,
           [request.params.submissionId],
         );
         if (!submission.rows.length) {
           response.status(404).json({ error:"Practical submission not found." });
           return;
+        }
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        if (!platformAdmin) {
+          const authorised = await db.pool.query(`
+            SELECT 1 FROM organisation_memberships om
+            JOIN roles r ON r.id=om.role_id
+            LEFT JOIN cohort_instructors ci ON ci.user_id=om.user_id
+            LEFT JOIN cohorts ch ON ch.id=ci.cohort_id
+            LEFT JOIN enrolments e ON e.cohort_id=ch.id AND e.learner_id=$3
+            WHERE om.user_id=$1
+              AND om.organisation_id=$2
+              AND om.status='active'
+              AND (
+                r.name='organisation_admin'
+                OR r.name='instructor' AND e.status='active'
+              )
+            LIMIT 1
+          `, [session.user_id,submission.rows[0].organisation_id,submission.rows[0].learner_id]);
+          if (!authorised.rows.length) {
+            response.status(403).json({ error:"Practical submission is outside the reviewer authority." });
+            return;
+          }
         }
         const score = Number(request.body?.score);
         if (!Number.isFinite(score) || score<0 || score>100) {
@@ -3483,9 +3590,12 @@ export function createApp({ config, db, queue, auth, email }) {
         const session = await requireSession(request, response);
         if (!session) return;
         const result = await db.pool.query(`
-          SELECT ar.*,aa.learner_id,aa.status AS attempt_status
+          SELECT ar.*,aa.learner_id,aa.status AS attempt_status,
+                 av.assessment_id,a.organisation_id,a.course_id
           FROM assessment_results ar
           JOIN assessment_attempts aa ON aa.id=ar.attempt_id
+          JOIN assessment_versions av ON av.id=aa.assessment_version_id
+          JOIN assessments a ON a.id=av.assessment_id
           WHERE ar.attempt_id=$1
             AND (
               aa.learner_id=$2
@@ -3493,7 +3603,27 @@ export function createApp({ config, db, queue, auth, email }) {
                 SELECT 1 FROM organisation_memberships om
                 JOIN roles r ON r.id=om.role_id
                 WHERE om.user_id=$2
-                  AND r.name IN ('organisation_admin','platform_admin','instructor')
+                  AND r.name='platform_admin'
+              )
+              OR EXISTS (
+                SELECT 1 FROM organisation_memberships om
+                JOIN roles r ON r.id=om.role_id
+                JOIN cohort_instructors ci ON ci.user_id=om.user_id
+                JOIN cohorts ch ON ch.id=ci.cohort_id
+                JOIN enrolments e ON e.cohort_id=ch.id AND e.learner_id=aa.learner_id
+                WHERE om.user_id=$2
+                  AND r.name='instructor'
+                  AND om.organisation_id=a.organisation_id
+                  AND ch.organisation_id=a.organisation_id
+                  AND e.status='active'
+              )
+              OR EXISTS (
+                SELECT 1 FROM organisation_memberships om
+                JOIN roles r ON r.id=om.role_id
+                WHERE om.user_id=$2
+                  AND r.name='organisation_admin'
+                  AND om.organisation_id=a.organisation_id
+                  AND om.status='active'
               )
             )
         `, [request.params.attemptId,session.user_id]);
@@ -3726,6 +3856,30 @@ export function createApp({ config, db, queue, auth, email }) {
         if (!competency.rows.length) {
           response.status(404).json({ error:"Competency not found." });
           return;
+        }
+        const framework = await db.pool.query(
+          "SELECT organisation_id FROM competency_frameworks WHERE id=$1",
+          [competency.rows[0].framework_id],
+        );
+        const organisationId = framework.rows[0]?.organisation_id;
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        if (!platformAdmin) {
+          if (!organisationId || !session.memberships.some((membership) =>
+            membership.organisation_id === organisationId
+            && ["instructor","organisation_admin"].includes(membership.role))) {
+            response.status(403).json({ error:"Competency evidence is outside the assessor authority." });
+            return;
+          }
+          const learner = await db.pool.query(`
+            SELECT 1 FROM enrolments
+            WHERE learner_id=$1 AND organisation_id=$2
+              AND status='active'
+            LIMIT 1
+          `, [request.params.learnerId,organisationId]);
+          if (!learner.rows.length) {
+            response.status(403).json({ error:"Learner is not enrolled in the competency organisation." });
+            return;
+          }
         }
         const status = ["demonstrated","partially_demonstrated","not_demonstrated"].includes(request.body?.status)
           ? request.body.status

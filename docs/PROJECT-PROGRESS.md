@@ -91,6 +91,7 @@ and 36 recognized route URLs when counting that alias.
 | 31 | Course and educational content management | IMPLEMENTED — verification pending |
 | 32 | AI video-to-lesson generation and editorial approval | IMPLEMENTED — verification pending |
 | 33 | Learner enrolment and complete course delivery | IMPLEMENTED — verification pending |
+| 34 | Assessments and practical competency evaluation | IMPLEMENTED — verification pending |
 
 ## Verification evidence
 

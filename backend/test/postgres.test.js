@@ -226,3 +226,24 @@ test("Phase 33 migration prevents duplicate active enrolments", { skip: !process
   `);
   assert.equal(indexes.rows.length, 4);
 });
+
+test("Phase 34 migration strengthens assessment integrity", { skip: !process.env.DATABASE_URL }, async (t) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  t.after(() => pool.end());
+
+  const migration = await pool.query(
+    "SELECT id FROM schema_migrations WHERE id='018_phase34_assessment_integrity.sql'",
+  );
+  assert.equal(migration.rows.length, 1);
+
+  const indexes = await pool.query(`
+    SELECT indexname
+    FROM pg_indexes
+    WHERE schemaname='public'
+      AND indexname IN (
+        'assessment_attempt_attempt_number_unique',
+        'practical_submissions_status_idx'
+      )
+  `);
+  assert.equal(indexes.rows.length, 2);
+});

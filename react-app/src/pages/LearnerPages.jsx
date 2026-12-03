@@ -985,12 +985,13 @@ export function CertificatesPage({ currentPath }) {
         </div>
 
         <div className="certificate-grid">
-          <article className="card certificate-card">
-            <span className="eyebrow">Completion certificate</span>
-            <h2>Computer Basics</h2>
-            <p>Sarah · EdTech Learning Programme</p>
-            <p>Issued 14 November 2026 · ID: SKL-DEMO-001</p>
-            <span className="tag">Completed learning</span>
+          {certificates.map((certificate)=>(
+          <article className="card certificate-card" key={certificate.id}>
+            <span className="eyebrow">{certificate.achievement_type==="completion"?"Completion certificate":"Assessed competency"}</span>
+            <h2>{certificate.course_title||"EdTech Learning Programme"}</h2>
+            <p>{certificate.issuer_name||"EdTech"}</p>
+            <p>Issued {new Date(certificate.issued_at).toLocaleDateString("en-UG")} · ID: {certificate.certificate_number||certificate.id}</p>
+            <span className="tag">{certificate.status==="valid"?"Valid":"Revoked"}</span>
             <div className="certificate-actions">
               <button
                 className="btn btn-primary"
@@ -1000,14 +1001,21 @@ export function CertificatesPage({ currentPath }) {
               >
                 View certificate
               </button>
-              <button className="btn btn-secondary" type="button">
+              <a
+                className="btn btn-secondary"
+                href={`/api/v1/certificates/${certificate.id}/print`}
+                target="_blank"
+                rel="noreferrer"
+              >
                 Download PDF
-              </button>
-              <button className="btn btn-secondary" type="button">
+              </a>
+              <a className="btn btn-secondary" href={`/verify-certificate/${certificate.verification_code}`}>
                 Verify
-              </button>
+              </a>
             </div>
           </article>
+          ))}
+          {certificates.length===0 && <p>No certificates are issued to this account.</p>}
         </div>
       </main>
 

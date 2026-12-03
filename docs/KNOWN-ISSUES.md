@@ -1,0 +1,11 @@
+# Known Issues
+
+## Open
+
+| ID | Severity | Status | Description | Disposition |
+|---|---|---|---|---|
+| KI-12-01 | Medium | Open | Playwright API-backed routes return proxy 502 responses if the backend is not running on `127.0.0.1:3001`. | Start backend before browser suite; document as reproducibility requirement. |
+| KI-12-02 | High | Open | Authentication is prototype bearer-token access, not institutional identity, RBAC, sessions, or multi-tenancy. | Implement in Phase 15. |
+| KI-12-03 | High | Open | SQLite remains the runtime prototype; PostgreSQL is not yet production-ready. | Implement in Phase 14. |
+| KI-12-04 | Medium | Open | Real Gemini/Google and Faster-Whisper processing have not been exercised with confidential-free public media in ordinary automated verification. | Provider mocks are authoritative for unit tests; perform controlled authorized AI workflow validation before claiming external integration. |
+| KI-12-05 | Low | Open | Local demo authentication and exports do not represent server-backed institutional workflows. | Replace during later LMS phases. |

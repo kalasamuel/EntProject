@@ -208,3 +208,18 @@ Significant React migration decisions and source adjustments are recorded here.
   verified their hashes against the preserved pre-migration snapshot.
 - Phase 11 is implemented and verified and awaits explicit final user
   acceptance. See `docs/PHASE-11-VERIFICATION.md`.
+
+## Phase 12 — Reproducibility and integration verification
+
+- Reinstalled React and backend dependencies with npm lockfiles.
+- Created an isolated Python virtual environment and installed
+  `faster-whisper` dependencies.
+- Ran React unit tests, the React production build, backend Node tests,
+  Python syntax compilation, and the complete Playwright suite.
+- Started the local backend to verify API-backed browser routes and reran the
+  browser suite successfully with 12/12 tests passing.
+- Verified that ordinary automated tests use provider mocks and no Gemini or
+  Google API credentials.
+- Recorded source and environment findings in
+  `docs/PHASE-12-AUDIT.md`, `docs/PHASE-12-TEST-REPORT.md`, and
+  `docs/KNOWN-ISSUES.md`.

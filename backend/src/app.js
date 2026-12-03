@@ -102,8 +102,9 @@ export function createApp({ config, db, queue, auth, email }) {
   };
   const canManageOrg = (session, organisationId) =>
     session.memberships.some((membership) =>
-      membership.organisation_id === organisationId
-      && ["organisation_admin", "platform_admin"].includes(membership.role),
+      ["organisation_admin", "platform_admin"].includes(membership.role)
+      && (membership.role === "platform_admin"
+        || membership.organisation_id === organisationId),
     );
 
   app.disable("x-powered-by");
@@ -744,6 +745,68 @@ export function createApp({ config, db, queue, auth, email }) {
       }
     });
 
+    app.get("/api/v1/organisations/:organisationId/settings", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const organisationId = request.params.organisationId;
+        if (!canManageOrg(session, organisationId)) {
+          response.status(403).json({ error: "Organisation administrator access is required." });
+          return;
+        }
+        const organisation = await db.pool.query(
+          "SELECT * FROM organisations WHERE id=$1",
+          [organisationId],
+        );
+        if (!organisation.rows.length) {
+          response.status(404).json({ error: "Organisation not found." });
+          return;
+        }
+        const settings = await db.pool.query(
+          "SELECT settings_json FROM organisation_settings WHERE organisation_id=$1",
+          [organisationId],
+        );
+        response.json({
+          organisation: organisation.rows[0],
+          settings: settings.rows[0]?.settings_json || {},
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.patch("/api/v1/organisations/:organisationId/settings", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const organisationId = request.params.organisationId;
+        if (!canManageOrg(session, organisationId)) {
+          response.status(403).json({ error: "Organisation administrator access is required." });
+          return;
+        }
+        const settings = request.body?.settings;
+        if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+          response.status(400).json({ error: "Settings must be a JSON object." });
+          return;
+        }
+        const result = await db.pool.query(`
+          INSERT INTO organisation_settings (organisation_id,settings_json)
+          VALUES ($1,$2::jsonb)
+          ON CONFLICT (organisation_id) DO UPDATE SET
+            settings_json=EXCLUDED.settings_json,
+            updated_at=now()
+          RETURNING *
+        `, [organisationId, JSON.stringify(settings)]);
+        await db.pool.query(`
+          INSERT INTO audit_logs (organisation_id,actor_id,action,resource_type,resource_id)
+          VALUES ($1,$2,'organisation.settings.updated','organisation',$1)
+        `, [organisationId, session.user_id]);
+        response.json({ settings: result.rows[0].settings_json });
+      } catch (error) {
+        next(error);
+      }
+    });
+
     app.get("/api/v1/organisations/:organisationId/members", async (request, response, next) => {
       try {
         const session = await requireSession(request, response);
@@ -1019,8 +1082,8 @@ export function createApp({ config, db, queue, auth, email }) {
           : [];
         const result = await db.pool.query(`
           INSERT INTO programmes
-            (organisation_id,title,description,status,learning_objectives,intended_audience,duration,starts_at,ends_at)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+            (organisation_id,title,description,status,learning_objectives,intended_audience,duration,starts_at,ends_at,target_learner_ids)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
           RETURNING *
         `, [
           organisationId,title,
@@ -1030,6 +1093,9 @@ export function createApp({ config, db, queue, auth, email }) {
           cleanText(request.body?.duration, 100) || "",
           request.body?.startsAt || null,
           request.body?.endsAt || null,
+          Array.isArray(request.body?.targetLearnerIds)
+            ? [...new Set(request.body.targetLearnerIds.filter((id) => typeof id === "string"))]
+            : [],
         ]);
         await db.pool.query(`
           INSERT INTO audit_logs (organisation_id,actor_id,action,resource_type,resource_id)
@@ -1063,6 +1129,9 @@ export function createApp({ config, db, queue, auth, email }) {
         const objectives = request.body?.learningObjectives === undefined
           ? programme.learning_objectives
           : request.body.learningObjectives.filter((item) => typeof item === "string").slice(0,20);
+        const targetLearnerIds = request.body?.targetLearnerIds === undefined
+          ? programme.target_learner_ids
+          : [...new Set(request.body.targetLearnerIds.filter((item) => typeof item === "string"))];
         const result = await db.pool.query(`
           UPDATE programmes SET
             title=COALESCE($2,title),
@@ -1073,6 +1142,7 @@ export function createApp({ config, db, queue, auth, email }) {
             duration=COALESCE($7,duration),
             starts_at=COALESCE($8,starts_at),
             ends_at=COALESCE($9,ends_at),
+            target_learner_ids=$10,
             updated_at=now()
           WHERE id=$1 RETURNING *
         `, [
@@ -1084,6 +1154,7 @@ export function createApp({ config, db, queue, auth, email }) {
           request.body?.duration === undefined ? null : cleanText(request.body.duration,100),
           request.body?.startsAt || null,
           request.body?.endsAt || null,
+          targetLearnerIds,
         ]);
         await db.pool.query(`
           INSERT INTO audit_logs (organisation_id,actor_id,action,resource_type,resource_id)
@@ -1091,6 +1162,102 @@ export function createApp({ config, db, queue, auth, email }) {
         `, [programme.organisation_id,session.user_id,programme.id]);
         response.json({ programme: result.rows[0] });
       } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/programmes/:programmeId/courses", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const programme = await db.pool.query(
+          "SELECT * FROM programmes WHERE id=$1",
+          [request.params.programmeId],
+        );
+        if (!programme.rows.length) {
+          response.status(404).json({ error: "Programme not found." });
+          return;
+        }
+        if (!session.memberships.some((m) => m.organisation_id === programme.rows[0].organisation_id)
+            && !session.memberships.some((m) => m.role === "platform_admin")) {
+          response.status(403).json({ error: "Organisation access is required." });
+          return;
+        }
+        const result = await db.pool.query(`
+          SELECT c.*,pc.position
+          FROM programme_courses pc
+          JOIN courses c ON c.id=pc.course_id
+          WHERE pc.programme_id=$1
+          ORDER BY pc.position
+        `, [programme.rows[0].id]);
+        response.json({ courses: result.rows });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.put("/api/v1/programmes/:programmeId/courses", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const programme = await db.pool.query(
+          "SELECT * FROM programmes WHERE id=$1",
+          [request.params.programmeId],
+        );
+        if (!programme.rows.length) {
+          response.status(404).json({ error: "Programme not found." });
+          return;
+        }
+        if (!canManageOrg(session, programme.rows[0].organisation_id)) {
+          response.status(403).json({ error: "Organisation administrator access is required." });
+          return;
+        }
+        const courseIds = Array.isArray(request.body?.courseIds)
+          ? [...new Set(request.body.courseIds.filter((id) => typeof id === "string"))]
+          : [];
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query("DELETE FROM programme_courses WHERE programme_id=$1", [programme.rows[0].id]);
+          for (let index = 0; index < courseIds.length; index += 1) {
+            const course = await client.query(`
+              SELECT id FROM courses
+              WHERE id=$1
+                AND (
+                  ownership_type='platform'
+                  OR organisation_id=$2
+                  OR EXISTS (
+                    SELECT 1 FROM course_licenses
+                    WHERE course_id=$1 AND organisation_id=$2
+                      AND status='active'
+                  )
+                )
+            `, [courseIds[index], programme.rows[0].organisation_id]);
+            if (!course.rows.length) {
+              throw Object.assign(new Error("A course is not available to this organisation."), { status: 400, code: "COURSE_NOT_AVAILABLE" });
+            }
+            await client.query(`
+              INSERT INTO programme_courses (programme_id,course_id,position)
+              VALUES ($1,$2,$3)
+            `, [programme.rows[0].id, courseIds[index], index]);
+          }
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+        await db.pool.query(`
+          INSERT INTO audit_logs (organisation_id,actor_id,action,resource_type,resource_id)
+          VALUES ($1,$2,'programme.courses.updated','programme',$3)
+        `, [programme.rows[0].organisation_id, session.user_id, programme.rows[0].id]);
+        response.json({ programmeId: programme.rows[0].id, courseIds });
+      } catch (error) {
+        if (error.status) {
+          response.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
         next(error);
       }
     });
@@ -1196,6 +1363,115 @@ export function createApp({ config, db, queue, auth, email }) {
         ]);
         response.json({ cohort: result.rows[0] });
       } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/cohorts/:cohortId", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const cohort = await db.pool.query(`
+          SELECT c.*,p.title AS programme_title
+          FROM cohorts c
+          JOIN programmes p ON p.id=c.programme_id
+          WHERE c.id=$1
+        `, [request.params.cohortId]);
+        if (!cohort.rows.length) {
+          response.status(404).json({ error: "Cohort not found." });
+          return;
+        }
+        const row = cohort.rows[0];
+        if (!session.memberships.some((m) => m.organisation_id === row.organisation_id)
+            && !session.memberships.some((m) => m.role === "platform_admin")) {
+          response.status(403).json({ error: "Organisation access is required." });
+          return;
+        }
+        const [learners, instructors, courses] = await Promise.all([
+          db.pool.query(`
+            SELECT u.id,u.display_name,u.email,e.status,e.created_at
+            FROM enrolments e
+            JOIN users u ON u.id=e.learner_id
+            WHERE e.cohort_id=$1
+            ORDER BY u.display_name
+          `, [row.id]),
+          db.pool.query(`
+            SELECT u.id,u.display_name,u.email
+            FROM cohort_instructors ci
+            JOIN users u ON u.id=ci.user_id
+            WHERE ci.cohort_id=$1
+            ORDER BY u.display_name
+          `, [row.id]),
+          db.pool.query(`
+            SELECT c.*,cc.position
+            FROM cohort_courses cc
+            JOIN courses c ON c.id=cc.course_id
+            WHERE cc.cohort_id=$1
+            ORDER BY cc.position
+          `, [row.id]),
+        ]);
+        response.json({
+          cohort: row,
+          learners: learners.rows,
+          instructors: instructors.rows,
+          courses: courses.rows,
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.put("/api/v1/cohorts/:cohortId/courses", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const cohort = await db.pool.query(
+          "SELECT * FROM cohorts WHERE id=$1",
+          [request.params.cohortId],
+        );
+        if (!cohort.rows.length) {
+          response.status(404).json({ error: "Cohort not found." });
+          return;
+        }
+        if (!canManageOrg(session, cohort.rows[0].organisation_id)) {
+          response.status(403).json({ error: "Organisation administrator access is required." });
+          return;
+        }
+        const courseIds = Array.isArray(request.body?.courseIds)
+          ? [...new Set(request.body.courseIds.filter((id) => typeof id === "string"))]
+          : [];
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query("DELETE FROM cohort_courses WHERE cohort_id=$1", [cohort.rows[0].id]);
+          for (let index = 0; index < courseIds.length; index += 1) {
+            const available = await client.query(`
+              SELECT pc.course_id
+              FROM programme_courses pc
+              JOIN courses c ON c.id=pc.course_id
+              WHERE pc.programme_id=$1 AND pc.course_id=$2
+            `, [cohort.rows[0].programme_id, courseIds[index]]);
+            if (!available.rows.length) {
+              throw Object.assign(new Error("Cohort courses must be assigned to the programme first."), { status: 400, code: "COURSE_NOT_IN_PROGRAMME" });
+            }
+            await client.query(`
+              INSERT INTO cohort_courses (cohort_id,course_id,position)
+              VALUES ($1,$2,$3)
+            `, [cohort.rows[0].id, courseIds[index], index]);
+          }
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+        response.json({ cohortId: cohort.rows[0].id, courseIds });
+      } catch (error) {
+        if (error.status) {
+          response.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
         next(error);
       }
     });
@@ -1533,8 +1809,8 @@ export function createApp({ config, db, queue, auth, email }) {
           : positionResult.rows[0].position;
         const result = await db.pool.query(`
           INSERT INTO modules
-            (course_id,title,description,learning_objectives,position,status)
-          VALUES ($1,$2,$3,$4,$5,$6)
+            (course_id,title,description,learning_objectives,position,status,is_required)
+          VALUES ($1,$2,$3,$4,$5,$6,$7)
           RETURNING *
         `, [
           course.rows[0].id,
@@ -1545,6 +1821,7 @@ export function createApp({ config, db, queue, auth, email }) {
             : [],
           position,
           ["active","inactive"].includes(request.body?.status) ? request.body.status : "active",
+          request.body?.isRequired !== false,
         ]);
         response.status(201).json({ module: result.rows[0] });
       } catch (error) {

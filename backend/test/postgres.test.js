@@ -125,3 +125,55 @@ test("Phase 29 migration adds platform and membership management records", { ski
   `);
   assert.equal(columns.rows.length, 4);
 });
+
+test("Phase 30 migration adds cohort course management", { skip: !process.env.DATABASE_URL }, async (t) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  t.after(() => pool.end());
+
+  const migration = await pool.query(
+    "SELECT id FROM schema_migrations WHERE id='014_phase30_institutional_management.sql'",
+  );
+  assert.equal(migration.rows.length, 1);
+
+  const table = await pool.query(
+    "SELECT to_regclass('cohort_courses') IS NOT NULL AS exists",
+  );
+  assert.equal(table.rows[0].exists, true);
+
+  const column = await pool.query(`
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public'
+      AND table_name='programmes'
+      AND column_name='target_learner_ids'
+  `);
+  assert.equal(column.rows.length, 1);
+});
+
+test("Phase 31 migration adds module requirements and initial courses", { skip: !process.env.DATABASE_URL }, async (t) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  t.after(() => pool.end());
+
+  const migration = await pool.query(
+    "SELECT id FROM schema_migrations WHERE id='015_phase31_course_content.sql'",
+  );
+  assert.equal(migration.rows.length, 1);
+
+  const moduleColumn = await pool.query(`
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public'
+      AND table_name='modules'
+      AND column_name='is_required'
+  `);
+  assert.equal(moduleColumn.rows.length, 1);
+
+  const initialCourses = await pool.query(`
+    SELECT count(*)::int AS count
+    FROM courses
+    WHERE ownership_type='platform'
+      AND title IN (
+        'Digital Foundations','Files and Productivity','Internet and Communication',
+        'Digital Safety','Digital Problem Solving'
+      )
+  `);
+  assert.equal(initialCourses.rows[0].count, 5);
+});

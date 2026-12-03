@@ -188,6 +188,9 @@ export function ProgrammesPage({ currentPath }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [apiProgrammes, setApiProgrammes] = useState([]);
+  const [organisationId, setOrganisationId] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [createError, setCreateError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -198,6 +201,7 @@ export function ProgrammesPage({ currentPath }) {
         const organisationsPayload = await organisationsResponse.json();
         const organisation = organisationsPayload.organisations?.[0];
         if (!organisation) return;
+        setOrganisationId(organisation.id);
         const response = await fetch(
           `/api/v1/programmes?organisationId=${encodeURIComponent(organisation.id)}`,
           { credentials: "include" },
@@ -236,6 +240,40 @@ export function ProgrammesPage({ currentPath }) {
     return matchesQuery && matchesStatus;
   });
 
+  async function createProgramme(event) {
+    event.preventDefault();
+    setCreateError("");
+    const form = new FormData(event.currentTarget);
+    const csrf = document.cookie.split("; ").find((item) => item.startsWith("edtech_csrf="))?.split("=")[1];
+    try {
+      const response = await fetch("/api/v1/programmes", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf ? decodeURIComponent(csrf) : "",
+        },
+        body: JSON.stringify({
+          organisationId,
+          title: form.get("title"),
+          description: form.get("description"),
+          intendedAudience: form.get("audience"),
+          duration: form.get("duration"),
+          status: "draft",
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        setCreateError(payload.error || "Programme creation failed.");
+        return;
+      }
+      setApiProgrammes((current) => [payload.programme, ...current]);
+      setShowCreate(false);
+    } catch {
+      setCreateError("Unable to contact the programme service.");
+    }
+  }
+
   return (
     <OrganisationLayout currentPath={currentPath}>
       <main className="page-main">
@@ -247,10 +285,36 @@ export function ProgrammesPage({ currentPath }) {
             </h1>
             <p>Organise courses around the learners and communities you support.</p>
           </div>
-          <button className="btn btn-primary" type="button" onClick={exportReport}>
+          <button className="btn btn-primary" type="button" onClick={() => setShowCreate((visible) => !visible)}>
             Create programme
           </button>
         </div>
+
+        {showCreate && (
+          <section className="card" style={{ marginBottom: "1.5rem" }}>
+            <h2>Create programme</h2>
+            <form className="auth-form" onSubmit={createProgramme}>
+              <div className="form-field">
+                <label className="form-label" htmlFor="programme-title">Title</label>
+                <input className="form-control" id="programme-title" name="title" required />
+              </div>
+              <div className="form-field">
+                <label className="form-label" htmlFor="programme-description">Description</label>
+                <textarea className="form-control" id="programme-description" name="description" />
+              </div>
+              <div className="form-field">
+                <label className="form-label" htmlFor="programme-audience">Target audience</label>
+                <input className="form-control" id="programme-audience" name="audience" />
+              </div>
+              <div className="form-field">
+                <label className="form-label" htmlFor="programme-duration">Duration</label>
+                <input className="form-control" id="programme-duration" name="duration" />
+              </div>
+              {createError && <p className="form-status" role="alert">{createError}</p>}
+              <button className="btn btn-primary" type="submit">Create</button>
+            </form>
+          </section>
+        )}
 
         <div className="filter-row">
           <input
@@ -306,16 +370,56 @@ export function ProgrammesPage({ currentPath }) {
 }
 
 export function CohortDetailPage({ currentPath }) {
+  const [cohort, setCohort] = useState(null);
+  const [learners, setLearners] = useState([]);
+  const [instructors, setInstructors] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const organisationsResponse = await fetch("/api/v1/organisations", { credentials: "include" });
+        if (!organisationsResponse.ok) return;
+        const organisations = await organisationsResponse.json();
+        const organisation = organisations.organisations?.[0];
+        if (!organisation) return;
+        const cohortsResponse = await fetch(
+          `/api/v1/cohorts?organisationId=${encodeURIComponent(organisation.id)}`,
+          { credentials: "include" },
+        );
+        if (!cohortsResponse.ok) return;
+        const cohortsPayload = await cohortsResponse.json();
+        const selected = cohortsPayload.cohorts?.[0];
+        if (!selected) return;
+        const detailResponse = await fetch(`/api/v1/cohorts/${selected.id}`, { credentials: "include" });
+        if (!detailResponse.ok) return;
+        const detail = await detailResponse.json();
+        if (active) {
+          setCohort(detail.cohort);
+          setLearners(detail.learners || []);
+          setInstructors(detail.instructors || []);
+        }
+      } catch {
+        // Preserve the existing cohort layout if the API is unavailable.
+      }
+    }
+    load();
+    return () => { active = false; };
+  }, []);
+
   return (
     <OrganisationLayout currentPath={currentPath}>
       <main className="page-main">
         <div className="organisation-top">
           <div>
-            <span className="eyebrow">Cohort 2026-A · Digital Foundations</span>
+            <span className="eyebrow">{cohort ? `${cohort.title} · ${cohort.programme_title}` : "Cohort"}</span>
             <h1>
-              Kasubi <span className="text-purple">Starters</span>
+              {cohort?.title || "Cohort"} <span className="text-purple">Details</span>
             </h1>
-            <p>Instructor: Demo Teacher · 42 learners · Jan 10 – Mar 28</p>
+            <p>
+              {instructors.length ? `Instructors: ${instructors.map((item) => item.display_name).join(", ")}` : "No instructor assigned"}
+              {cohort?.starts_at ? ` · ${cohort.starts_at.slice(0, 10)} – ${cohort.ends_at?.slice(0, 10) || "Open"}` : ""}
+            </p>
           </div>
           <div className="cluster">
             <button className="btn btn-secondary" type="button">
@@ -328,10 +432,10 @@ export function CohortDetailPage({ currentPath }) {
         </div>
 
         <section className="summary-grid">
-          <SummaryCard title="Enrolled" value="42" tone="purple" />
-          <SummaryCard title="Active" value="36" tone="yellow" />
-          <SummaryCard title="Completed" value="18" tone="blue" />
-          <SummaryCard title="Awaiting assessment" value="7" tone="orange" />
+          <SummaryCard title="Enrolled" value={String(learners.length)} tone="purple" />
+          <SummaryCard title="Active" value={String(learners.filter((learner) => learner.status === "active").length)} tone="yellow" />
+          <SummaryCard title="Completed" value={String(learners.filter((learner) => learner.status === "completed").length)} tone="blue" />
+          <SummaryCard title="Removed" value={String(learners.filter((learner) => learner.status === "removed").length)} tone="orange" />
         </section>
 
         <section className="section">
@@ -347,39 +451,22 @@ export function CohortDetailPage({ currentPath }) {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>Alex N.</td>
-                  <td>72%</td>
-                  <td>86%</td>
-                  <td>Not yet issued</td>
-                  <td>
-                    <Link className="btn btn-secondary" to="/pages/organisation/learners.html">
-                      View
-                    </Link>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Demo learner B.</td>
-                  <td>48%</td>
-                  <td>Awaiting</td>
-                  <td>Not eligible</td>
-                  <td>
-                    <Link className="btn btn-secondary" to="/pages/organisation/learners.html">
-                      View
-                    </Link>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Demo learner C.</td>
-                  <td>100%</td>
-                  <td>91%</td>
-                  <td>Issued</td>
-                  <td>
-                    <Link className="btn btn-secondary" to="/pages/organisation/learners.html">
-                      View
-                    </Link>
-                  </td>
-                </tr>
+                {learners.map((learner) => (
+                  <tr key={learner.id}>
+                    <td>{learner.display_name}</td>
+                    <td>See learner progress</td>
+                    <td>See assessment results</td>
+                    <td>{learner.status === "active" ? "Pending" : learner.status}</td>
+                    <td>
+                      <Link className="btn btn-secondary" to="/pages/organisation/learners.html">
+                        View
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+                {!learners.length && (
+                  <tr><td colSpan="5">No learners assigned to this cohort.</td></tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -405,6 +492,36 @@ export function CohortDetailPage({ currentPath }) {
 }
 
 export function LearnersPage({ currentPath }) {
+  const [members, setMembers] = useState([]);
+  const [cohorts, setCohorts] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const organisationsResponse = await fetch("/api/v1/organisations", { credentials: "include" });
+        if (!organisationsResponse.ok) return;
+        const organisations = await organisationsResponse.json();
+        const organisation = organisations.organisations?.[0];
+        if (!organisation) return;
+        const [membersResponse, cohortsResponse] = await Promise.all([
+          fetch(`/api/v1/organisations/${organisation.id}/members`, { credentials: "include" }),
+          fetch(`/api/v1/cohorts?organisationId=${encodeURIComponent(organisation.id)}`, { credentials: "include" }),
+        ]);
+        const membersPayload = membersResponse.ok ? await membersResponse.json() : { members: [] };
+        const cohortsPayload = cohortsResponse.ok ? await cohortsResponse.json() : { cohorts: [] };
+        if (active) {
+          setMembers((membersPayload.members || []).filter((member) => member.role === "learner"));
+          setCohorts(cohortsPayload.cohorts || []);
+        }
+      } catch {
+        // Preserve the existing learner roster layout if the API is unavailable.
+      }
+    }
+    load();
+    return () => { active = false; };
+  }, []);
+
   return (
     <OrganisationLayout currentPath={currentPath}>
       <main className="page-main">
@@ -425,8 +542,7 @@ export function LearnersPage({ currentPath }) {
           <input className="search-control" type="search" placeholder="Search learners" aria-label="Search learners" />
           <select className="select-control" aria-label="Cohort">
             <option>All cohorts</option>
-            <option>Kasubi Starters</option>
-            <option>Community Cohort A</option>
+            {cohorts.map((cohort) => <option key={cohort.id}>{cohort.title}</option>)}
           </select>
           <select className="select-control" aria-label="Progress status">
             <option>All progress</option>
@@ -448,30 +564,19 @@ export function LearnersPage({ currentPath }) {
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>Alex N.</td>
-                <td>ORG-DEMO-001</td>
-                <td>Kasubi Starters</td>
-                <td>Digital Foundations</td>
-                <td>72%</td>
-                <td><span className="tag">Active</span></td>
-              </tr>
-              <tr>
-                <td>Demo learner B.</td>
-                <td>ORG-DEMO-002</td>
-                <td>Kasubi Starters</td>
-                <td>Digital Foundations</td>
-                <td>48%</td>
-                <td><span className="tag">Needs support</span></td>
-              </tr>
-              <tr>
-                <td>Demo learner C.</td>
-                <td>ORG-DEMO-003</td>
-                <td>Community Cohort A</td>
-                <td>Computer Basics</td>
-                <td>100%</td>
-                <td><span className="tag">Completed</span></td>
-              </tr>
+              {members.map((member) => (
+                <tr key={member.id}>
+                  <td>{member.display_name}</td>
+                  <td>{member.id}</td>
+                  <td>{cohorts.find((cohort) => cohort.organisation_id === member.organisation_id)?.title || "Unassigned"}</td>
+                  <td>Programme courses</td>
+                  <td>—</td>
+                  <td><span className="tag">{member.membership_status}</span></td>
+                </tr>
+              ))}
+              {!members.length && (
+                <tr><td colSpan="6">No learner members found.</td></tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -672,6 +777,108 @@ export function CertificatesPage({ currentPath }) {
 }
 
 export function SettingsPage({ currentPath }) {
+  const [organisation, setOrganisation] = useState(null);
+  const [settings, setSettings] = useState({});
+  const [members, setMembers] = useState([]);
+  const [saveError, setSaveError] = useState("");
+  const [saveStatus, setSaveStatus] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const organisationsResponse = await fetch("/api/v1/organisations", { credentials: "include" });
+        if (!organisationsResponse.ok) return;
+        const organisations = await organisationsResponse.json();
+        const selected = organisations.organisations?.[0];
+        if (!selected) return;
+        const [settingsResponse, membersResponse] = await Promise.all([
+          fetch(`/api/v1/organisations/${selected.id}/settings`, { credentials: "include" }),
+          fetch(`/api/v1/organisations/${selected.id}/members`, { credentials: "include" }),
+        ]);
+        const settingsPayload = settingsResponse.ok ? await settingsResponse.json() : null;
+        const membersPayload = membersResponse.ok ? await membersResponse.json() : { members: [] };
+        if (active) {
+          setOrganisation(settingsPayload?.organisation || selected);
+          setSettings(settingsPayload?.settings || {});
+          setMembers(membersPayload.members || []);
+        }
+      } catch {
+        // Preserve the existing settings layout if the API is unavailable.
+      }
+    }
+    load();
+    return () => { active = false; };
+  }, []);
+
+  async function saveSettings(event) {
+    event.preventDefault();
+    if (!organisation) return;
+    setSaveError("");
+    setSaveStatus("");
+    const form = new FormData(event.currentTarget);
+    const csrf = document.cookie.split("; ").find((item) => item.startsWith("edtech_csrf="))?.split("=")[1];
+    try {
+      const response = await fetch(`/api/v1/organisations/${organisation.id}/settings`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf ? decodeURIComponent(csrf) : "",
+        },
+        body: JSON.stringify({
+          settings: {
+            defaultLanguage: form.get("defaultLanguage"),
+            weeklyReporting: form.get("weeklyReporting") === "on",
+            includeCertificateIssuer: form.get("includeCertificateIssuer") === "on",
+          },
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        setSaveError(payload.error || "Settings update failed.");
+        return;
+      }
+      setSettings(payload.settings || {});
+      setSaveStatus("Settings saved.");
+    } catch {
+      setSaveError("Unable to contact the settings service.");
+    }
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    if (!organisation) return;
+    setSaveError("");
+    setSaveStatus("");
+    const form = new FormData(event.currentTarget);
+    const csrf = document.cookie.split("; ").find((item) => item.startsWith("edtech_csrf="))?.split("=")[1];
+    try {
+      const response = await fetch(`/api/v1/organisations/${organisation.id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf ? decodeURIComponent(csrf) : "",
+        },
+        body: JSON.stringify({
+          name: form.get("name"),
+          description: form.get("description"),
+          contactEmail: form.get("contactEmail"),
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        setSaveError(payload.error || "Organisation update failed.");
+        return;
+      }
+      setOrganisation(payload.organisation);
+      setSaveStatus("Organisation profile saved.");
+    } catch {
+      setSaveError("Unable to update the organisation.");
+    }
+  }
+
   return (
     <OrganisationLayout currentPath={currentPath}>
       <main className="page-main">
@@ -688,54 +895,66 @@ export function SettingsPage({ currentPath }) {
         <div className="settings-grid">
           <section className="card settings-card">
             <h2>Organisation profile</h2>
-            <div className="form-field">
-              <label className="form-label" htmlFor="org-setting-name">Organisation name</label>
-              <input className="form-control" id="org-setting-name" defaultValue="Demo Learning Organisation" />
-            </div>
-            <div className="form-field">
-              <label className="form-label" htmlFor="org-setting-description">Description</label>
-              <textarea className="form-control" id="org-setting-description" defaultValue="A fictional organisation used for the EdTech prototype." />
-            </div>
-            <div className="form-field">
-              <label className="form-label" htmlFor="org-setting-contact">Contact person</label>
-              <input className="form-control" id="org-setting-contact" defaultValue="Demo Administrator" />
-            </div>
-            <button className="btn btn-primary" type="button">Save profile</button>
+            <form onSubmit={saveProfile}>
+              <div className="form-field">
+                <label className="form-label" htmlFor="org-setting-name">Organisation name</label>
+                <input className="form-control" id="org-setting-name" name="name" defaultValue={organisation?.name || "Organisation"} />
+              </div>
+              <div className="form-field">
+                <label className="form-label" htmlFor="org-setting-description">Description</label>
+                <textarea className="form-control" id="org-setting-description" name="description" defaultValue={organisation?.description || ""} />
+              </div>
+              <div className="form-field">
+                <label className="form-label" htmlFor="org-setting-contact">Contact email</label>
+                <input className="form-control" id="org-setting-contact" name="contactEmail" type="email" defaultValue={organisation?.contact_email || ""} />
+              </div>
+              {saveError && <p className="form-status" role="alert">{saveError}</p>}
+              {saveStatus && <p className="form-status" role="status">{saveStatus}</p>}
+              <button className="btn btn-primary" type="submit">Save profile</button>
+            </form>
           </section>
 
           <section className="card settings-card card-blue">
             <h2>Staff and permissions</h2>
             <p>Manage administrators and instructors assigned to programmes.</p>
             <div className="activity-list">
-              <div className="activity-item">
-                <span>Demo Administrator</span>
-                <span className="tag">Administrator</span>
-              </div>
-              <div className="activity-item">
-                <span>Demo Teacher</span>
-                <span className="tag">Instructor</span>
-              </div>
+              {members
+                .filter((member) => ["organisation_admin", "instructor"].includes(member.role))
+                .map((member) => (
+                  <div className="activity-item" key={member.id}>
+                    <span>{member.display_name}</span>
+                    <span className="tag">{member.role}</span>
+                  </div>
+                ))}
+              {!members.some((member) => ["organisation_admin", "instructor"].includes(member.role)) && (
+                <div className="activity-item"><span>No staff members found</span></div>
+              )}
             </div>
             <button className="btn btn-secondary" type="button">Manage staff</button>
           </section>
 
           <section className="card settings-card card-yellow">
             <h2>Programme preferences</h2>
-            <div className="form-field">
-              <label className="form-label" htmlFor="default-language">Default language</label>
-              <select className="select-control" id="default-language" defaultValue="english-luganda">
-                <option value="english-luganda">English and Luganda</option>
-                <option value="english">English</option>
-              </select>
-            </div>
-            <label className="switch-row">
-              Weekly reporting summary
-              <input className="switch" type="checkbox" defaultChecked />
-            </label>
-            <label className="switch-row">
-              Include certificate issuer information
-              <input className="switch" type="checkbox" defaultChecked />
-            </label>
+            <form onSubmit={saveSettings}>
+              <div className="form-field">
+                <label className="form-label" htmlFor="default-language">Default language</label>
+                <select className="select-control" id="default-language" name="defaultLanguage" defaultValue={settings.defaultLanguage || "english-luganda"}>
+                  <option value="english-luganda">English and Luganda</option>
+                  <option value="english">English</option>
+                </select>
+              </div>
+              <label className="switch-row">
+                Weekly reporting summary
+                <input className="switch" name="weeklyReporting" type="checkbox" defaultChecked={settings.weeklyReporting !== false} />
+              </label>
+              <label className="switch-row">
+                Include certificate issuer information
+                <input className="switch" name="includeCertificateIssuer" type="checkbox" defaultChecked={settings.includeCertificateIssuer !== false} />
+              </label>
+              {saveError && <p className="form-status" role="alert">{saveError}</p>}
+              {saveStatus && <p className="form-status" role="status">{saveStatus}</p>}
+              <button className="btn btn-primary" type="submit">Save preferences</button>
+            </form>
           </section>
 
           <section className="card settings-card">

@@ -19,6 +19,10 @@ test("real authentication registration, login, profile, logout, and recovery", {
   t.after(() => pool.end());
 
   await pool.query("DELETE FROM audit_logs");
+  await pool.query("DELETE FROM lesson_change_reasons");
+  await pool.query("DELETE FROM lesson_translations");
+  await pool.query("DELETE FROM lesson_versions");
+  await pool.query("DELETE FROM course_versions");
   await pool.query("DELETE FROM password_reset_tokens");
   await pool.query("DELETE FROM user_sessions");
   await pool.query("DELETE FROM organisation_memberships");

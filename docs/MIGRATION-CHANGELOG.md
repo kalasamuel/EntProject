@@ -277,3 +277,17 @@ Significant React migration decisions and source adjustments are recorded here.
 - Added server-side organisation authorization and audit events.
 - Replaced organisation dashboard programme summary and programme cards with
   API-backed loading where an authenticated organisation is available.
+
+## Phase 17 — Course, module, lesson and content management
+
+- Added migration `004_content_management.sql` for course metadata, module
+  learning objectives/status, lesson ordering/objectives, course licenses,
+  and lesson change reasons.
+- Added course create/update/manage and module/lesson create/update APIs.
+- Added English/Luganda lesson translation draft storage and lesson version
+  creation with change reasons.
+- Added course/module/lesson ownership enforcement and platform-admin/
+  organisation-admin authorization.
+- Replaced content-library demo course cards with API-backed course loading.
+- Connected the lesson editor Save draft action to course, module, lesson,
+  and Luganda translation APIs.

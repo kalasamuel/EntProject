@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { AdminHeader } from "../components/SiteHeaders.jsx";
@@ -16,6 +16,15 @@ function AdminLayout({ currentPath, children }) {
       </>
     </LocalizedContent>
   );
+}
+
+function contentCsrfHeaders(headers = {}) {
+  const csrfCookie = document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith("edtech_csrf="));
+  return csrfCookie
+    ? { ...headers, "X-CSRF-Token": decodeURIComponent(csrfCookie.split("=")[1]) }
+    : headers;
 }
 
 function SummaryCard({ title, value, tone }) {
@@ -274,6 +283,21 @@ export function UsersPage({ currentPath }) {
 }
 
 export function ContentLibraryPage({ currentPath }) {
+  const [courses, setCourses] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/courses/manage", { credentials: "include" })
+      .then((response) => response.ok ? response.json() : { courses: [] })
+      .then((payload) => {
+        if (active) setCourses(payload.courses || []);
+      })
+      .catch(() => {
+        if (active) setCourses([]);
+      });
+    return () => { active = false; };
+  }, []);
+
   return (
     <AdminLayout currentPath={currentPath}>
       <main className="page-main">
@@ -291,32 +315,19 @@ export function ContentLibraryPage({ currentPath }) {
         </div>
 
         <div className="admin-grid">
-          <article className="card admin-card card-yellow">
-            <span className="tag">Published</span>
-            <h2>Digital Foundations</h2>
-            <p>5 modules · 22 lessons · English + Luganda</p>
-            <Link className="btn btn-secondary" to="/pages/admin/lesson-editor.html">
-              Edit
-            </Link>
-          </article>
-
-          <article className="card admin-card card-blue">
-            <span className="tag">Published</span>
-            <h2>Computer Basics</h2>
-            <p>6 modules · 26 lessons · English + Luganda</p>
-            <Link className="btn btn-secondary" to="/pages/admin/lesson-editor.html">
-              Edit
-            </Link>
-          </article>
-
-          <article className="card admin-card">
-            <span className="tag">Draft</span>
-            <h2>Digital Safety</h2>
-            <p>4 modules · 16 lessons · English</p>
-            <Link className="btn btn-secondary" to="/pages/admin/lesson-editor.html">
-              Edit
-            </Link>
-          </article>
+          {courses.map((course, index) => (
+            <article
+              key={course.id}
+              className={`card admin-card${index % 3 === 0 ? " card-yellow" : index % 3 === 1 ? " card-blue" : ""}`}
+            >
+              <span className="tag">{course.status === "published" ? "Published" : course.status}</span>
+              <h2>{course.title}</h2>
+              <p>{course.module_count} modules · {course.lesson_count} lessons · {(course.languages || ["en"]).join(" + ")}</p>
+              <Link className="btn btn-secondary" to="/pages/admin/lesson-editor.html">
+                Edit
+              </Link>
+            </article>
+          ))}
         </div>
 
         <section className="section">
@@ -345,6 +356,89 @@ export function ContentLibraryPage({ currentPath }) {
 }
 
 export function LessonEditorPage({ currentPath }) {
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function saveDraft(event) {
+    event.preventDefault();
+    setSaving(true);
+    setMessage("");
+    const form = new FormData(event.currentTarget);
+    try {
+      const courseResponse = await fetch("/api/v1/courses", {
+        method: "POST",
+        credentials: "include",
+        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          title: "Digital Foundations",
+          description: "Platform digital literacy course",
+          learningObjectives: [String(form.get("lesson-objective") || "")],
+          category: "Digital literacy",
+          difficulty: "beginner",
+          targetAudience: "Adult learners",
+          estimatedDuration: "10 weeks",
+          languages: ["en", "lg"],
+          status: "draft",
+        }),
+      });
+      if (!courseResponse.ok) {
+        throw new Error("Unable to create or access the course.");
+      }
+      const course = (await courseResponse.json()).course;
+      const moduleResponse = await fetch(`/api/v1/courses/${course.id}/modules`, {
+        method: "POST",
+        credentials: "include",
+        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          title: "Introduction to Computers",
+          description: "Core lesson module",
+          learningObjectives: [String(form.get("lesson-objective") || "")],
+          position: 0,
+        }),
+      });
+      if (!moduleResponse.ok) {
+        throw new Error("Unable to create or access the module.");
+      }
+      const moduleRow = (await moduleResponse.json()).module;
+      const lessonResponse = await fetch(`/api/v1/modules/${moduleRow.id}/lessons`, {
+        method: "POST",
+        credentials: "include",
+        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          title: form.get("lesson-title"),
+          objective: form.get("lesson-objective"),
+          description: "Lesson draft created in the content editor.",
+          position: 0,
+          content: {
+            en: { text: form.get("lesson-english"), exercise: form.get("lesson-exercise") },
+          },
+        }),
+      });
+      if (!lessonResponse.ok) {
+        throw new Error("Unable to save the lesson draft.");
+      }
+      const lesson = (await lessonResponse.json()).lesson;
+      const luganda = form.get("lesson-luganda");
+      if (luganda) {
+        await fetch(`/api/v1/lessons/${lesson.id}/translations`, {
+          method: "POST",
+          credentials: "include",
+          headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            language: "lg",
+            status: "draft",
+            content: { text: luganda },
+          }),
+        });
+      }
+      setMessage("Draft saved to PostgreSQL.");
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <AdminLayout currentPath={currentPath}>
       <main className="page-main">
@@ -358,13 +452,19 @@ export function LessonEditorPage({ currentPath }) {
           </div>
           <div className="cluster">
             <button className="btn btn-secondary" type="button">Preview</button>
-            <button className="btn btn-primary" type="button">Save draft</button>
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => document.querySelector(".editor-form")?.requestSubmit()}
+            >
+              Save draft
+            </button>
           </div>
         </div>
 
         <div className="content-editor">
           <section className="card">
-            <form className="editor-form">
+            <form className="editor-form" onSubmit={saveDraft}>
               <div className="form-field">
                 <label className="form-label" htmlFor="lesson-title">Lesson information</label>
                 <input className="form-control" id="lesson-title" defaultValue="Introduction to Computers" />
@@ -386,7 +486,7 @@ export function LessonEditorPage({ currentPath }) {
                 <textarea className="form-control" id="lesson-exercise" defaultValue="Which part helps you type words?" />
               </div>
               <div className="cluster">
-                <button className="btn btn-primary" type="button">Save draft</button>
+                <button className="btn btn-primary" type="submit" disabled={saving}>Save draft</button>
                 <button className="btn btn-secondary" type="button">Submit for review</button>
               </div>
             </form>
@@ -414,6 +514,7 @@ export function LessonEditorPage({ currentPath }) {
             </div>
           </aside>
         </div>
+        {message && <p role="status" className="form-status">{message}</p>}
       </main>
     </AdminLayout>
   );

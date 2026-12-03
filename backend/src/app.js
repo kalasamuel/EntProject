@@ -75,6 +75,27 @@ export function createApp({ config, db, queue, auth }) {
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const app = express();
   const parseUpload = uploadMiddleware(config);
+  const requireSession = async (request, response) => {
+    if (!auth) {
+      response.status(401).json({ error: "PostgreSQL authentication is required." });
+      return null;
+    }
+    if (!auth.csrfSafe(request) && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+      response.status(403).json({ error: "CSRF validation failed." });
+      return null;
+    }
+    const session = await auth.requireMembership(request);
+    if (!session) {
+      response.status(401).json({ error: "Authentication is required." });
+      return null;
+    }
+    return session;
+  };
+  const canManageOrg = (session, organisationId) =>
+    session.memberships.some((membership) =>
+      membership.organisation_id === organisationId
+      && ["organisation_admin", "platform_admin"].includes(membership.role),
+    );
 
   app.disable("x-powered-by");
   app.use((request, response, next) => {
@@ -858,6 +879,519 @@ export function createApp({ config, db, queue, auth }) {
       }
     });
   }
+
+    app.get("/api/v1/courses", async (request, response, next) => {
+      try {
+        const organisationId = request.query.organisationId;
+        const params = [];
+        let sql = `
+          SELECT c.*,
+                 (SELECT count(*)::int FROM modules m WHERE m.course_id=c.id) AS module_count,
+                 (SELECT count(*)::int FROM lessons l
+                    JOIN modules m ON m.id=l.module_id
+                    WHERE m.course_id=c.id) AS lesson_count
+          FROM courses c
+          WHERE c.status='published'
+        `;
+        if (organisationId) {
+          sql += ` AND (
+            c.ownership_type='platform'
+            OR c.organisation_id=$1
+            OR EXISTS (
+              SELECT 1 FROM course_licenses cl
+              WHERE cl.course_id=c.id AND cl.organisation_id=$1
+                AND cl.status='active'
+                AND (cl.starts_at IS NULL OR cl.starts_at <= now())
+                AND (cl.ends_at IS NULL OR cl.ends_at >= now())
+            )
+          )`;
+          params.push(organisationId);
+        }
+        sql += " ORDER BY c.title";
+        const result = await db.pool.query(sql, params);
+        response.json({ courses: result.rows });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/courses/manage", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const params = [session.user_id];
+        let sql = `
+          SELECT c.*,
+                 (SELECT count(*)::int FROM modules m WHERE m.course_id=c.id) AS module_count,
+                 (SELECT count(*)::int FROM lessons l
+                    JOIN modules m ON m.id=l.module_id
+                    WHERE m.course_id=c.id) AS lesson_count
+          FROM courses c
+          WHERE 1=0
+        `;
+        if (platformAdmin) {
+          sql = sql.replace("WHERE 1=0", "WHERE c.ownership_type='platform'");
+        } else {
+          sql = sql.replace("WHERE 1=0", `
+            WHERE c.ownership_type='organisation'
+              AND c.organisation_id IN (
+                SELECT organisation_id FROM organisation_memberships
+                WHERE user_id=$1 AND status='active'
+                  AND role_id IN (SELECT id FROM roles WHERE name IN ('organisation_admin','instructor'))
+              )
+          `);
+        }
+        sql += " ORDER BY c.updated_at DESC";
+        const result = await db.pool.query(sql, params);
+        response.json({ courses: result.rows });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/courses", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const title = cleanText(request.body?.title, 200);
+        if (!title) {
+          response.status(400).json({ error: "Course title is required." });
+          return;
+        }
+        const organisationId = request.body?.organisationId || null;
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const orgAdmin = organisationId && canManageOrg(session, organisationId);
+        if (!platformAdmin && !orgAdmin) {
+          response.status(403).json({ error: "Platform or organisation administrator access is required." });
+          return;
+        }
+        const ownershipType = platformAdmin && !organisationId ? "platform" : "organisation";
+        const status = ["draft", "published", "archived"].includes(request.body?.status)
+          ? request.body.status : "draft";
+        const difficulty = ["beginner", "intermediate", "advanced"].includes(request.body?.difficulty)
+          ? request.body.difficulty : "beginner";
+        const languages = Array.isArray(request.body?.languages)
+          ? request.body.languages.filter((language) => ["en", "lg"].includes(language))
+          : ["en"];
+        const objectives = Array.isArray(request.body?.learningObjectives)
+          ? request.body.learningObjectives.filter((item) => typeof item === "string").slice(0, 30)
+          : [];
+        const result = await db.pool.query(`
+          INSERT INTO courses
+            (organisation_id,ownership_type,title,description,status,
+             learning_objectives,category,difficulty,target_audience,estimated_duration,languages)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+          RETURNING *
+        `, [
+          ownershipType === "organisation" ? organisationId : null,
+          ownershipType,
+          title,
+          cleanText(request.body?.description, 4000) || "",
+          status,
+          objectives,
+          cleanText(request.body?.category, 100) || "",
+          difficulty,
+          cleanText(request.body?.targetAudience, 500) || "",
+          cleanText(request.body?.estimatedDuration, 100) || "",
+          languages,
+        ]);
+        await db.pool.query(`
+          INSERT INTO course_versions (course_id,version,status,data_json,created_by)
+          VALUES ($1,1,$2,$3::jsonb,$4)
+        `, [result.rows[0].id, status, JSON.stringify(request.body || {}), session.user_id]);
+        await db.pool.query(`
+          INSERT INTO audit_logs (organisation_id,actor_id,action,resource_type,resource_id)
+          VALUES ($1,$2,'course.created','course',$3::text)
+        `, [ownershipType === "organisation" ? organisationId : null, session.user_id, result.rows[0].id]);
+        response.status(201).json({ course: result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.patch("/api/v1/courses/:courseId", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const existing = await db.pool.query("SELECT * FROM courses WHERE id=$1", [request.params.courseId]);
+        if (!existing.rows.length) {
+          response.status(404).json({ error: "Course not found." });
+          return;
+        }
+        const course = existing.rows[0];
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const allowed = course.ownership_type === "platform"
+          ? platformAdmin
+          : canManageOrg(session, course.organisation_id);
+        if (!allowed) {
+          response.status(403).json({ error: "Course is not owned or licensed for editing." });
+          return;
+        }
+        const status = request.body?.status;
+        if (status !== undefined && !["draft","published","archived"].includes(status)) {
+          response.status(400).json({ error: "Invalid course status." });
+          return;
+        }
+        const objectives = request.body?.learningObjectives === undefined
+          ? course.learning_objectives
+          : request.body.learningObjectives.filter((item) => typeof item === "string").slice(0,30);
+        const result = await db.pool.query(`
+          UPDATE courses SET
+            title=COALESCE($2,title),
+            description=COALESCE($3,description),
+            status=COALESCE($4,status),
+            learning_objectives=$5,
+            category=COALESCE($6,category),
+            difficulty=COALESCE($7,difficulty),
+            target_audience=COALESCE($8,target_audience),
+            estimated_duration=COALESCE($9,estimated_duration),
+            languages=COALESCE($10,languages),
+            updated_at=now()
+          WHERE id=$1 RETURNING *
+        `, [
+          course.id,
+          cleanText(request.body?.title,200),
+          request.body?.description === undefined ? null : cleanText(request.body.description,4000),
+          status || null,
+          objectives,
+          request.body?.category === undefined ? null : cleanText(request.body.category,100),
+          ["beginner","intermediate","advanced"].includes(request.body?.difficulty) ? request.body.difficulty : null,
+          request.body?.targetAudience === undefined ? null : cleanText(request.body.targetAudience,500),
+          request.body?.estimatedDuration === undefined ? null : cleanText(request.body.estimatedDuration,100),
+          Array.isArray(request.body?.languages)
+            ? request.body.languages.filter((language) => ["en","lg"].includes(language))
+            : null,
+        ]);
+        const nextVersion = await db.pool.query(
+          "SELECT COALESCE(max(version),0)+1 AS version FROM course_versions WHERE course_id=$1",
+          [course.id],
+        );
+        await db.pool.query(`
+          INSERT INTO course_versions (course_id,version,status,data_json,created_by)
+          VALUES ($1,$2,$3,$4::jsonb,$5)
+        `, [course.id,nextVersion.rows[0].version,result.rows[0].status,JSON.stringify(request.body || {}),session.user_id]);
+        response.json({ course: result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/courses/:courseId/modules", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const course = await db.pool.query("SELECT * FROM courses WHERE id=$1", [request.params.courseId]);
+        if (!course.rows.length) {
+          response.status(404).json({ error: "Course not found." });
+          return;
+        }
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const allowed = course.rows[0].ownership_type === "platform"
+          ? platformAdmin
+          : canManageOrg(session, course.rows[0].organisation_id);
+        if (!allowed) {
+          response.status(403).json({ error: "Course editing access is required." });
+          return;
+        }
+        const title = cleanText(request.body?.title,200);
+        if (!title) {
+          response.status(400).json({ error: "Module title is required." });
+          return;
+        }
+        const positionResult = await db.pool.query(
+          "SELECT COALESCE(max(position),-1)+1 AS position FROM modules WHERE course_id=$1",
+          [course.rows[0].id],
+        );
+        const position = Number.isInteger(request.body?.position)
+          ? request.body.position
+          : positionResult.rows[0].position;
+        const result = await db.pool.query(`
+          INSERT INTO modules
+            (course_id,title,description,learning_objectives,position,status)
+          VALUES ($1,$2,$3,$4,$5,$6)
+          RETURNING *
+        `, [
+          course.rows[0].id,
+          title,
+          cleanText(request.body?.description,2000) || "",
+          Array.isArray(request.body?.learningObjectives)
+            ? request.body.learningObjectives.filter((item) => typeof item === "string").slice(0,30)
+            : [],
+          position,
+          ["active","inactive"].includes(request.body?.status) ? request.body.status : "active",
+        ]);
+        response.status(201).json({ module: result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.patch("/api/v1/modules/:moduleId", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const existing = await db.pool.query(`
+          SELECT m.*,c.ownership_type,c.organisation_id
+          FROM modules m JOIN courses c ON c.id=m.course_id
+          WHERE m.id=$1
+        `, [request.params.moduleId]);
+        if (!existing.rows.length) {
+          response.status(404).json({ error: "Module not found." });
+          return;
+        }
+        const moduleRow = existing.rows[0];
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const allowed = moduleRow.ownership_type === "platform"
+          ? platformAdmin
+          : canManageOrg(session,moduleRow.organisation_id);
+        if (!allowed) {
+          response.status(403).json({ error: "Module editing access is required." });
+          return;
+        }
+        const status = request.body?.status;
+        if (status !== undefined && !["active","inactive"].includes(status)) {
+          response.status(400).json({ error: "Invalid module status." });
+          return;
+        }
+        const objectives = request.body?.learningObjectives === undefined
+          ? moduleRow.learning_objectives
+          : request.body.learningObjectives.filter((item) => typeof item === "string").slice(0,30);
+        const result = await db.pool.query(`
+          UPDATE modules SET
+            title=COALESCE($2,title),
+            description=COALESCE($3,description),
+            learning_objectives=$4,
+            position=COALESCE($5,position),
+            status=COALESCE($6,status),
+            updated_at=now()
+          WHERE id=$1 RETURNING *
+        `, [
+          moduleRow.id,
+          cleanText(request.body?.title,200),
+          request.body?.description === undefined ? null : cleanText(request.body.description,2000),
+          objectives,
+          Number.isInteger(request.body?.position) ? request.body.position : null,
+          status || null,
+        ]);
+        response.json({ module: result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/modules/:moduleId/lessons", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const moduleResult = await db.pool.query(`
+          SELECT m.*,c.ownership_type,c.organisation_id
+          FROM modules m JOIN courses c ON c.id=m.course_id
+          WHERE m.id=$1
+        `, [request.params.moduleId]);
+        if (!moduleResult.rows.length) {
+          response.status(404).json({ error: "Module not found." });
+          return;
+        }
+        const moduleRow = moduleResult.rows[0];
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const allowed = moduleRow.ownership_type === "platform"
+          ? platformAdmin
+          : canManageOrg(session,moduleRow.organisation_id);
+        if (!allowed) {
+          response.status(403).json({ error: "Lesson editing access is required." });
+          return;
+        }
+        const title = cleanText(request.body?.title,200);
+        if (!title) {
+          response.status(400).json({ error: "Lesson title is required." });
+          return;
+        }
+        const positionResult = await db.pool.query(
+          "SELECT COALESCE(max(position),-1)+1 AS position FROM lessons WHERE module_id=$1",
+          [moduleRow.id],
+        );
+        const lessonId = crypto.randomUUID();
+        const status = ["draft","published","unpublished","archived"].includes(request.body?.status)
+          ? request.body.status : "draft";
+        const now = new Date().toISOString();
+        const result = await db.pool.query(`
+          INSERT INTO lessons
+            (id,organisation_id,module_id,course_id,title,description,status,
+             objective,position,progress,progress_message,created_at,updated_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,'Draft content',$10,$10)
+          RETURNING *
+        `, [
+          lessonId,
+          moduleRow.organisation_id,
+          moduleRow.id,
+          moduleRow.course_id,
+          title,
+          cleanText(request.body?.description,2000) || "",
+          status,
+          cleanText(request.body?.objective,1000) || "",
+          Number.isInteger(request.body?.position) ? request.body.position : positionResult.rows[0].position,
+          now,
+        ]);
+        await db.pool.query(`
+          INSERT INTO lesson_versions
+            (lesson_id,version,status,content_json,created_by)
+          VALUES ($1,1,$2,$3::jsonb,$4)
+        `, [
+          lessonId,
+          status,
+          JSON.stringify(request.body?.content || {}),
+          session.user_id,
+        ]);
+        response.status(201).json({ lesson: result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.patch("/api/v1/lessons/:lessonId", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const existing = await db.pool.query(`
+          SELECT l.*,m.course_id AS module_course_id,c.ownership_type,c.organisation_id
+          FROM lessons l
+          JOIN modules m ON m.id=l.module_id
+          JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [request.params.lessonId]);
+        if (!existing.rows.length) {
+          response.status(404).json({ error: "Lesson not found." });
+          return;
+        }
+        const lesson = existing.rows[0];
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const allowed = lesson.ownership_type === "platform"
+          ? platformAdmin
+          : canManageOrg(session,lesson.organisation_id);
+        if (!allowed) {
+          response.status(403).json({ error: "Lesson is not owned or licensed for editing." });
+          return;
+        }
+        const status = request.body?.status;
+        if (status !== undefined && !["draft","published","unpublished","archived"].includes(status)) {
+          response.status(400).json({ error: "Invalid lesson status." });
+          return;
+        }
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          const result = await client.query(`
+            UPDATE lessons SET
+              title=COALESCE($2,title),
+              description=COALESCE($3,description),
+              objective=COALESCE($4,objective),
+              position=COALESCE($5,position),
+              status=COALESCE($6,status),
+              updated_at=now()
+            WHERE id=$1 RETURNING *
+          `, [
+            lesson.id,
+            cleanText(request.body?.title,200),
+            request.body?.description === undefined ? null : cleanText(request.body.description,2000),
+            request.body?.objective === undefined ? null : cleanText(request.body.objective,1000),
+            Number.isInteger(request.body?.position) ? request.body.position : null,
+            status || null,
+          ]);
+          if (request.body?.content !== undefined || request.body?.changeReason) {
+            const nextVersion = await client.query(
+              "SELECT COALESCE(max(version),0)+1 AS version FROM lesson_versions WHERE lesson_id=$1",
+              [lesson.id],
+            );
+            const version = await client.query(`
+              INSERT INTO lesson_versions
+                (lesson_id,version,status,content_json,created_by)
+              VALUES ($1,$2,$3,$4::jsonb,$5)
+              RETURNING id
+            `, [
+              lesson.id,
+              nextVersion.rows[0].version,
+              status || lesson.status,
+              JSON.stringify(request.body.content || {}),
+              session.user_id,
+            ]);
+            if (cleanText(request.body?.changeReason,2000)) {
+              await client.query(`
+                INSERT INTO lesson_change_reasons
+                  (lesson_id,lesson_version_id,actor_id,reason)
+                VALUES ($1,$2,$3,$4)
+              `, [lesson.id,version.rows[0].id,session.user_id,cleanText(request.body.changeReason,2000)]);
+            }
+          }
+          await client.query("COMMIT");
+          response.json({ lesson: result.rows[0] });
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/lessons/:lessonId/translations", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const language = request.body?.language;
+        if (!["en","lg"].includes(language)) {
+          response.status(400).json({ error: "Language must be en or lg." });
+          return;
+        }
+        const lesson = await db.pool.query(`
+          SELECT l.*,m.course_id,c.ownership_type,c.organisation_id
+          FROM lessons l
+          JOIN modules m ON m.id=l.module_id
+          JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [request.params.lessonId]);
+        if (!lesson.rows.length) {
+          response.status(404).json({ error: "Lesson not found." });
+          return;
+        }
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const allowed = lesson.rows[0].ownership_type === "platform"
+          ? platformAdmin
+          : canManageOrg(session,lesson.rows[0].organisation_id);
+        if (!allowed) {
+          response.status(403).json({ error: "Translation editing access is required." });
+          return;
+        }
+        const versionResult = await db.pool.query(`
+          SELECT id FROM lesson_versions
+          WHERE lesson_id=$1 ORDER BY version DESC LIMIT 1
+        `, [lesson.rows[0].id]);
+        if (!versionResult.rows.length) {
+          response.status(409).json({ error: "A lesson version must exist before adding a translation." });
+          return;
+        }
+        const status = ["draft","approved","rejected"].includes(request.body?.status)
+          ? request.body.status : "draft";
+        const result = await db.pool.query(`
+          INSERT INTO lesson_translations
+            (lesson_version_id,language,content_json,status)
+          VALUES ($1,$2,$3::jsonb,$4)
+          ON CONFLICT (lesson_version_id,language)
+          DO UPDATE SET content_json=EXCLUDED.content_json,status=EXCLUDED.status,updated_at=now()
+          RETURNING *
+        `, [
+          versionResult.rows[0].id,
+          language,
+          JSON.stringify(request.body?.content || {}),
+          status,
+        ]);
+        response.status(201).json({ translation: result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
 
   app.post("/api/instructor/lessons", requireInstructor, (request, response, next) => {
     parseUpload(request, response, async (uploadError) => {

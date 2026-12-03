@@ -1,38 +1,72 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import pg from "pg";
+import { createPostgresTestPool, postgresUrl } from "./helpers/databases.js";
+import { testOnBackends } from "./helpers/backend.js";
 
-const { Pool } = pg;
+async function createModule(pool) {
+  const course = await pool.query(
+    "INSERT INTO courses (title, ownership_type) VALUES ('Integrity course', 'platform') RETURNING id",
+  );
+  const module = await pool.query(
+    "INSERT INTO modules (course_id, title, position) VALUES ($1, 'Integrity module', 0) RETURNING id",
+    [course.rows[0].id],
+  );
+  return { courseId: course.rows[0].id, moduleId: module.rows[0].id };
+}
 
-test("PostgreSQL migrations and constraints are usable", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+test("PostgreSQL migrations create the expected catalogue objects", { skip: !postgresUrl && "TEST_DATABASE_URL is not set" }, async (t) => {
+  const pool = await createPostgresTestPool();
   t.after(() => pool.end());
 
-  const migrations = await pool.query(
-    "SELECT id FROM schema_migrations ORDER BY id",
-  );
-  assert.ok(migrations.rows.some((row) => row.id === "001_create_lms_schema.sql"));
+  const migrations = await pool.query("SELECT id FROM schema_migrations ORDER BY id");
+  const applied = migrations.rows.map((row) => row.id);
+  assert.ok(applied.includes("001_create_lms_schema.sql"));
+  assert.ok(applied.includes("012_phase28_postgres_integrity.sql"));
+  assert.ok(applied.includes("013_phase29_auth_management.sql"));
 
   const requiredTables = await pool.query(`
     SELECT table_name
     FROM information_schema.tables
-    WHERE table_schema = 'public'
+    WHERE table_schema = current_schema()
       AND table_name IN (
         'users','organisations','organisation_memberships','programmes','cohorts',
         'courses','modules','lessons','lesson_versions','lesson_media',
         'processing_jobs','assessments','assessment_attempts','lesson_progress',
         'certificate_issuances','audit_logs','offline_sync_records',
         'offline_content_packages','offline_quiz_attempts',
-        'notifications','notification_preferences','notification_deliveries'
+        'notifications','notification_preferences','notification_deliveries',
+        'platform_administrators'
       )
   `);
-  assert.equal(requiredTables.rows.length, 22);
+  assert.equal(requiredTables.rows.length, 23);
+
+  const integrity = await pool.query(`
+    SELECT
+      to_regclass('processing_jobs_generation_unique') IS NOT NULL AS generation_unique,
+      to_regclass('generation_versions_job_unique') IS NOT NULL AS generation_version_unique,
+      to_regclass('lesson_versions_published_unique') IS NOT NULL AS published_unique,
+      EXISTS (SELECT 1 FROM pg_proc WHERE proname='enforce_lesson_relationships') AS lesson_relationship_trigger,
+      EXISTS (SELECT 1 FROM pg_proc WHERE proname='protect_published_lesson_version') AS published_protection
+  `);
+  assert.deepEqual(integrity.rows[0], {
+    generation_unique: true,
+    generation_version_unique: true,
+    published_unique: true,
+    lesson_relationship_trigger: true,
+    published_protection: true,
+  });
+
+  const columns = await pool.query(`
+    SELECT column_name
+    FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name='organisation_memberships'
+      AND column_name IN ('invitation_id','activated_at','removed_at','suspended_at')
+  `);
+  assert.equal(columns.rows.length, 4);
 });
 
-test("PostgreSQL foreign keys reject invalid records", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
-
+testOnBackends("foreign keys reject invalid records", async (_t, { pool }) => {
   await assert.rejects(
     pool.query(`
       INSERT INTO organisation_memberships
@@ -43,87 +77,53 @@ test("PostgreSQL foreign keys reject invalid records", { skip: !process.env.DATA
   );
 });
 
-test("PostgreSQL transaction rollback restores the lesson count", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
-
+testOnBackends("transaction rollback restores the lesson count", async (_t, { pool }) => {
+  const { moduleId } = await createModule(pool);
   const before = await pool.query("SELECT count(*)::int AS count FROM lessons");
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await client.query(`
       INSERT INTO lessons
-        (id, title, description, status, progress, progress_message, created_at, updated_at)
-      VALUES (
-        '11111111-1111-4111-8111-111111111111',
-        'Rollback test',
-        '',
-        'queued',
-        0,
-        'Queued',
-        now(),
-        now()
-      )
-    `);
+        (id, module_id, title, description, status, progress, progress_message, created_at, updated_at)
+      VALUES ('11111111-1111-4111-8111-111111111111', $1, 'Rollback test', '', 'queued', 0, 'Queued', now(), now())
+    `, [moduleId]);
     await client.query("ROLLBACK");
   } finally {
     client.release();
   }
-
   const after = await pool.query("SELECT count(*)::int AS count FROM lessons");
   assert.equal(after.rows[0].count, before.rows[0].count);
 });
 
-test("Phase 28 migration enforces lesson relationship and published-version integrity", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
-
-  const migration = await pool.query(
-    "SELECT id FROM schema_migrations WHERE id='012_phase28_postgres_integrity.sql'",
+testOnBackends("lessons need a module and published versions stay immutable", async (_t, { pool }) => {
+  const { courseId, moduleId } = await createModule(pool);
+  await assert.rejects(
+    pool.query(`
+      INSERT INTO lessons (id, title, status, created_at, updated_at)
+      VALUES (gen_random_uuid(), 'No module', 'queued', now(), now())
+    `),
+    /must belong to a module/,
   );
-  assert.equal(migration.rows.length, 1);
 
-  const constraints = await pool.query(`
-    SELECT
-      to_regclass('processing_jobs_generation_unique') IS NOT NULL AS generation_unique,
-      to_regclass('generation_versions_job_unique') IS NOT NULL AS generation_version_unique,
-      to_regclass('lesson_versions_published_unique') IS NOT NULL AS published_unique,
-      EXISTS (
-        SELECT 1 FROM pg_proc WHERE proname='enforce_lesson_relationships'
-      ) AS lesson_relationship_trigger,
-      EXISTS (
-        SELECT 1 FROM pg_proc WHERE proname='protect_published_lesson_version'
-      ) AS published_protection
-  `);
-  assert.equal(constraints.rows[0].generation_unique, true);
-  assert.equal(constraints.rows[0].generation_version_unique, true);
-  assert.equal(constraints.rows[0].published_unique, true);
-  assert.equal(constraints.rows[0].lesson_relationship_trigger, true);
-  assert.equal(constraints.rows[0].published_protection, true);
-});
-
-test("Phase 29 migration adds platform and membership management records", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
-
-  const migration = await pool.query(
-    "SELECT id FROM schema_migrations WHERE id='013_phase29_auth_management.sql'",
+  const lesson = await pool.query(
+    `INSERT INTO lessons (id, module_id, title, status, created_at, updated_at)
+     VALUES (gen_random_uuid(), $1, 'Integrity lesson', 'draft', now(), now()) RETURNING id`,
+    [moduleId],
   );
-  assert.equal(migration.rows.length, 1);
+  const lessonId = lesson.rows[0].id;
+  const stored = await pool.query("SELECT course_id FROM lessons WHERE id=$1", [lessonId]);
+  assert.equal(stored.rows[0].course_id, courseId);
 
-  const table = await pool.query(`
-    SELECT to_regclass('platform_administrators') IS NOT NULL AS exists
-  `);
-  assert.equal(table.rows[0].exists, true);
-
-  const columns = await pool.query(`
-    SELECT column_name
-    FROM information_schema.columns
-    WHERE table_schema='public'
-      AND table_name='organisation_memberships'
-      AND column_name IN ('invitation_id','activated_at','removed_at','suspended_at')
-  `);
-  assert.equal(columns.rows.length, 4);
+  const version = await pool.query(`
+    INSERT INTO lesson_versions (lesson_id, version, status, editorial_status, content_json)
+    VALUES ($1, 1, 'published', 'published', '{}')
+    RETURNING id
+  `, [lessonId]);
+  await assert.rejects(
+    pool.query("UPDATE lesson_versions SET content_json='{\"changed\":true}' WHERE id=$1", [version.rows[0].id]),
+    /immutable/,
+  );
 });
 
 test("Phase 30 migration adds cohort course management", { skip: !process.env.DATABASE_URL }, async (t) => {

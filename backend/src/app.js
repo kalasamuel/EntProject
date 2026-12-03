@@ -22,15 +22,6 @@ function safeLesson(lesson) {
   return publicFields;
 }
 
-function bearerTokenMatches(header, expected) {
-  if (typeof header !== "string" || !header.startsWith("Bearer ")) {
-    return false;
-  }
-  const supplied = Buffer.from(header.slice(7));
-  const actual = Buffer.from(expected);
-  return supplied.length === actual.length && crypto.timingSafeEqual(supplied, actual);
-}
-
 function hashForInvite(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
@@ -81,14 +72,13 @@ function uploadMiddleware(config) {
 }
 
 export function createApp({ config, db, queue, auth, email }) {
+  if (!auth) {
+    throw new Error("createApp requires an auth service.");
+  }
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const app = express();
   const parseUpload = uploadMiddleware(config);
   const requireSession = async (request, response) => {
-    if (!auth) {
-      response.status(401).json({ error: "PostgreSQL authentication is required." });
-      return null;
-    }
     if (!auth.csrfSafe(request) && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
       response.status(403).json({ error: "CSRF validation failed." });
       return null;
@@ -157,41 +147,28 @@ export function createApp({ config, db, queue, auth, email }) {
   app.use(rateLimit);
 
   const requireInstructor = async (request, response, next) => {
-    if (auth) {
-      try {
-        if (!auth.csrfSafe(request)) {
-          response.status(403).json({ error: "CSRF validation failed." });
-          return;
-        }
-        const session = await auth.requireMembership(request);
-        if (!session) {
-          response.status(401).json({ error: "Authentication is required." });
-          return;
-        }
-        const authorised = session.memberships.some((membership) =>
-          ["instructor", "organisation_admin", "platform_admin"].includes(membership.role),
-        );
-        if (!authorised) {
-          response.status(403).json({ error: "Instructor access is required." });
-          return;
-        }
-        request.auth = session;
-        next();
-        return;
-      } catch (error) {
-        next(error);
+    try {
+      if (!auth.csrfSafe(request)) {
+        response.status(403).json({ error: "CSRF validation failed." });
         return;
       }
+      const session = await auth.requireMembership(request);
+      if (!session) {
+        response.status(401).json({ error: "Authentication is required." });
+        return;
+      }
+      const authorised = session.memberships.some((membership) =>
+        ["instructor", "organisation_admin", "platform_admin"].includes(membership.role),
+      );
+      if (!authorised) {
+        response.status(403).json({ error: "Instructor access is required." });
+        return;
+      }
+      request.auth = session;
+      next();
+    } catch (error) {
+      next(error);
     }
-    if (config.nodeEnv === "production") {
-      response.status(401).json({ error: "Production authentication is required." });
-      return;
-    }
-    if (!bearerTokenMatches(request.headers.authorization, config.instructorApiToken)) {
-      response.status(401).json({ error: "Instructor authorization is required." });
-      return;
-    }
-    next();
   };
 
   app.get("/api/health", (_request, response) => {
@@ -888,14 +865,10 @@ export function createApp({ config, db, queue, auth, email }) {
                  cp.progress AS course_progress,cp.status AS course_progress_status,
                  cp.completed_at AS course_completed_at
           FROM enrolments e
-          LEFT JOIN LATERAL (
-            SELECT pc.course_id
-            FROM programme_courses pc
-            WHERE pc.programme_id=e.programme_id
-            ORDER BY pc.position
-            LIMIT 1
-          ) pc ON true
-          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,pc.course_id)
+          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,(
+            SELECT pc.course_id FROM programme_courses pc
+            WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
+          ))
           LEFT JOIN course_progress cp
             ON cp.learner_id=e.learner_id AND cp.course_id=c.id
           WHERE e.learner_id=$1 AND e.status='active'
@@ -989,11 +962,10 @@ export function createApp({ config, db, queue, auth, email }) {
             SELECT c.id,c.title,cp.progress,cp.status,cp.completed_at,
                    count(lp.lesson_id) FILTER (WHERE lp.status='completed')::int AS completed_lesson_count
             FROM enrolments e
-            LEFT JOIN LATERAL (
-              SELECT pc.course_id FROM programme_courses pc
-              WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
-            ) pc ON true
-            JOIN courses c ON c.id=COALESCE(e.course_id,pc.course_id)
+            JOIN courses c ON c.id=COALESCE(e.course_id,(
+            SELECT pc.course_id FROM programme_courses pc
+            WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
+          ))
             LEFT JOIN course_progress cp ON cp.course_id=c.id AND cp.learner_id=$1
             LEFT JOIN modules m ON m.course_id=c.id
             LEFT JOIN lesson_progress lp ON lp.lesson_id IN (
@@ -1073,10 +1045,10 @@ export function createApp({ config, db, queue, auth, email }) {
           FROM lessons l
           LEFT JOIN modules m ON m.id=l.module_id
           LEFT JOIN courses c ON c.id=m.course_id
-          LEFT JOIN LATERAL (
-            SELECT status FROM lesson_versions
+          LEFT JOIN lesson_versions lv ON lv.id=(
+            SELECT id FROM lesson_versions
             WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
-          ) lv ON true
+          )
           WHERE l.id=$1
         `, [request.params.lessonId]);
         if (!lesson.rows.length || lesson.rows[0].status !== "published") {
@@ -2753,10 +2725,10 @@ export function createApp({ config, db, queue, auth, email }) {
               FROM lessons l
               LEFT JOIN modules m ON m.id=l.module_id
               LEFT JOIN courses c ON c.id=m.course_id
-              LEFT JOIN LATERAL (
-                SELECT * FROM lesson_versions
+              LEFT JOIN lesson_versions lv ON lv.id=(
+                SELECT id FROM lesson_versions
                 WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
-              ) lv ON true
+              )
               ORDER BY l.updated_at DESC
             `)
           : await db.pool.query(`
@@ -2771,10 +2743,10 @@ export function createApp({ config, db, queue, auth, email }) {
               JOIN organisation_memberships om
                 ON om.organisation_id=c.organisation_id
                AND om.user_id=$1 AND om.status='active'
-              LEFT JOIN LATERAL (
-                SELECT * FROM lesson_versions
+              LEFT JOIN lesson_versions lv ON lv.id=(
+                SELECT id FROM lesson_versions
                 WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
-              ) lv ON true
+              )
               ORDER BY l.updated_at DESC
             `, [session.user_id]);
         response.json({ lessons: result.rows });
@@ -2990,11 +2962,11 @@ export function createApp({ config, db, queue, auth, email }) {
           SELECT a.id,a.title,a.course_id,a.module_id,a.status,a.pass_mark,
                  av.version,av.status AS version_status
           FROM assessments a
-          LEFT JOIN LATERAL (
-            SELECT * FROM assessment_versions
+          LEFT JOIN assessment_versions av ON av.id=(
+            SELECT id FROM assessment_versions
             WHERE assessment_id=a.id AND status='published'
             ORDER BY version DESC LIMIT 1
-          ) av ON true
+          )
           WHERE a.status='published'
             AND (
               $1=true
@@ -3031,12 +3003,12 @@ export function createApp({ config, db, queue, auth, email }) {
           SELECT a.*,av.id AS version_id,av.version,av.status AS version_status,
                  av.pass_mark,av.attempt_limit,av.time_limit_minutes,av.eligibility_json
           FROM assessments a
-          LEFT JOIN LATERAL (
-            SELECT * FROM assessment_versions
+          LEFT JOIN assessment_versions av ON av.id=(
+            SELECT id FROM assessment_versions
             WHERE assessment_id=a.id
               AND status='published'
             ORDER BY version DESC LIMIT 1
-          ) av ON true
+          )
           WHERE a.id=$1
         `, [request.params.assessmentId]);
         if (!assessment.rows.length) {
@@ -3113,7 +3085,7 @@ export function createApp({ config, db, queue, auth, email }) {
             position: question.position,
             points: question.points,
             explanation: null,
-            options: question.options,
+            options: typeof question.options === "string" ? JSON.parse(question.options) : question.options,
           })),
         });
       } catch (error) {
@@ -3935,11 +3907,10 @@ export function createApp({ config, db, queue, auth, email }) {
                  c.title AS course_title,coalesce(cp.progress,0) AS progress
           FROM enrolments e
           JOIN users u ON u.id=e.learner_id
-          LEFT JOIN LATERAL (
+          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,(
             SELECT pc.course_id FROM programme_courses pc
             WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
-          ) pc ON true
-          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,pc.course_id)
+          ))
           LEFT JOIN course_progress cp ON cp.learner_id=e.learner_id AND cp.course_id=c.id
           WHERE e.organisation_id=$1
           ORDER BY u.display_name,c.title
@@ -4399,10 +4370,10 @@ export function createApp({ config, db, queue, auth, email }) {
         const lesson=await db.pool.query(`
           SELECT l.*,lv.id AS lesson_version_id,lv.version
           FROM lessons l
-          LEFT JOIN LATERAL (
-            SELECT * FROM lesson_versions
+          LEFT JOIN lesson_versions lv ON lv.id=(
+            SELECT id FROM lesson_versions
             WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
-          ) lv ON true
+          )
           WHERE l.id=$1 AND l.status='published'
         `,[lessonId]);
         if(!lesson.rows.length) {

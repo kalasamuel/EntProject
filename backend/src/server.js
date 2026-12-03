@@ -12,12 +12,15 @@ import { createGoogleTranslateProvider } from "./providers/google-translate.js";
 import { createTranscriber } from "./providers/transcriber.js";
 import { createAuth } from "./auth.js";
 import { createEmailDelivery } from "./email.js";
+import { runMigrations } from "./migrations.js";
 
-export function createBackend(config) {
+// Tests pass `db` (a throwaway schema) and `queue` (a recorder) to replace the defaults.
+export async function createBackend(config, { db: existingDb, queue: existingQueue } = {}) {
   fs.mkdirSync(config.dataDir, { recursive: true });
-  const db = config.databaseUrl
+  const db = existingDb || (config.databaseUrl
     ? createPostgresDatabase(config.databaseUrl)
-    : createDatabase(config.databasePath);
+    : createDatabase(config.databasePath));
+  await runMigrations(db.pool);
   const translator = config.googleTranslateApiKey
     ? createGoogleTranslateProvider(config)
     : createGeminiTranslateProvider(config);
@@ -28,14 +31,12 @@ export function createBackend(config) {
     translator,
     maxProcessingChars: config.maxProcessingChars,
   });
-  const queue = createJobQueue({ db, pipeline });
+  const queue = existingQueue || createJobQueue({ db, pipeline });
   Promise.resolve(db.requeueInterruptedLessons()).catch((error) => {
     console.error(error);
   });
   const email = createEmailDelivery(config);
-  const auth = config.databaseUrl
-    ? createAuth({ config, pool: db.pool, email })
-    : null;
+  const auth = createAuth({ config, pool: db.pool, email });
   const app = createApp({ config, db, queue, auth, email });
   return { app, db, queue, auth };
 }
@@ -47,7 +48,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
 
   const config = loadConfig();
-  const { app, db, queue } = createBackend(config);
+  const { app, db, queue } = await createBackend(config);
   const server = app.listen(config.port, config.host, () => {
     console.log(`EdTech backend listening on http://${config.host}:${config.port}`);
   });

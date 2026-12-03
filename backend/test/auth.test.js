@@ -4,8 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import pg from "pg";
-import { createBackend } from "../src/server.js";
+import { testOnBackends } from "./helpers/backend.js";
 
 function cookieHeader(response) {
   const cookies = response.headers.getSetCookie?.() || [];
@@ -14,9 +13,7 @@ function cookieHeader(response) {
   return cookie ? cookie.split(";")[0] : "";
 }
 
-test("real authentication registration, login, profile, logout, and recovery", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
+testOnBackends("real authentication registration, login, profile, logout, and recovery", async (t, { pool, startBackend }) => {
 
   await pool.query("DELETE FROM audit_logs");
   await pool.query("DELETE FROM certificate_verification_events");
@@ -45,25 +42,17 @@ test("real authentication registration, login, profile, logout, and recovery", {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edtech-auth-test-"));
   const config = {
     nodeEnv: "test",
-    databaseUrl: process.env.DATABASE_URL,
     dataDir,
     uploadsDir: path.join(dataDir, "uploads"),
-    databasePath: path.join(dataDir, "lessons.sqlite"),
+    databasePath: path.join(dataDir, "edtech.sqlite"),
     frontendOrigin: "http://127.0.0.1:5173",
-    instructorApiToken: "local-test-instructor-token-123",
     maxVideoBytes: 1024 * 1024,
     maxProcessingChars: 100000,
     geminiApiKey: "",
     googleTranslateApiKey: "",
     emailDeliveryMode: "local",
   };
-  const { app, db } = createBackend(config);
-  const server = app.listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  t.after(() => server.close());
-  t.after(() => db.close());
-
-  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const { app, db, baseUrl } = await startBackend(config);
   const email = `phase15-${crypto.randomUUID()}@example.test`;
 
   const register = await fetch(`${baseUrl}/api/v1/auth/register`, {
@@ -142,9 +131,7 @@ test("real authentication registration, login, profile, logout, and recovery", {
   assert.equal(logout.status, 204);
 });
 
-test("organisation membership cannot be used cross-tenant", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
+testOnBackends("organisation membership cannot be used cross-tenant", async (t, { pool, startBackend }) => {
 
   const orgA = await pool.query(
     "INSERT INTO organisations (name, slug) VALUES ('School A', $1) ON CONFLICT (slug) DO UPDATE SET name=EXCLUDED.name RETURNING id",
@@ -182,24 +169,17 @@ test("organisation membership cannot be used cross-tenant", { skip: !process.env
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edtech-cross-tenant-"));
   const config = {
     nodeEnv: "test",
-    databaseUrl: process.env.DATABASE_URL,
     dataDir,
     uploadsDir: path.join(dataDir, "uploads"),
-    databasePath: path.join(dataDir, "lessons.sqlite"),
+    databasePath: path.join(dataDir, "edtech.sqlite"),
     frontendOrigin: "http://127.0.0.1:5173",
-    instructorApiToken: "cross-tenant-local-token-123",
     maxVideoBytes: 1024 * 1024,
     maxProcessingChars: 100000,
     geminiApiKey: "",
     googleTranslateApiKey: "",
     emailDeliveryMode: "local",
   };
-  const { app, db } = createBackend(config);
-  const server = app.listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  t.after(() => server.close());
-  t.after(() => db.close());
-  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const { app, db, baseUrl } = await startBackend(config);
 
   const login = await fetch(`${baseUrl}/api/v1/auth/sessions`, {
     method: "POST",

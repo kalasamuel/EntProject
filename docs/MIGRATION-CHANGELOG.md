@@ -339,3 +339,13 @@ Significant React migration decisions and source adjustments are recorded here.
 - Added competency evidence recording by authorised instructors and administrators.
 - Documented completion, active learner, and assessment pass-rate metric definitions.
 - Connected assigned-cohort analytics and organisation report cards/exports.
+
+## Phase 22 — Certificate generation, issuance and verification
+
+- Added migration `009_certificates.sql` for certificate type, template,
+  issuance evidence, secure verification codes, print storage, and status.
+- Added completion and assessed-competency certificate templates.
+- Added eligibility checking against course completion and progress evidence.
+- Added organisation-authorised issuance and auditable revocation.
+- Added public verification without private learner contact or assessment history.
+- Added print-ready HTML certificate output and public React verification route.

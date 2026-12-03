@@ -349,3 +349,14 @@ Significant React migration decisions and source adjustments are recorded here.
 - Added organisation-authorised issuance and auditable revocation.
 - Added public verification without private learner contact or assessment history.
 - Added print-ready HTML certificate output and public React verification route.
+
+## Phase 23 — Offline-first PWA
+
+- Added migration `010_offline_sync.sql` for offline content packages,
+  sync records, and provisional offline quiz attempts.
+- Added web manifest, SVG application icon, and native service worker.
+- Added IndexedDB stores for downloaded lessons, pending changes, and sync records.
+- Added offline download and reconnect synchronisation utilities.
+- Added global online/offline status and shared-device local-data cleanup support.
+- Added server endpoints for lesson package download, offline changes, and sync status.
+- Offline quiz submissions remain provisional until server validation.

@@ -4,6 +4,12 @@ import PageFontLoader from "../components/PageFontLoader.jsx";
 import { LearnerHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import learnerStyles from "../styles/legacy/pages/learner.css?inline";
+import {
+  getOfflineLesson,
+  queueOfflineChange,
+  saveOfflineLesson,
+  synchronisePendingChanges,
+} from "../offline.js";
 
 function LearnerLayout({ currentPath, children }) {
   return (
@@ -490,7 +496,14 @@ function PublishedLessonPage({ currentPath, lessonId }) {
         if (active) setLesson(payload.lesson);
       })
       .catch((requestError) => {
-        if (active) setError(requestError.message);
+        getOfflineLesson(lessonId)
+          .then((download) => {
+            if (active && download?.lesson) setLesson(download.lesson);
+            else if (active) setError(requestError.message);
+          })
+          .catch(() => {
+            if (active) setError(requestError.message);
+          });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -539,8 +552,42 @@ function PublishedLessonPage({ currentPath, lessonId }) {
     }));
   }
 
+  async function downloadForOffline() {
+    try {
+      const csrf = document.cookie
+        .split("; ")
+        .find((cookie) => cookie.startsWith("edtech_csrf="));
+      const response = await fetch("/api/v1/offline-content/download", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrf ? { "X-CSRF-Token": decodeURIComponent(csrf.split("=")[1]) } : {}),
+        },
+        body: JSON.stringify({ lessonId }),
+      });
+      if (!response.ok) throw new Error("Lesson could not be prepared for offline use.");
+      const payload = await response.json();
+      await saveOfflineLesson(payload.package.lesson, payload.package.contentVersion);
+    } catch {
+      // OfflineStatus and the lesson UI remain the source of retry feedback.
+    }
+  }
+
   async function saveLessonCompletion() {
     try {
+      const change = {
+        activityId: crypto.randomUUID(),
+        type: "lesson_progress",
+        lessonId,
+        progress: 100,
+        exerciseCompleted: answeredCount === content.quiz.length,
+        contentVersion: lesson.contentVersion || "0",
+      };
+      if (!navigator.onLine) {
+        await queueOfflineChange(change);
+        return;
+      }
       const csrf = document.cookie
         .split("; ")
         .find((cookie) => cookie.startsWith("edtech_csrf="));
@@ -556,6 +603,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
           exerciseCompleted: answeredCount === content.quiz.length,
         }),
       });
+      await synchronisePendingChanges();
     } catch {
       // The UI remains usable; the next load may retry server synchronisation.
     }
@@ -698,6 +746,9 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                 </section>
               ))}
               <div className="lesson-actions">
+                <button className="btn btn-secondary" type="button" onClick={downloadForOffline}>
+                  Download for offline
+                </button>
                 <button className="btn btn-primary" type="button" onClick={saveLessonCompletion}>
                   Complete lesson
                 </button>

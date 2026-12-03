@@ -21,10 +21,11 @@ test("PostgreSQL migrations and constraints are usable", { skip: !process.env.DA
         'users','organisations','organisation_memberships','programmes','cohorts',
         'courses','modules','lessons','lesson_versions','lesson_media',
         'processing_jobs','assessments','assessment_attempts','lesson_progress',
-        'certificate_issuances','audit_logs','offline_sync_records'
+        'certificate_issuances','audit_logs','offline_sync_records',
+        'offline_content_packages','offline_quiz_attempts'
       )
   `);
-  assert.equal(requiredTables.rows.length, 17);
+  assert.equal(requiredTables.rows.length, 19);
 });
 
 test("PostgreSQL foreign keys reject invalid records", { skip: !process.env.DATABASE_URL }, async (t) => {

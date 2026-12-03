@@ -4,6 +4,9 @@ import path from "node:path";
 import express from "express";
 import multer from "multer";
 import { validateLessonContent } from "./lesson-content.js";
+import { createPlans } from "./plans.js";
+import { createBillingProvider } from "./billing.js";
+import { registerOrganisationRoutes } from "./routes/organisations.js";
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".webm"]);
 function hasSupportedVideoSignature(filePath) {
@@ -174,6 +177,10 @@ export function createApp({ config, db, queue, auth, email }) {
   app.get("/api/health", (_request, response) => {
     response.json({ status: "ok" });
   });
+
+  const plans = createPlans(db.pool);
+  const billing = createBillingProvider(config);
+  registerOrganisationRoutes(app, { db, auth, plans, billing });
 
   if (auth) {
     app.post("/api/v1/auth/register", async (request, response, next) => {

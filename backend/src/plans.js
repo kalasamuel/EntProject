@@ -1,0 +1,105 @@
+// Plan limits and seat usage. A null limit means unlimited. Organisations
+// without a subscription (created before plans existed) are not limited.
+
+export function planLimitError(message) {
+  return Object.assign(new Error(message), { status: 409, code: "PLAN_LIMIT_EXCEEDED" });
+}
+
+function mapPlan(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    priceLabel: row.price_label,
+    limits: {
+      instructors: row.max_instructors,
+      learners: row.max_learners,
+      classes: row.max_classes,
+    },
+  };
+}
+
+export function createPlans(pool) {
+  async function listPlans() {
+    const result = await pool.query(
+      "SELECT * FROM plans WHERE status='active' ORDER BY sort_order, id",
+    );
+    return result.rows.map(mapPlan);
+  }
+
+  async function getPlan(planId, queryable = pool) {
+    const result = await queryable.query("SELECT * FROM plans WHERE id=$1 AND status='active'", [planId]);
+    return result.rows[0] ? mapPlan(result.rows[0]) : null;
+  }
+
+  async function getSubscription(organisationId, queryable = pool) {
+    const result = await queryable.query(`
+      SELECT s.organisation_id, s.status, s.provider, s.started_at, s.updated_at, p.*
+      FROM organisation_subscriptions s
+      JOIN plans p ON p.id=s.plan_id
+      WHERE s.organisation_id=$1
+    `, [organisationId]);
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      organisationId: row.organisation_id,
+      status: row.status,
+      provider: row.provider,
+      startedAt: row.started_at,
+      updatedAt: row.updated_at,
+      plan: mapPlan(row),
+    };
+  }
+
+  // Active members plus open invitations count as seats.
+  async function getUsage(organisationId, queryable = pool) {
+    const seats = await queryable.query(`
+      SELECT r.name AS role, count(*) AS count
+      FROM (
+        SELECT om.role_id
+        FROM organisation_memberships om
+        WHERE om.organisation_id=$1 AND om.status='active'
+        UNION ALL
+        SELECT i.role_id
+        FROM organisation_invitations i
+        WHERE i.organisation_id=$1
+          AND i.accepted_at IS NULL
+          AND i.expires_at > now()
+          AND NOT EXISTS (
+            SELECT 1 FROM organisation_memberships om
+            JOIN users u ON u.id=om.user_id
+            WHERE om.organisation_id=i.organisation_id
+              AND om.status='active'
+              AND u.email=i.email
+              AND om.role_id=i.role_id
+          )
+      ) seats
+      JOIN roles r ON r.id=seats.role_id
+      GROUP BY r.name
+    `, [organisationId]);
+    const byRole = Object.fromEntries(seats.rows.map((row) => [row.role, Number(row.count)]));
+    return {
+      instructors: byRole.instructor || 0,
+      learners: byRole.learner || 0,
+      classes: 0,
+    };
+  }
+
+  const resourceNames = { instructors: "instructor", learners: "learner", classes: "class" };
+
+  // Throws PLAN_LIMIT_EXCEEDED when adding `additional` of `resource` would pass the plan limit.
+  async function assertCapacity(organisationId, resource, additional = 1, queryable = pool) {
+    const subscription = await getSubscription(organisationId, queryable);
+    const limit = subscription?.plan.limits[resource];
+    if (limit === null || limit === undefined) return;
+    const usage = await getUsage(organisationId, queryable);
+    if (usage[resource] + additional > limit) {
+      throw planLimitError(
+        `The ${subscription.plan.name} plan allows ${limit} ${resourceNames[resource]} seat${limit === 1 ? "" : "s"}. `
+        + "Change the plan or remove someone first.",
+      );
+    }
+  }
+
+  return { listPlans, getPlan, getSubscription, getUsage, assertCapacity };
+}

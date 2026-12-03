@@ -104,7 +104,8 @@ export function createAuth({ config, pool, email }) {
     ]);
   }
 
-  async function register(body) {
+  // Pass `client` to create the user inside the caller's transaction.
+  async function register(body, { client: outerClient } = {}) {
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = body.password;
@@ -124,9 +125,9 @@ export function createAuth({ config, pool, email }) {
 
     const passwordHash = await bcrypt.hash(password, 12);
     const now = new Date().toISOString();
-    const client = await pool.connect();
+    const client = outerClient || await pool.connect();
     try {
-      await client.query("BEGIN");
+      if (!outerClient) await client.query("BEGIN");
       const existing = await client.query("SELECT id FROM users WHERE email=$1", [email]);
       if (existing.rows.length) {
         throw Object.assign(new Error("An account already exists for this email."), { status: 409, code: "ACCOUNT_EXISTS" });
@@ -143,14 +144,20 @@ export function createAuth({ config, pool, email }) {
           (user_id, policy_version, consented, recorded_at)
         VALUES ($1, 'phase15-v1', true, now())
       `, [user.id]);
-      await client.query("COMMIT");
+      if (!outerClient) await client.query("COMMIT");
       return user;
     } catch (error) {
-      await client.query("ROLLBACK");
+      if (!outerClient) await client.query("ROLLBACK");
       throw error;
     } finally {
-      client.release();
+      if (!outerClient) client.release();
     }
+  }
+
+  async function startSession(userId) {
+    const session = await createSession(userId);
+    const memberships = await getMemberships(userId);
+    return { session, memberships };
   }
 
   async function requestEmailVerification(userId) {
@@ -346,6 +353,7 @@ export function createAuth({ config, pool, email }) {
     if (request.path === "/api/v1/auth/password-reset/request") return true;
     if (request.path === "/api/v1/auth/password-reset/confirm") return true;
     if (request.path === "/api/v1/auth/register") return true;
+    if (request.path === "/api/v1/auth/register-organisation") return true;
     const cookies = parseCookies(request.headers.cookie);
     const supplied = cookies.get(CSRF_COOKIE);
     const header = String(request.headers["x-csrf-token"] || "");
@@ -360,6 +368,7 @@ export function createAuth({ config, pool, email }) {
     getMemberships,
     setSessionCookies,
     register,
+    startSession,
     requestEmailVerification,
     confirmEmailVerification,
     login,

@@ -109,3 +109,18 @@ export async function synchronisePendingChanges() {
   );
   return payload;
 }
+
+export async function clearOfflineData() {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(
+      ["lessons", "pendingChanges", "syncRecords"],
+      "readwrite",
+    );
+    transaction.objectStore("lessons").clear();
+    transaction.objectStore("pendingChanges").clear();
+    transaction.objectStore("syncRecords").clear();
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+  });
+}

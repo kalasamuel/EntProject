@@ -63,3 +63,40 @@ testOnBackends("does not expose unpublished lessons to learners", async (_t, { p
   const response = await fetch(`${baseUrl}/api/learner/lessons/${lesson.id}`, { headers: session.headers });
   assert.equal(response.status, 404);
 });
+
+testOnBackends("instructors upload without choosing a module and only see their organisation's lessons", async (_t, { pool, startBackend }) => {
+  const { baseUrl, db } = await startBackend(testConfig(), {
+    queue: { enqueue() {}, resumeQueued() {} },
+  });
+  const instructor = await createMember(pool, { role: "instructor" });
+  const outsider = await createMember(pool, { role: "instructor" });
+  const session = await signIn(baseUrl, instructor.email);
+
+  async function upload(title) {
+    const form = new FormData();
+    form.set("title", title);
+    form.set("description", "Show learners how to spot fake links.");
+    form.set("video", new Blob([webmSignature], { type: "video/webm" }), "lesson.webm");
+    const response = await fetch(`${baseUrl}/api/instructor/lessons`, { method: "POST", headers: session.headers, body: form });
+    assert.equal(response.status, 202);
+    return (await response.json()).lesson;
+  }
+
+  const first = await upload("Fake links");
+  const second = await upload("Strong passwords");
+  const stored = await db.getLesson(first.id);
+  assert.equal(stored.organisation_id, instructor.organisationId);
+  assert.equal(stored.created_by, instructor.userId);
+  assert.equal(stored.description, "Show learners how to spot fake links.");
+  assert.equal(stored.course_title, "Class lessons");
+  assert.equal((await db.getLesson(second.id)).module_id, stored.module_id);
+
+  const own = await (await fetch(`${baseUrl}/api/instructor/lessons`, { headers: session.headers })).json();
+  assert.deepEqual(own.lessons.map((lesson) => lesson.id).sort(), [first.id, second.id].sort());
+
+  const outsiderSession = await signIn(baseUrl, outsider.email);
+  const outsiderList = await (await fetch(`${baseUrl}/api/instructor/lessons`, { headers: outsiderSession.headers })).json();
+  assert.deepEqual(outsiderList.lessons, []);
+  const hidden = await fetch(`${baseUrl}/api/instructor/lessons/${first.id}`, { headers: outsiderSession.headers });
+  assert.equal(hidden.status, 404);
+});

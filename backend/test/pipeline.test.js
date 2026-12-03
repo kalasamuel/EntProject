@@ -201,3 +201,32 @@ test("retries translation from saved English content", async () => {
   assert.equal(translationCalls, 2);
   assert.equal(db.lesson.status, "processing_complete");
 });
+
+test("passes the instructor's title and description to lesson generation", async () => {
+  const db = fakeDatabase();
+  db.getLesson = () => ({
+    id: "lesson-1",
+    video_path: "video.mp4",
+    title: "Spotting fake links",
+    description: "Focus on links that arrive by SMS.",
+    course_title: "Class lessons",
+  });
+  let context;
+  const pipeline = createLessonPipeline({
+    db,
+    transcriber: { transcribe: async () => [{ start: 0, end: 2, text: "Check a link." }] },
+    generator: {
+      generateLesson: async (_segments, received) => {
+        context = received;
+        return lessonContent;
+      },
+    },
+    translator: { translateMany: async (texts) => texts.map((text) => `lg:${text}`) },
+  });
+
+  await pipeline.process("lesson-1");
+
+  assert.equal(context.lessonTitle, "Spotting fake links");
+  assert.equal(context.instructorDescription, "Focus on links that arrive by SMS.");
+  assert.equal(context.courseTitle, "Class lessons");
+});

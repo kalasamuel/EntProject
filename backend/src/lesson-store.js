@@ -13,6 +13,13 @@ function mapLesson(row) {
     title: row.title,
     description: row.description,
     course_id: row.course_id,
+    module_id: row.module_id,
+    organisation_id: row.organisation_id,
+    created_by: row.created_by,
+    course_title: row.course_title,
+    module_title: row.module_title,
+    editorial_status: row.editorial_status,
+    published_lesson_version_id: row.published_lesson_version_id,
     video_path: row.video_path,
     status: row.status,
     content: parseJson(row.content_json),
@@ -51,8 +58,8 @@ export function createLessonStore(pool) {
         const result = await client.query(`
           INSERT INTO lessons
             (id, organisation_id, module_id, course_id, title, description, status, progress,
-             progress_message, created_at, updated_at)
-          VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, 'queued', 0, 'Queued for processing', $7, $7)
+             progress_message, created_at, updated_at, created_by)
+          VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, 'queued', 0, 'Queued for processing', $7, $7, $8)
           ON CONFLICT (id) DO NOTHING
           RETURNING *
         `, [
@@ -63,6 +70,7 @@ export function createLessonStore(pool) {
           lesson.title,
           lesson.description || "",
           lesson.createdAt,
+          lesson.createdBy || null,
         ]);
 
         let mediaId = null;
@@ -129,6 +137,8 @@ export function createLessonStore(pool) {
                    lv.version DESC
                  LIMIT 1
                ) AS content_json,
+               (SELECT c.title FROM courses c WHERE c.id=l.course_id) AS course_title,
+               (SELECT m.title FROM modules m WHERE m.id=l.module_id) AS module_title,
                ${generation("transcript_json")} AS transcript_json,
                ${generation("subtitles_json")} AS subtitles_json,
                (
@@ -144,8 +154,13 @@ export function createLessonStore(pool) {
     async getPublishedLesson(id) {
       return store.getLesson(id, { publishedOnly: true });
     },
-    async listLessons() {
-      const result = await pool.query("SELECT * FROM lessons ORDER BY created_at DESC");
+    // organisationIds limits the list; omit it to list every lesson.
+    async listLessons({ organisationIds } = {}) {
+      if (organisationIds && !organisationIds.length) return [];
+      const filter = organisationIds
+        ? `WHERE organisation_id IN (${organisationIds.map((_id, index) => `$${index + 1}`).join(",")})`
+        : "";
+      const result = await pool.query(`SELECT * FROM lessons ${filter} ORDER BY created_at DESC`, organisationIds || []);
       return result.rows.map(mapLesson);
     },
     async listPublishedLessons() {

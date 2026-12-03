@@ -10,6 +10,12 @@ import { registerOrganisationRoutes } from "./routes/organisations.js";
 import { registerInvitationRoutes } from "./routes/invitations.js";
 import { createInvitations } from "./invitations.js";
 import { classInvitationAcceptHook, registerClassRoutes } from "./routes/classes.js";
+import {
+  canTeachLesson,
+  ensureClassLessonsModule,
+  isPlatformAdminSession,
+  teachingOrganisationIds,
+} from "./class-lessons.js";
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".webm"]);
 function hasSupportedVideoSignature(filePath) {
@@ -4514,13 +4520,25 @@ export function createApp({ config, db, queue, auth, email }) {
       }
 
       try {
+        let moduleId = metadata.moduleId;
+        if (!moduleId) {
+          const organisations = teachingOrganisationIds(request.auth);
+          const requested = typeof request.body?.organisationId === "string" ? request.body.organisationId : "";
+          const organisationId = requested || (organisations.length === 1 ? organisations[0] : "");
+          if (!organisationId || !organisations.includes(organisationId)) {
+            fs.rmSync(request.file.path, { force: true });
+            response.status(400).json({ error: "Choose the organisation this lesson belongs to." });
+            return;
+          }
+          moduleId = await ensureClassLessonsModule(db.pool, organisationId);
+        }
         if (auth) {
           const moduleResult = await db.pool.query(`
             SELECT m.id,m.course_id,c.ownership_type,c.organisation_id
             FROM modules m
             JOIN courses c ON c.id=m.course_id
             WHERE m.id=$1
-          `, [metadata.moduleId]);
+          `, [moduleId]);
           if (!moduleResult.rows.length) {
             fs.rmSync(request.file.path, { force: true });
             response.status(400).json({ error: "A valid course module is required." });
@@ -4558,7 +4576,8 @@ export function createApp({ config, db, queue, auth, email }) {
           title: metadata.title,
           description: metadata.description,
           courseId: metadata.courseId,
-          moduleId: metadata.moduleId,
+          moduleId,
+          createdBy: request.auth.user_id,
           videoPath: request.file.path,
           status: "queued",
           createdAt: now,
@@ -4573,9 +4592,11 @@ export function createApp({ config, db, queue, auth, email }) {
     });
   });
 
-  app.get("/api/instructor/lessons", requireInstructor, async (_request, response, next) => {
+  app.get("/api/instructor/lessons", requireInstructor, async (request, response, next) => {
     try {
-      const lessons = await db.listLessons();
+      const lessons = await db.listLessons(isPlatformAdminSession(request.auth)
+        ? {}
+        : { organisationIds: teachingOrganisationIds(request.auth) });
       response.json({ lessons: lessons.map(safeLesson) });
     } catch (error) {
       next(error);
@@ -4585,7 +4606,7 @@ export function createApp({ config, db, queue, auth, email }) {
   app.get("/api/instructor/lessons/:id", requireInstructor, async (request, response, next) => {
     try {
     const lesson = await db.getLesson(request.params.id);
-    if (!lesson) {
+    if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
       return;
     }
@@ -4598,7 +4619,7 @@ export function createApp({ config, db, queue, auth, email }) {
   app.patch("/api/instructor/lessons/:id", requireInstructor, async (request, response, next) => {
     try {
     const lesson = await db.getLesson(request.params.id);
-    if (!lesson) {
+    if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
       return;
     }
@@ -4652,7 +4673,7 @@ export function createApp({ config, db, queue, auth, email }) {
   app.post("/api/instructor/lessons/:id/retry", requireInstructor, async (request, response, next) => {
     try {
     const lesson = await db.getLesson(request.params.id);
-    if (!lesson) {
+    if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
       return;
     }
@@ -4672,7 +4693,7 @@ export function createApp({ config, db, queue, auth, email }) {
   app.post("/api/instructor/lessons/:id/regenerate", requireInstructor, async (request, response, next) => {
     try {
     const lesson = await db.getLesson(request.params.id);
-    if (!lesson) {
+    if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
       return;
     }

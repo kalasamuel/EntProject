@@ -54,6 +54,23 @@ export function createPostgresDatabase(databaseUrl) {
           throw new Error("The lesson course does not match the selected module.");
         }
 
+        const result = await client.query(`
+        INSERT INTO lessons
+          (id, organisation_id, module_id, course_id, title, description, status, progress,
+           progress_message, created_at, updated_at)
+        VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, 'queued', 0, 'Queued for processing', $7, $7)
+        ON CONFLICT (id) DO NOTHING
+        RETURNING *
+      `, [
+        lesson.id,
+        moduleRow.ownership_type === "platform" ? (lesson.organisationId || moduleRow.organisation_id) : moduleRow.organisation_id,
+        moduleRow.module_id,
+        moduleRow.course_id,
+        lesson.title,
+        lesson.description || "",
+        lesson.createdAt,
+      ]);
+
         let mediaId = null;
         if (lesson.videoPath) {
           const bytes = await fs.promises.readFile(lesson.videoPath);
@@ -81,22 +98,6 @@ export function createPostgresDatabase(databaseUrl) {
           mediaId = mediaResult.rows[0].id;
         }
 
-        const result = await client.query(`
-        INSERT INTO lessons
-          (id, organisation_id, module_id, course_id, title, description, status, progress,
-           progress_message, created_at, updated_at)
-        VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, 'queued', 0, 'Queued for processing', $7, $7)
-        ON CONFLICT (id) DO NOTHING
-        RETURNING *
-      `, [
-        lesson.id,
-        moduleRow.ownership_type === "platform" ? (lesson.organisationId || moduleRow.organisation_id) : moduleRow.organisation_id,
-        moduleRow.module_id,
-        moduleRow.course_id,
-        lesson.title,
-        lesson.description || "",
-        lesson.createdAt,
-      ]);
         await client.query(`
           INSERT INTO processing_jobs
             (lesson_id, source_media_id, status, stage, progress, progress_message, job_type, idempotency_key)

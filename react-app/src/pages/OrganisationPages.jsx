@@ -4,6 +4,9 @@ import PageFontLoader from "../components/PageFontLoader.jsx";
 import { OrganisationHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import organisationStyles from "../styles/legacy/pages/organisation.css?inline";
+import CopyLinkField from "../components/CopyLinkField.jsx";
+import { apiRequest } from "../lib/api.js";
+import { PlanChoices } from "./AuthPages.jsx";
 
 function OrganisationLayout({ currentPath, children }) {
   return (
@@ -888,7 +891,7 @@ export function SettingsPage({ currentPath }) {
             <h1>
               Organisation <span className="text-purple">Settings</span>
             </h1>
-            <p>Manage profile, staff and programme preferences.</p>
+            <p>Manage your plan, instructors and programme preferences.</p>
           </div>
         </div>
 
@@ -914,24 +917,9 @@ export function SettingsPage({ currentPath }) {
             </form>
           </section>
 
-          <section className="card settings-card card-blue">
-            <h2>Staff and permissions</h2>
-            <p>Manage administrators and instructors assigned to programmes.</p>
-            <div className="activity-list">
-              {members
-                .filter((member) => ["organisation_admin", "instructor"].includes(member.role))
-                .map((member) => (
-                  <div className="activity-item" key={member.id}>
-                    <span>{member.display_name}</span>
-                    <span className="tag">{member.role}</span>
-                  </div>
-                ))}
-              {!members.some((member) => ["organisation_admin", "instructor"].includes(member.role)) && (
-                <div className="activity-item"><span>No staff members found</span></div>
-              )}
-            </div>
-            <button className="btn btn-secondary" type="button">Manage staff</button>
-          </section>
+          {organisation && <PlanAndUsage organisationId={organisation.id} />}
+
+          {organisation && <InstructorInvitations organisationId={organisation.id} members={members} />}
 
           <section className="card settings-card card-yellow">
             <h2>Programme preferences</h2>
@@ -967,5 +955,236 @@ export function SettingsPage({ currentPath }) {
         </div>
       </main>
     </OrganisationLayout>
+  );
+}
+
+const usageLabels = { instructors: "Instructors", learners: "Students", classes: "Classes" };
+
+function PlanAndUsage({ organisationId }) {
+  const [plans, setPlans] = useState([]);
+  const [subscription, setSubscription] = useState(null);
+  const [usage, setUsage] = useState(null);
+  const [choice, setChoice] = useState("");
+  const [message, setMessage] = useState({ type: "", text: "" });
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      apiRequest("/api/v1/plans"),
+      apiRequest(`/api/v1/organisations/${organisationId}/subscription`),
+    ]).then(([planPayload, subscriptionPayload]) => {
+      if (!active) return;
+      setPlans(planPayload.plans || []);
+      setSubscription(subscriptionPayload.subscription);
+      setUsage(subscriptionPayload.usage);
+      setChoice(subscriptionPayload.subscription?.plan.id || "");
+    }).catch((error) => active && setMessage({ type: "error", text: error.message }));
+    return () => { active = false; };
+  }, [organisationId]);
+
+  async function changePlan(event) {
+    event.preventDefault();
+    setMessage({ type: "", text: "" });
+    try {
+      const payload = await apiRequest(`/api/v1/organisations/${organisationId}/subscription`, {
+        method: "PUT",
+        body: { planId: choice },
+      });
+      setSubscription(payload.subscription);
+      setUsage(payload.usage);
+      setMessage({ type: "status", text: `You are now on the ${payload.subscription.plan.name} plan.` });
+    } catch (error) {
+      setMessage({ type: "error", text: error.message });
+    }
+  }
+
+  const limits = subscription?.plan.limits || {};
+  return (
+    <section className="card settings-card card-blue" aria-labelledby="plan-heading">
+      <h2 id="plan-heading">Plan and usage</h2>
+      {subscription ? (
+        <p>
+          Current plan: <strong>{subscription.plan.name}</strong>{" "}
+          <span className="tag">{subscription.plan.priceLabel}</span>
+        </p>
+      ) : (
+        <p>No plan selected yet.</p>
+      )}
+      {usage && (
+        <div className="activity-list">
+          {Object.entries(usageLabels).map(([key, label]) => (
+            <div className="activity-item" key={key}>
+              <span>{label}</span>
+              <span>
+                {usage[key]} of {limits[key] === null || limits[key] === undefined ? "unlimited" : limits[key]}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {plans.length > 0 && (
+        <form onSubmit={changePlan}>
+          <PlanChoices plans={plans} value={choice} onChange={setChoice} name="settingsPlan" />
+          <p><small>Payments are not enabled yet. Changing plan updates your limits straight away.</small></p>
+          <button className="btn btn-secondary" type="submit" disabled={!choice || choice === subscription?.plan.id}>
+            Change plan
+          </button>
+        </form>
+      )}
+      {message.text && (
+        <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+      )}
+    </section>
+  );
+}
+
+const invitationTags = {
+  pending: "Waiting",
+  accepted: "Joined",
+  expired: "Expired",
+  revoked: "Cancelled",
+};
+
+function InstructorInvitations({ organisationId, members }) {
+  const [invitations, setInvitations] = useState([]);
+  const [links, setLinks] = useState({});
+  const [results, setResults] = useState([]);
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  const [version, setVersion] = useState(0);
+  const reload = () => setVersion((current) => current + 1);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest(`/api/v1/organisations/${organisationId}/invitations?role=instructor`)
+      .then((payload) => active && setInvitations(payload.invitations || []))
+      .catch((requestError) => active && setError(requestError.message));
+    return () => { active = false; };
+  }, [organisationId, version]);
+
+  async function invite(event) {
+    event.preventDefault();
+    setError("");
+    setSending(true);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    try {
+      const payload = await apiRequest(`/api/v1/organisations/${organisationId}/invitations`, {
+        method: "POST",
+        body: { emails: [form.get("emails")], role: "instructor" },
+      });
+      setResults(payload.results);
+      formElement.reset();
+    } catch (requestError) {
+      if (requestError.payload?.results) {
+        setResults(requestError.payload.results);
+      } else {
+        setError(requestError.message);
+      }
+    } finally {
+      setSending(false);
+      reload();
+    }
+  }
+
+  async function resend(invitation) {
+    setError("");
+    try {
+      const payload = await apiRequest(
+        `/api/v1/organisations/${organisationId}/invitations/${invitation.id}/resend`,
+        { method: "POST" },
+      );
+      setLinks((current) => ({ ...current, [invitation.id]: payload.inviteUrl }));
+      reload();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  async function revoke(invitation) {
+    setError("");
+    try {
+      await apiRequest(`/api/v1/organisations/${organisationId}/invitations/${invitation.id}`, { method: "DELETE" });
+      reload();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  const staff = members.filter((member) => ["organisation_admin", "instructor"].includes(member.role));
+  return (
+    <section className="card settings-card" aria-labelledby="instructors-heading">
+      <h2 id="instructors-heading">Instructors</h2>
+      <p>Invite instructors by email. Each invitation also gives you a link you can share yourself.</p>
+      <form onSubmit={invite}>
+        <div className="form-field">
+          <label className="form-label" htmlFor="instructor-emails">Instructor emails</label>
+          <textarea
+            className="form-control"
+            id="instructor-emails"
+            name="emails"
+            placeholder="one@example.org, two@example.org"
+            required
+          />
+        </div>
+        <button className="btn btn-primary" type="submit" disabled={sending}>
+          {sending ? "Sending..." : "Send invitations"}
+        </button>
+      </form>
+      {results.length > 0 && (
+        <div className="activity-list" aria-label="Invitation results">
+          {results.map((result) => (
+            <div className="activity-item" key={result.email} style={{ display: "block" }}>
+              <strong>{result.email}</strong>{" "}
+              {result.error ? (
+                <span role="alert">{result.error}</span>
+              ) : (
+                <>
+                  <span>{result.delivery?.sent ? "Email sent." : "Email could not be sent. Share the link instead."}</span>
+                  <CopyLinkField url={result.inviteUrl} label={`Invitation link for ${result.email}`} />
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {error && <p className="form-status" role="alert">{error}</p>}
+      <h3>Staff</h3>
+      <div className="activity-list">
+        {staff.map((member) => (
+          <div className="activity-item" key={member.id}>
+            <span>{member.display_name}</span>
+            <span className="tag">{member.role === "organisation_admin" ? "administrator" : "instructor"}</span>
+          </div>
+        ))}
+        {!staff.length && <div className="activity-item"><span>No staff members yet</span></div>}
+      </div>
+      {invitations.length > 0 && (
+        <>
+          <h3>Invitations</h3>
+          <div className="activity-list">
+            {invitations.map((invitation) => (
+              <div className="activity-item" key={invitation.id} style={{ display: "block" }}>
+                <span>{invitation.email}</span>{" "}
+                <span className="tag">{invitationTags[invitation.status] || invitation.status}</span>{" "}
+                {["pending", "expired"].includes(invitation.status) && (
+                  <button className="btn btn-secondary" type="button" onClick={() => resend(invitation)}>
+                    Resend
+                  </button>
+                )}{" "}
+                {invitation.status === "pending" && (
+                  <button className="btn btn-secondary" type="button" onClick={() => revoke(invitation)}>
+                    Cancel
+                  </button>
+                )}
+                {links[invitation.id] && (
+                  <CopyLinkField url={links[invitation.id]} label={`New invitation link for ${invitation.email}`} />
+                )}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
   );
 }

@@ -1,16 +1,10 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { AuthHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import authStyles from "../styles/legacy/pages/auth.css?inline";
-
-const dashboardRoutes = {
-  learner: "/pages/learner/dashboard.html",
-  instructor: "/pages/instructor/dashboard.html",
-  organisation: "/pages/organisation/dashboard.html",
-  admin: "/pages/admin/dashboard.html",
-};
+import { apiRequest, dashboardFor } from "../lib/api.js";
 
 function AuthLayout({ backTo = "/", backLabel = "Back to home", children }) {
   return (
@@ -37,11 +31,6 @@ function DemoFormStatus({ submitted, children }) {
   );
 }
 
-function handleDemoSubmit(event, setSubmitted) {
-  event.preventDefault();
-  setSubmitted(true);
-}
-
 export function LoginPage() {
   const [error, setError] = useState("");
   const navigate = useNavigate();
@@ -62,17 +51,7 @@ export function LoginPage() {
         setError(result.error || "Login failed.");
         return;
       }
-      const hasPlatform = result.memberships?.some((item) => item.role === "platform_admin");
-      const hasOrganisation = result.memberships?.some((item) => item.role === "organisation_admin");
-      const hasInstructor = result.memberships?.some((item) => item.role === "instructor");
-      const destination = hasPlatform
-        ? dashboardRoutes.admin
-        : hasOrganisation
-          ? dashboardRoutes.organisation
-          : hasInstructor
-            ? dashboardRoutes.instructor
-            : dashboardRoutes.learner;
-      navigate(destination);
+      navigate(dashboardFor(result.memberships));
     } catch {
       setError("Unable to contact the authentication service.");
     }
@@ -153,8 +132,14 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get("invite");
+  if (inviteToken) return <AcceptInvitationPage token={inviteToken} />;
+  return <JoinPage />;
+}
+
+function JoinPage() {
   const [learnerSubmitted, setLearnerSubmitted] = useState(false);
-  const [organisationSubmitted, setOrganisationSubmitted] = useState(false);
   const [registerError, setRegisterError] = useState("");
 
   async function handleLearnerRegistration(event) {
@@ -196,8 +181,8 @@ export function RegisterPage() {
           <span className="eyebrow">Join EdTech</span>
           <h1>Choose your path</h1>
           <p>
-            Start learning as an individual or tell us how your organisation
-            would like to support learners.
+            Start learning as an individual, or set up your organisation and
+            invite your instructors.
           </p>
         </div>
         <div className="auth-options">
@@ -278,75 +263,7 @@ export function RegisterPage() {
               </DemoFormStatus>
             </form>
           </section>
-          <section className="card card-blue">
-            <div className="icon-container icon-container-blue">
-              <i className="fas fa-building" aria-hidden="true" />
-            </div>
-            <h2>Organisation enquiry</h2>
-            <form
-              data-demo-form
-              onSubmit={(event) =>
-                handleDemoSubmit(event, setOrganisationSubmitted)
-              }
-            >
-              <div className="form-field">
-                <label className="form-label" htmlFor="org-name">
-                  Organisation name
-                </label>
-                <input className="form-control" id="org-name" required />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="contact-person">
-                  Contact person
-                </label>
-                <input className="form-control" id="contact-person" required />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="org-email">
-                  Email
-                </label>
-                <input
-                  className="form-control"
-                  id="org-email"
-                  type="email"
-                  required
-                />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="org-type">
-                  Organisation type
-                </label>
-                <select className="select-control" id="org-type">
-                  <option>School</option>
-                  <option>NGO</option>
-                  <option>Training centre</option>
-                </select>
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="org-learners">
-                  Approximate learner population
-                </label>
-                <input
-                  className="form-control"
-                  id="org-learners"
-                  type="number"
-                  min="1"
-                />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="org-message">
-                  Message
-                </label>
-                <textarea className="form-control" id="org-message" />
-              </div>
-              <button className="btn btn-primary" type="submit">
-                Send enquiry
-              </button>
-              <DemoFormStatus submitted={organisationSubmitted}>
-                Demo enquiry saved locally. No real enquiry was sent.
-              </DemoFormStatus>
-            </form>
-          </section>
+          <OrganisationSignup />
         </div>
       </main>
     </AuthLayout>
@@ -416,6 +333,255 @@ export function ForgotPasswordPage() {
           <p className="auth-footer">
             <Link to="/pages/auth/login.html">Return to login</Link>
           </p>
+        </section>
+      </main>
+    </AuthLayout>
+  );
+}
+
+function describeLimit(value, singular, plural) {
+  if (value === null || value === undefined) return `Unlimited ${plural}`;
+  return `${value} ${value === 1 ? singular : plural}`;
+}
+
+export function PlanChoices({ plans, value, onChange, name = "planId" }) {
+  return (
+    <fieldset className="plan-choices" style={{ border: 0, padding: 0, display: "grid", gap: "8px" }}>
+      <legend className="form-label">Plan</legend>
+      {plans.map((plan) => (
+        <label
+          key={plan.id}
+          className={`card${value === plan.id ? " card-yellow" : ""}`}
+          style={{ display: "flex", gap: "12px", alignItems: "flex-start", padding: "12px", cursor: "pointer" }}
+        >
+          <input
+            type="radio"
+            name={name}
+            value={plan.id}
+            checked={value === plan.id}
+            onChange={() => onChange(plan.id)}
+          />
+          <span>
+            <strong>{plan.name}</strong> <span className="tag">{plan.priceLabel}</span>
+            <br />
+            <small>
+              {describeLimit(plan.limits.instructors, "instructor", "instructors")},{" "}
+              {describeLimit(plan.limits.learners, "student", "students")},{" "}
+              {describeLimit(plan.limits.classes, "class", "classes")}
+            </small>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function OrganisationSignup() {
+  const navigate = useNavigate();
+  const [plans, setPlans] = useState([]);
+  const [planId, setPlanId] = useState("free");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    apiRequest("/api/v1/plans")
+      .then((payload) => setPlans(payload.plans || []))
+      .catch(() => setPlans([]));
+  }, []);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+    const form = new FormData(event.currentTarget);
+    if (form.get("password") !== form.get("confirmPassword")) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await apiRequest("/api/v1/auth/register-organisation", {
+        method: "POST",
+        body: {
+          organisationName: form.get("organisationName"),
+          organisationType: form.get("organisationType"),
+          name: form.get("name"),
+          email: form.get("email"),
+          password: form.get("password"),
+          planId,
+          termsAccepted: form.get("terms") === "on",
+          privacyAccepted: form.get("privacy") === "on",
+        },
+      });
+      navigate("/pages/organisation/settings.html");
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <section className="card card-blue">
+      <div className="icon-container icon-container-blue">
+        <i className="fas fa-building" aria-hidden="true" />
+      </div>
+      <h2>Organisation sign up</h2>
+      <form data-organisation-signup onSubmit={handleSubmit}>
+        <div className="form-field">
+          <label className="form-label" htmlFor="org-name">Organisation name</label>
+          <input className="form-control" id="org-name" name="organisationName" minLength="2" required />
+        </div>
+        <div className="form-field">
+          <label className="form-label" htmlFor="org-type">Organisation type</label>
+          <select className="select-control" id="org-type" name="organisationType" defaultValue="school">
+            <option value="school">School</option>
+            <option value="ngo">NGO</option>
+            <option value="training_centre">Training centre</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div className="form-field">
+          <label className="form-label" htmlFor="contact-person">Your name</label>
+          <input className="form-control" id="contact-person" name="name" required />
+        </div>
+        <div className="form-field">
+          <label className="form-label" htmlFor="org-email">Email</label>
+          <input className="form-control" id="org-email" type="email" name="email" required />
+        </div>
+        <div className="form-field">
+          <label className="form-label" htmlFor="org-password">Password</label>
+          <input className="form-control" id="org-password" type="password" name="password" minLength="12" required />
+        </div>
+        <div className="form-field">
+          <label className="form-label" htmlFor="org-confirm">Confirm password</label>
+          <input className="form-control" id="org-confirm" type="password" name="confirmPassword" minLength="12" required />
+        </div>
+        {plans.length > 0 && <PlanChoices plans={plans} value={planId} onChange={setPlanId} />}
+        <label>
+          <input type="checkbox" name="terms" required /> I accept the terms
+        </label>
+        <label>
+          <input type="checkbox" name="privacy" required /> I accept the privacy notice
+        </label>
+        {error && <p className="form-status" role="alert">{error}</p>}
+        <button className="btn btn-primary" type="submit" disabled={submitting}>
+          {submitting ? "Creating organisation..." : "Create organisation"}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+const roleLabels = {
+  learner: "a student",
+  instructor: "an instructor",
+  organisation_admin: "an organisation administrator",
+};
+
+function AcceptInvitationPage({ token }) {
+  const navigate = useNavigate();
+  const [invitation, setInvitation] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    apiRequest(`/api/v1/invitations/${encodeURIComponent(token)}`)
+      .then((payload) => setInvitation(payload.invitation))
+      .catch((requestError) => setLoadError(requestError.message));
+  }, [token]);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+    const form = new FormData(event.currentTarget);
+    if (!invitation.accountExists && form.get("password") !== form.get("confirmPassword")) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const result = await apiRequest("/api/v1/memberships/invitations/accept", {
+        method: "POST",
+        body: invitation.accountExists
+          ? { token, password: form.get("password") }
+          : {
+            token,
+            name: form.get("name"),
+            password: form.get("password"),
+            termsAccepted: form.get("terms") === "on",
+            privacyAccepted: form.get("privacy") === "on",
+          },
+      });
+      navigate(dashboardFor(result.memberships.map((membership) => ({ role: membership.role }))));
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <AuthLayout>
+      <main className="auth-shell">
+        <section className="auth-card">
+          <span className="eyebrow">Invitation</span>
+          {!invitation && !loadError && <p role="status">Checking your invitation...</p>}
+          {loadError && (
+            <>
+              <h1>Invitation unavailable</h1>
+              <p role="alert">{loadError}</p>
+              <p>Ask the person who invited you to send a new link.</p>
+            </>
+          )}
+          {invitation && (
+            <>
+              <h1>Join {invitation.organisationName}</h1>
+              <p>
+                You have been invited as {roleLabels[invitation.role] || invitation.role} with{" "}
+                <strong>{invitation.email}</strong>.
+              </p>
+              <form className="auth-form" data-accept-invitation onSubmit={handleSubmit}>
+                {invitation.accountExists ? (
+                  <p>You already have an account. Enter your password to accept.</p>
+                ) : (
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="invite-name">Full name</label>
+                    <input className="form-control" id="invite-name" name="name" required />
+                  </div>
+                )}
+                <div className="form-field">
+                  <label className="form-label" htmlFor="invite-password">Password</label>
+                  <input
+                    className="form-control"
+                    id="invite-password"
+                    type="password"
+                    name="password"
+                    minLength={invitation.accountExists ? undefined : 12}
+                    required
+                  />
+                </div>
+                {!invitation.accountExists && (
+                  <>
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="invite-confirm">Confirm password</label>
+                      <input className="form-control" id="invite-confirm" type="password" name="confirmPassword" minLength="12" required />
+                    </div>
+                    <label>
+                      <input type="checkbox" name="terms" required /> I accept the terms
+                    </label>
+                    <label>
+                      <input type="checkbox" name="privacy" required /> I accept the privacy notice
+                    </label>
+                  </>
+                )}
+                {error && <p className="form-status" role="alert">{error}</p>}
+                <button className="btn btn-primary" type="submit" disabled={submitting}>
+                  {submitting ? "Joining..." : "Accept invitation"}
+                </button>
+              </form>
+            </>
+          )}
         </section>
       </main>
     </AuthLayout>

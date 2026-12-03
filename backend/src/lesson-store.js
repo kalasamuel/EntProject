@@ -22,6 +22,17 @@ function mapLesson(row) {
     published_lesson_version_id: row.published_lesson_version_id,
     has_unpublished_changes: Boolean(row.latest_version_id)
       && row.latest_version_id !== row.published_lesson_version_id,
+    review: row.latest_version_id ? {
+      version: row.latest_version,
+      status: row.latest_editorial_status,
+      live: row.latest_status === "published"
+        && row.latest_version_id === row.published_lesson_version_id,
+      englishApproved: Boolean(row.latest_english_approved_at),
+      lugandaApproved: Boolean(row.latest_luganda_approved_at),
+      changesRequested: ["changes_requested", "rejected"].includes(row.latest_editorial_status)
+        ? row.latest_review_comment || ""
+        : null,
+    } : null,
     video_path: row.video_path,
     status: row.status,
     content: parseJson(row.content_json),
@@ -35,6 +46,22 @@ function mapLesson(row) {
     updated_at: row.updated_at,
   };
 }
+
+// The newest version's review state, joined as lv on l.
+const LATEST_VERSION_JOIN = `
+  LEFT JOIN lesson_versions lv ON lv.id=(
+    SELECT id FROM lesson_versions WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
+  )`;
+const LATEST_VERSION_COLUMNS = `
+  lv.id AS latest_version_id, lv.version AS latest_version,
+  lv.status AS latest_status, lv.editorial_status AS latest_editorial_status,
+  lv.english_approved_at AS latest_english_approved_at,
+  lv.luganda_approved_at AS latest_luganda_approved_at,
+  (
+    SELECT cr.comments FROM content_reviews cr
+    WHERE cr.lesson_version_id=lv.id AND cr.decision IN ('changes_requested','rejected')
+    ORDER BY cr.created_at DESC LIMIT 1
+  ) AS latest_review_comment`;
 
 // Lesson pipeline storage shared by the PostgreSQL and SQLite backends.
 export function createLessonStore(pool) {
@@ -137,8 +164,7 @@ export function createLessonStore(pool) {
                  ORDER BY lv.version DESC
                  LIMIT 1
                ) AS content_json,
-               (SELECT lv.id FROM lesson_versions lv WHERE lv.lesson_id=l.id ORDER BY lv.version DESC LIMIT 1)
-                 AS latest_version_id,
+               ${LATEST_VERSION_COLUMNS},
                (SELECT c.title FROM courses c WHERE c.id=l.course_id) AS course_title,
                (SELECT m.title FROM modules m WHERE m.id=l.module_id) AS module_title,
                ${generation("transcript_json")} AS transcript_json,
@@ -148,6 +174,7 @@ export function createLessonStore(pool) {
                  WHERE lesson_id = l.id AND media_type = 'video' ORDER BY created_at ASC LIMIT 1
                ) AS video_path
         FROM lessons l
+        ${LATEST_VERSION_JOIN}
         WHERE l.id=$1
           AND ($2::boolean=false OR (l.status='published' AND l.published_lesson_version_id IS NOT NULL))
       `, [id, options.publishedOnly === true]);
@@ -160,9 +187,15 @@ export function createLessonStore(pool) {
     async listLessons({ organisationIds } = {}) {
       if (organisationIds && !organisationIds.length) return [];
       const filter = organisationIds
-        ? `WHERE organisation_id IN (${organisationIds.map((_id, index) => `$${index + 1}`).join(",")})`
+        ? `WHERE l.organisation_id IN (${organisationIds.map((_id, index) => `$${index + 1}`).join(",")})`
         : "";
-      const result = await pool.query(`SELECT * FROM lessons ${filter} ORDER BY created_at DESC`, organisationIds || []);
+      const result = await pool.query(`
+        SELECT l.*, ${LATEST_VERSION_COLUMNS}
+        FROM lessons l
+        ${LATEST_VERSION_JOIN}
+        ${filter}
+        ORDER BY l.created_at DESC
+      `, organisationIds || []);
       return result.rows.map(mapLesson);
     },
     async listPublishedLessons() {
@@ -268,7 +301,7 @@ export function createLessonStore(pool) {
           INSERT INTO lesson_versions
             (lesson_id, version, status, editorial_status, content_json, provenance_json)
           SELECT $1, COALESCE(max(version),0)+1,
-                 'draft','pending_educational_review',$2::jsonb,$3::jsonb
+                 'draft','draft',$2::jsonb,$3::jsonb
           FROM lesson_versions
           WHERE lesson_id=$1
           ON CONFLICT DO NOTHING
@@ -282,29 +315,29 @@ export function createLessonStore(pool) {
         let versionId = versionResult.rows[0]?.id;
         if (!versionId) {
           const existing = await client.query(
-            "SELECT id FROM lesson_versions WHERE lesson_id=$1 AND editorial_status='pending_educational_review' ORDER BY version DESC LIMIT 1",
+            "SELECT id FROM lesson_versions WHERE lesson_id=$1 AND status<>'published' ORDER BY version DESC LIMIT 1",
             [id],
           );
           versionId = existing.rows[0]?.id;
           await client.query(`
             UPDATE lesson_versions
             SET content_json=$2::jsonb,provenance_json=$3::jsonb,
-                status='draft',editorial_status='pending_educational_review'
+                status='draft',editorial_status='draft'
             WHERE id=$1
           `, [versionId, JSON.stringify(content), JSON.stringify({ transcript, subtitles, source: "gemini-whisper-pipeline", generatedAt: new Date().toISOString() })]);
         }
         await client.query(`
           UPDATE lessons
-          SET status='processing_complete', editorial_status='pending_educational_review',
+          SET status='processing_complete', editorial_status='draft',
               error=NULL, failed_stage=NULL, progress=100,
-              progress_message='AI processing complete; pending human review',
+              progress_message='AI processing complete; ready for the instructor to check',
               updated_at=now()
           WHERE id=$1
         `, [id]);
         await client.query(`
           UPDATE processing_jobs
           SET status='processing_complete',stage='processing_complete',progress=100,
-              progress_message='AI processing complete; pending human review',
+              progress_message='AI processing complete; ready for the instructor to check',
               completed_at=now(),retry_eligible=false,updated_at=now()
           WHERE id=$1
         `, [jobId]);
@@ -365,42 +398,39 @@ export function createLessonStore(pool) {
       }
       return store.getLesson(id);
     },
-    // An instructor publishing their own lesson signs off both languages.
-    async publishLatest(id, userId) {
+    // Sends the newest version to the organisation's reviewers. Approvals it
+    // already holds are kept, so it goes to whichever review is still missing.
+    async submitForReview(id) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
         const latest = await client.query(
-          "SELECT id, status, content_json FROM lesson_versions WHERE lesson_id=$1 ORDER BY version DESC LIMIT 1",
+          "SELECT id, status, editorial_status FROM lesson_versions WHERE lesson_id=$1 ORDER BY version DESC LIMIT 1",
           [id],
         );
         const version = latest.rows[0];
         if (!version) {
-          throw Object.assign(new Error("This lesson has no content to publish yet."), { status: 409 });
+          throw Object.assign(new Error("This lesson has no content to review yet."), { status: 409 });
         }
-        if (version.status !== "published") {
-          await client.query(
-            "UPDATE lesson_versions SET status='archived' WHERE lesson_id=$1 AND status='published'",
-            [id],
-          );
-          await client.query(`
-            UPDATE lesson_versions SET
-              status='published', editorial_status='published',
-              english_approved_at=now(), luganda_approved_at=now(),
-              english_reviewer_id=$2, luganda_reviewer_id=$2,
-              publisher_id=$2, published_at=now()
-            WHERE id=$1
-          `, [version.id, userId]);
-          await client.query(`
-            INSERT INTO publication_records (lesson_version_id, published_by, authorised_by, approval_snapshot)
-            VALUES ($1, $2, $2, $3::jsonb)
-          `, [version.id, userId, JSON.stringify({ mode: "instructor", reviewedBy: userId })]);
+        if (version.status === "published" || version.editorial_status === "approved") {
+          throw Object.assign(new Error("This version is already approved. Edit the lesson to submit changes."), { status: 409 });
         }
-        await client.query(`
-          UPDATE lessons SET status='published', editorial_status='published',
-            published_lesson_version_id=$2, updated_at=now()
+        if (["pending_educational_review", "pending_language_review"].includes(version.editorial_status)) {
+          throw Object.assign(new Error("This lesson is already waiting for review."), { status: 409 });
+        }
+        const updated = await client.query(`
+          UPDATE lesson_versions SET editorial_status=CASE
+            WHEN english_approved_at IS NULL THEN 'pending_educational_review'
+            WHEN luganda_approved_at IS NULL THEN 'pending_language_review'
+            ELSE 'approved'
+          END
           WHERE id=$1
-        `, [id, version.id]);
+          RETURNING editorial_status
+        `, [version.id]);
+        await client.query(
+          "UPDATE lessons SET editorial_status=$2, updated_at=now() WHERE id=$1",
+          [id, updated.rows[0].editorial_status],
+        );
         await client.query("COMMIT");
       } catch (error) {
         await client.query("ROLLBACK");
@@ -408,10 +438,6 @@ export function createLessonStore(pool) {
       } finally {
         client.release();
       }
-      return store.getLesson(id);
-    },
-    async unpublish(id) {
-      await pool.query("UPDATE lessons SET status='unpublished', updated_at=now() WHERE id=$1", [id]);
       return store.getLesson(id);
     },
     async close() {

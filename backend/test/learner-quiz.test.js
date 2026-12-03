@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createMember, signIn, testConfig, testOnBackends } from "./helpers/backend.js";
-import { processedLesson } from "./helpers/lessons.js";
+import { processedLesson, publishThroughReview } from "./helpers/lessons.js";
 
 function call(baseUrl, method, path, headers, body) {
   return fetch(`${baseUrl}${path}`, {
@@ -33,7 +33,7 @@ testOnBackends("learners see lessons assigned to their class and get server-scor
   assert.deepEqual(await list(learner), [], "unpublished lessons stay hidden");
   assert.equal((await call(baseUrl, "GET", "/api/learner/lessons", {})).status, 401);
 
-  await call(baseUrl, "POST", `/api/instructor/lessons/${lessonId}/publish`, teacher.headers);
+  await publishThroughReview({ pool, baseUrl, organisationId: instructor.organisationId, instructorHeaders: teacher.headers, lessonId });
   const [assigned] = await list(learner);
   assert.equal(assigned.id, lessonId);
   assert.deepEqual(assigned.classes, [{ id: classId, title: "Group A" }]);
@@ -98,7 +98,7 @@ testOnBackends("offline packages carry the published lesson without quiz answers
   const classId = (await (await call(baseUrl, "POST", "/api/v1/classes", teacher.headers, { title: "Group B" })).json()).class.id;
   await call(baseUrl, "POST", `/api/v1/classes/${classId}/students`, teacher.headers, { email: student.email });
   await call(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`, teacher.headers);
-  await call(baseUrl, "POST", `/api/instructor/lessons/${lessonId}/publish`, teacher.headers);
+  await publishThroughReview({ pool, baseUrl, organisationId: instructor.organisationId, instructorHeaders: teacher.headers, lessonId });
   await call(baseUrl, "PATCH", `/api/instructor/lessons/${lessonId}`, teacher.headers, { title: "Unpublished draft title" });
 
   const learner = await signIn(baseUrl, student.email);

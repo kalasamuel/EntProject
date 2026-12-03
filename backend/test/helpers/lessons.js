@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { createCourseModule } from "./backend.js";
+import assert from "node:assert/strict";
+import { createCourseModule, createMember, signIn } from "./backend.js";
 
 export function bilingualLesson(heading = "Check links") {
   const language = (prefix) => ({
@@ -20,7 +21,7 @@ export function bilingualLesson(heading = "Check links") {
 }
 
 // Creates a lesson in the instructor's organisation and marks AI processing as finished.
-export async function processedLesson({ db, pool, config, organisationId }) {
+export async function processedLesson({ db, pool, config, organisationId, createdBy }) {
   const { moduleId } = await createCourseModule(pool, { organisationId });
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const videoPath = path.join(config.uploadsDir, `${crypto.randomUUID()}.webm`);
@@ -29,9 +30,32 @@ export async function processedLesson({ db, pool, config, organisationId }) {
     id: crypto.randomUUID(),
     title: "Safe browsing",
     moduleId,
+    createdBy,
     videoPath,
     createdAt: new Date().toISOString(),
   });
   await db.completeLesson(lesson.id, bilingualLesson(), { en: [{ start: 0, end: 2, text: "Check links." }] }, { en: "WEBVTT" });
   return lesson.id;
+}
+
+// Submits a lesson for review, then has a new organisation admin approve both
+// languages and publish it.
+export async function publishThroughReview({ pool, baseUrl, organisationId, instructorHeaders, lessonId }) {
+  const admin = await createMember(pool, { role: "organisation_admin", organisationId });
+  const adminSession = await signIn(baseUrl, admin.email);
+  const post = async (path, headers, body = {}) => {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    assert.ok(response.ok, `${path} returned ${response.status}`);
+    return response.json();
+  };
+  await post(`/api/instructor/lessons/${lessonId}/submit`, instructorHeaders);
+  for (const reviewType of ["educational", "language"]) {
+    await post(`/api/v1/lessons/${lessonId}/reviews`, adminSession.headers, { reviewType, decision: "approved" });
+  }
+  await post(`/api/v1/lessons/${lessonId}/publish`, adminSession.headers);
+  return adminSession;
 }

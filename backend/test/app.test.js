@@ -64,37 +64,55 @@ testOnBackends("does not expose unpublished lessons to learners", async (_t, { p
   assert.equal(response.status, 404);
 });
 
-testOnBackends("instructors upload without choosing a module and only see their organisation's lessons", async (_t, { pool, startBackend }) => {
+testOnBackends("instructors upload into a module of their organisation and only see their organisation's lessons", async (_t, { pool, startBackend }) => {
   const { baseUrl, db } = await startBackend(testConfig(), {
     queue: { enqueue() {}, resumeQueued() {} },
   });
   const instructor = await createMember(pool, { role: "instructor" });
   const outsider = await createMember(pool, { role: "instructor" });
+  const { moduleId: courseModuleId } = await createCourseModule(pool, { organisationId: instructor.organisationId });
   const session = await signIn(baseUrl, instructor.email);
+  const outsiderSession = await signIn(baseUrl, outsider.email);
 
-  async function upload(title) {
+  const modules = (await (await fetch(`${baseUrl}/api/instructor/modules`, { headers: session.headers })).json()).modules;
+  assert.deepEqual(modules.map((item) => item.courseTitle).sort(), ["Class lessons", "Test course"]);
+  assert.ok(modules.every((item) => item.organisationId === instructor.organisationId));
+  const classModule = modules.find((item) => item.courseTitle === "Class lessons");
+  const outsiderModules = (await (await fetch(`${baseUrl}/api/instructor/modules`, { headers: outsiderSession.headers })).json()).modules;
+  assert.deepEqual(outsiderModules.map((item) => item.courseTitle), ["Class lessons"]);
+  assert.notEqual(outsiderModules[0].id, classModule.id);
+
+  async function upload(title, moduleId) {
     const form = new FormData();
     form.set("title", title);
     form.set("description", "Show learners how to spot fake links.");
+    if (moduleId) form.set("moduleId", moduleId);
     form.set("video", new Blob([webmSignature], { type: "video/webm" }), "lesson.webm");
-    const response = await fetch(`${baseUrl}/api/instructor/lessons`, { method: "POST", headers: session.headers, body: form });
-    assert.equal(response.status, 202);
-    return (await response.json()).lesson;
+    return fetch(`${baseUrl}/api/instructor/lessons`, { method: "POST", headers: session.headers, body: form });
   }
 
-  const first = await upload("Fake links");
-  const second = await upload("Strong passwords");
+  const missing = await upload("No module");
+  assert.equal(missing.status, 400);
+  assert.match((await missing.json()).error, /module/);
+  const foreign = await upload("Wrong organisation", outsiderModules[0].id);
+  assert.equal(foreign.status, 403);
+
+  const firstResponse = await upload("Fake links", classModule.id);
+  assert.equal(firstResponse.status, 202);
+  const first = (await firstResponse.json()).lesson;
+  const secondResponse = await upload("Strong passwords", courseModuleId);
+  assert.equal(secondResponse.status, 202);
+  const second = (await secondResponse.json()).lesson;
   const stored = await db.getLesson(first.id);
   assert.equal(stored.organisation_id, instructor.organisationId);
   assert.equal(stored.created_by, instructor.userId);
   assert.equal(stored.description, "Show learners how to spot fake links.");
   assert.equal(stored.course_title, "Class lessons");
-  assert.equal((await db.getLesson(second.id)).module_id, stored.module_id);
+  assert.equal((await db.getLesson(second.id)).module_id, courseModuleId);
 
   const own = await (await fetch(`${baseUrl}/api/instructor/lessons`, { headers: session.headers })).json();
   assert.deepEqual(own.lessons.map((lesson) => lesson.id).sort(), [first.id, second.id].sort());
 
-  const outsiderSession = await signIn(baseUrl, outsider.email);
   const outsiderList = await (await fetch(`${baseUrl}/api/instructor/lessons`, { headers: outsiderSession.headers })).json();
   assert.deepEqual(outsiderList.lessons, []);
   const hidden = await fetch(`${baseUrl}/api/instructor/lessons/${first.id}`, { headers: outsiderSession.headers });

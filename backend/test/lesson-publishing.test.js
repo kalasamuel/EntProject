@@ -2,59 +2,97 @@ import assert from "node:assert/strict";
 import { createMember, signIn, testConfig, testOnBackends } from "./helpers/backend.js";
 import { bilingualLesson, processedLesson } from "./helpers/lessons.js";
 
-testOnBackends("instructors edit generated lessons and publish them when ready", async (_t, { pool, startBackend }) => {
+testOnBackends("instructors submit edited lessons for review and organisation admins publish them", async (_t, { pool, startBackend }) => {
   const config = testConfig();
   const { baseUrl, db } = await startBackend(config, { queue: { enqueue() {}, resumeQueued() {} } });
-  const instructor = await createMember(pool, { role: "instructor" });
+  const instructor = await createMember(pool, { role: "instructor", name: "Grace Instructor" });
+  const orgId = instructor.organisationId;
+  const admin = await createMember(pool, { role: "organisation_admin", organisationId: orgId });
   const outsider = await createMember(pool, { role: "instructor" });
-  const lessonId = await processedLesson({ db, pool, config, organisationId: instructor.organisationId });
-  const session = await signIn(baseUrl, instructor.email);
-  const json = { ...session.headers, "Content-Type": "application/json" };
+  const lessonId = await processedLesson({ db, pool, config, organisationId: orgId, createdBy: instructor.userId });
+  const teacher = await signIn(baseUrl, instructor.email);
+  const reviewer = await signIn(baseUrl, admin.email);
+  const stranger = await signIn(baseUrl, outsider.email);
+  const call = (session, method, path, body) => fetch(`${baseUrl}${path}`, {
+    method,
+    headers: { ...session.headers, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const lesson = async () => (await (await call(teacher, "GET", `/api/instructor/lessons/${lessonId}`)).json()).lesson;
+  const queue = async () => (await (await call(reviewer, "GET", `/api/v1/organisations/${orgId}/lessons/review`)).json());
+  const review = (reviewType, decision, comments) =>
+    call(reviewer, "POST", `/api/v1/lessons/${lessonId}/reviews`, { reviewType, decision, comments });
   const live = () => db.getPublishedLesson(lessonId);
 
+  assert.equal((await lesson()).review.status, "draft");
   assert.equal(await live(), null);
 
   const mismatched = bilingualLesson("Edited");
   mismatched.lg.quiz[0].correctAnswerIndex = 1;
-  const rejected = await fetch(`${baseUrl}/api/instructor/lessons/${lessonId}`, {
-    method: "PATCH", headers: json, body: JSON.stringify({ content: mismatched }),
-  });
-  assert.equal(rejected.status, 400);
-
-  const edited = await fetch(`${baseUrl}/api/instructor/lessons/${lessonId}`, {
-    method: "PATCH", headers: json, body: JSON.stringify({ title: "Spotting fake links", content: bilingualLesson("Edited") }),
+  assert.equal((await call(teacher, "PATCH", `/api/instructor/lessons/${lessonId}`, { content: mismatched })).status, 400);
+  const edited = await call(teacher, "PATCH", `/api/instructor/lessons/${lessonId}`, {
+    title: "Spotting fake links", content: bilingualLesson("Edited"),
   });
   assert.equal(edited.status, 200);
-  const editedLesson = (await edited.json()).lesson;
-  assert.equal(editedLesson.status, "processing_complete");
-  assert.equal(editedLesson.content.en.sections[0].heading, "Edited");
+  assert.equal((await edited.json()).lesson.content.en.sections[0].heading, "Edited");
 
-  const published = await fetch(`${baseUrl}/api/instructor/lessons/${lessonId}/publish`, { method: "POST", headers: session.headers });
-  assert.equal(published.status, 200);
-  assert.equal((await published.json()).lesson.has_unpublished_changes, false);
-  const first = await live();
-  assert.equal(first.title, "Spotting fake links");
-  assert.equal(first.content.en.sections[0].heading, "Edited");
+  // Instructors cannot publish their own lessons.
+  const selfPublish = await call(teacher, "PATCH", `/api/instructor/lessons/${lessonId}`, { status: "published" });
+  assert.equal(selfPublish.status, 400);
+  assert.match((await selfPublish.json()).error, /organisation admin/);
+  assert.equal((await call(teacher, "POST", `/api/instructor/lessons/${lessonId}/publish`)).status, 404);
+  assert.equal((await call(teacher, "POST", `/api/v1/lessons/${lessonId}/publish`)).status, 403);
+  assert.equal((await call(teacher, "POST", `/api/v1/lessons/${lessonId}/reviews`, { reviewType: "educational", decision: "approved" })).status, 403);
 
-  await fetch(`${baseUrl}/api/instructor/lessons/${lessonId}`, {
-    method: "PATCH", headers: json, body: JSON.stringify({ content: bilingualLesson("Second draft") }),
-  });
-  const draft = await (await fetch(`${baseUrl}/api/instructor/lessons/${lessonId}`, { headers: session.headers })).json();
-  assert.equal(draft.lesson.has_unpublished_changes, true);
-  assert.equal(draft.lesson.content.en.sections[0].heading, "Second draft");
-  assert.equal((await live()).content.en.sections[0].heading, "Edited");
+  assert.deepEqual((await queue()).waiting, []);
+  assert.equal((await call(stranger, "POST", `/api/instructor/lessons/${lessonId}/submit`)).status, 404);
+  assert.equal((await call(teacher, "GET", `/api/v1/organisations/${orgId}/lessons/review`)).status, 403);
 
-  const republished = await fetch(`${baseUrl}/api/instructor/lessons/${lessonId}`, {
-    method: "PATCH", headers: json, body: JSON.stringify({ status: "published" }),
-  });
-  assert.equal(republished.status, 200);
-  assert.equal((await live()).content.en.sections[0].heading, "Second draft");
+  const submitted = await call(teacher, "POST", `/api/instructor/lessons/${lessonId}/submit`);
+  assert.equal(submitted.status, 200);
+  assert.equal((await submitted.json()).lesson.review.status, "pending_educational_review");
+  assert.equal((await call(teacher, "POST", `/api/instructor/lessons/${lessonId}/submit`)).status, 409);
 
-  const outsiderSession = await signIn(baseUrl, outsider.email);
-  const blocked = await fetch(`${baseUrl}/api/instructor/lessons/${lessonId}/unpublish`, { method: "POST", headers: outsiderSession.headers });
-  assert.equal(blocked.status, 404);
+  const [waiting] = (await queue()).waiting;
+  assert.equal(waiting.id, lessonId);
+  assert.equal(waiting.instructorName, "Grace Instructor");
+  assert.equal(waiting.content.lg.sections[0].heading, "lg:Edited");
 
-  const unpublished = await fetch(`${baseUrl}/api/instructor/lessons/${lessonId}/unpublish`, { method: "POST", headers: session.headers });
-  assert.equal((await unpublished.json()).lesson.status, "unpublished");
+  // Changes requested go back to the instructor with the comment.
+  assert.equal((await review("language", "changes_requested", "Use simpler Luganda words.")).status, 201);
+  const returned = await lesson();
+  assert.equal(returned.review.status, "changes_requested");
+  assert.equal(returned.review.changesRequested, "Use simpler Luganda words.");
+  assert.deepEqual((await queue()).waiting, []);
+
+  await call(teacher, "PATCH", `/api/instructor/lessons/${lessonId}`, { content: bilingualLesson("Simpler") });
+  assert.equal((await call(teacher, "POST", `/api/instructor/lessons/${lessonId}/submit`)).status, 200);
+  assert.equal((await review("educational", "approved")).status, 201);
+  assert.equal((await call(reviewer, "POST", `/api/v1/lessons/${lessonId}/publish`)).status, 409);
+  assert.equal((await review("language", "approved")).status, 201);
+  const approved = (await queue()).waiting[0];
+  assert.equal(approved.review.englishApproved && approved.review.lugandaApproved, true);
+  assert.equal((await call(reviewer, "POST", `/api/v1/lessons/${lessonId}/publish`)).status, 200);
+
+  assert.equal((await live()).content.en.sections[0].heading, "Simpler");
+  assert.equal((await lesson()).review.live, true);
+  const afterPublish = await queue();
+  assert.deepEqual(afterPublish.waiting, []);
+  assert.deepEqual(afterPublish.published.map((item) => item.id), [lessonId]);
+
+  // A new draft leaves the published version live until it is approved.
+  await call(teacher, "PATCH", `/api/instructor/lessons/${lessonId}`, { content: bilingualLesson("Second draft") });
+  const draft = await lesson();
+  assert.equal(draft.has_unpublished_changes, true);
+  assert.equal(draft.review.status, "draft");
+  assert.equal((await live()).content.en.sections[0].heading, "Simpler");
+
+  assert.equal((await call(reviewer, "POST", `/api/v1/lessons/${lessonId}/unpublish`)).status, 200);
   assert.equal(await live(), null);
+
+  await call(teacher, "POST", `/api/instructor/lessons/${lessonId}/submit`);
+  await review("educational", "approved");
+  await review("language", "approved");
+  assert.equal((await call(reviewer, "POST", `/api/v1/lessons/${lessonId}/publish`)).status, 200);
+  assert.equal((await live()).content.en.sections[0].heading, "Second draft");
 });

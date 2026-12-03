@@ -12,10 +12,11 @@ import { createInvitations } from "./invitations.js";
 import { classInvitationAcceptHook, registerClassRoutes } from "./routes/classes.js";
 import { registerLearnerLessonRoutes } from "./routes/learner-lessons.js";
 import { registerSessionRoutes } from "./routes/session.js";
+import { registerLessonReviewRoutes } from "./routes/lesson-review.js";
 import { canOpenLesson, createQuizAttempts, hideQuizAnswers } from "./learner-lessons.js";
 import {
   canTeachLesson,
-  ensureClassLessonsModule,
+  listTeachingModules,
   isPlatformAdminSession,
   teachingOrganisationIds,
 } from "./class-lessons.js";
@@ -195,6 +196,7 @@ export function createApp({ config, db, queue, auth, email }) {
   const quizAttempts = createQuizAttempts(db.pool);
   registerClassRoutes(app, { db, auth, plans, invitations, quizAttempts });
   registerLearnerLessonRoutes(app, { db, auth, quizAttempts });
+  registerLessonReviewRoutes(app, { db, auth });
 
   if (auth) {
     app.post("/api/v1/auth/register", async (request, response, next) => {
@@ -4526,17 +4528,11 @@ export function createApp({ config, db, queue, auth, email }) {
       }
 
       try {
-        let moduleId = metadata.moduleId;
+        const moduleId = metadata.moduleId;
         if (!moduleId) {
-          const organisations = teachingOrganisationIds(request.auth);
-          const requested = typeof request.body?.organisationId === "string" ? request.body.organisationId : "";
-          const organisationId = requested || (organisations.length === 1 ? organisations[0] : "");
-          if (!organisationId || !organisations.includes(organisationId)) {
-            fs.rmSync(request.file.path, { force: true });
-            response.status(400).json({ error: "Choose the organisation this lesson belongs to." });
-            return;
-          }
-          moduleId = await ensureClassLessonsModule(db.pool, organisationId);
+          fs.rmSync(request.file.path, { force: true });
+          response.status(400).json({ error: "Choose the module this lesson belongs to." });
+          return;
         }
         if (auth) {
           const moduleResult = await db.pool.query(`
@@ -4598,6 +4594,14 @@ export function createApp({ config, db, queue, auth, email }) {
     });
   });
 
+  app.get("/api/instructor/modules", requireInstructor, async (request, response, next) => {
+    try {
+      response.json({ modules: await listTeachingModules(db.pool, request.auth) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/instructor/lessons", requireInstructor, async (request, response, next) => {
     try {
       const lessons = await db.listLessons(isPlatformAdminSession(request.auth)
@@ -4633,14 +4637,6 @@ export function createApp({ config, db, queue, auth, email }) {
     return lesson;
   }
 
-  async function publishLesson(lesson, userId) {
-    const contentError = validateBilingualContent(lesson.content);
-    if (contentError) {
-      throw Object.assign(new Error(`The lesson cannot be published yet: ${contentError}`), { status: 409 });
-    }
-    return db.publishLatest(lesson.id, userId);
-  }
-
   app.patch("/api/instructor/lessons/:id", requireInstructor, async (request, response, next) => {
     try {
       const lesson = await loadTeachableLesson(request, response);
@@ -4657,8 +4653,10 @@ export function createApp({ config, db, queue, auth, email }) {
         response.status(400).json({ error: "Invalid title or description." });
         return;
       }
-      if (body.status !== undefined && !["published", "unpublished"].includes(body.status)) {
-        response.status(400).json({ error: "Status must be published or unpublished." });
+      if (body.status !== undefined) {
+        response.status(400).json({
+          error: "Lessons are published by an organisation admin after review. Submit the lesson for review instead.",
+        });
         return;
       }
       if (!EDITABLE_STATUSES.includes(lesson.status)) {
@@ -4673,17 +4671,12 @@ export function createApp({ config, db, queue, auth, email }) {
         }
       }
 
-      let updated = await db.saveDraft(lesson.id, {
+      const updated = await db.saveDraft(lesson.id, {
         title,
         description,
         content: body.content,
         userId: request.auth.user_id,
       });
-      if (body.status === "published") {
-        updated = await publishLesson(updated, request.auth.user_id);
-      } else if (body.status === "unpublished") {
-        updated = await db.unpublish(lesson.id);
-      }
       response.json({ lesson: safeLesson(updated) });
     } catch (error) {
       if (error.status) {
@@ -4694,34 +4687,25 @@ export function createApp({ config, db, queue, auth, email }) {
     }
   });
 
-  app.post("/api/instructor/lessons/:id/publish", requireInstructor, async (request, response, next) => {
+  app.post("/api/instructor/lessons/:id/submit", requireInstructor, async (request, response, next) => {
     try {
       const lesson = await loadTeachableLesson(request, response);
       if (!lesson) return;
       if (!EDITABLE_STATUSES.includes(lesson.status)) {
-        response.status(409).json({ error: "A lesson cannot be published before processing completes." });
+        response.status(409).json({ error: "A lesson cannot be reviewed before processing completes." });
         return;
       }
-      response.json({ lesson: safeLesson(await publishLesson(lesson, request.auth.user_id)) });
+      const contentError = validateBilingualContent(lesson.content);
+      if (contentError) {
+        response.status(409).json({ error: `The lesson is not ready for review: ${contentError}` });
+        return;
+      }
+      response.json({ lesson: safeLesson(await db.submitForReview(lesson.id)) });
     } catch (error) {
       if (error.status) {
         response.status(error.status).json({ error: error.message });
         return;
       }
-      next(error);
-    }
-  });
-
-  app.post("/api/instructor/lessons/:id/unpublish", requireInstructor, async (request, response, next) => {
-    try {
-      const lesson = await loadTeachableLesson(request, response);
-      if (!lesson) return;
-      if (lesson.status !== "published") {
-        response.status(409).json({ error: "Only published lessons can be unpublished." });
-        return;
-      }
-      response.json({ lesson: safeLesson(await db.unpublish(lesson.id)) });
-    } catch (error) {
       next(error);
     }
   });

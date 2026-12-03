@@ -634,8 +634,8 @@ export function createApp({ config, db, queue, auth, email }) {
         `, [organisationId, JSON.stringify(settings)]);
         await db.pool.query(`
           INSERT INTO audit_logs (organisation_id,actor_id,action,resource_type,resource_id)
-          VALUES ($1,$2,'organisation.settings.updated','organisation',$1)
-        `, [organisationId, session.user_id]);
+          VALUES ($1,$2,'organisation.settings.updated','organisation',$3)
+        `, [organisationId, session.user_id, organisationId]);
         response.json({ settings: result.rows[0].settings_json });
       } catch (error) {
         next(error);
@@ -1678,6 +1678,10 @@ export function createApp({ config, db, queue, auth, email }) {
         `, [ownershipType === "organisation" ? organisationId : null, session.user_id, result.rows[0].id]);
         response.status(201).json({ course: result.rows[0] });
       } catch (error) {
+        if (error.code === "23505") {
+          response.status(409).json({ error: "A platform course with this title already exists.", code: "COURSE_EXISTS" });
+          return;
+        }
         next(error);
       }
     });

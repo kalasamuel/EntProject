@@ -190,10 +190,10 @@ export function createAuth({ config, pool, email }) {
     }
   }
 
-  async function requestPasswordReset(email) {
-    email = typeof email === "string" ? email.trim().toLowerCase() : "";
-    if (!validateEmail(email)) return { delivered: false };
-    const result = await pool.query("SELECT id FROM users WHERE email=$1", [email]);
+  async function requestPasswordReset(emailAddress) {
+    emailAddress = typeof emailAddress === "string" ? emailAddress.trim().toLowerCase() : "";
+    if (!validateEmail(emailAddress)) return { delivered: false };
+    const result = await pool.query("SELECT id FROM users WHERE email=$1", [emailAddress]);
     if (!result.rows.length) return { delivered: true };
 
     const rawToken = crypto.randomBytes(32).toString("base64url");
@@ -202,7 +202,7 @@ export function createAuth({ config, pool, email }) {
       VALUES ($1, $2, now() + interval '30 minutes')
     `, [result.rows[0].id, hash(rawToken)]);
     await email.send({
-      to: email,
+      to: emailAddress,
       subject: "EdTech password reset",
       text: `Use this password reset token within 30 minutes: ${rawToken}`,
     });

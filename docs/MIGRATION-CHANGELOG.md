@@ -248,3 +248,19 @@ Significant React migration decisions and source adjustments are recorded here.
 - Preserved lesson metadata, status, course ID, title, description, video path,
   media identity, progress, failures, and available JSON content/transcripts.
 - Added PostgreSQL migration, foreign-key, and transaction-rollback tests.
+
+## Phase 15 — Real authentication, RBAC and multi-tenancy
+
+- Added PostgreSQL authentication migration `002_add_authentication.sql`.
+- Seeded learner, instructor, organisation administrator, and platform
+  administrator roles plus atomic permissions.
+- Added bcrypt password hashing, database-backed sessions, logout, password
+  reset, email verification fields, account locking, CSRF protection, and
+  HTTP-only session cookies.
+- Added `/api/v1/auth/register`, session login/logout, password recovery,
+  profile, and organisation membership invitation endpoints.
+- Replaced frontend demo login selection with authenticated role routing.
+- Connected learner registration and password recovery to real API calls.
+- Added CSRF credentials to instructor lesson mutations.
+- Added local and SMTP email delivery adapters.
+- Added authenticated cross-organisation denial tests.

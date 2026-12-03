@@ -29,6 +29,15 @@ async function readResponse(response) {
   if (!response.ok) {
     throw new Error(payload.error || `Request failed (${response.status}).`);
   }
+
+  function csrfHeaders(headers = {}) {
+    const csrfCookie = document.cookie
+      .split("; ")
+      .find((cookie) => cookie.startsWith("edtech_csrf="));
+    return csrfCookie
+      ? { ...headers, "X-CSRF-Token": decodeURIComponent(csrfCookie.split("=")[1]) }
+      : headers;
+  }
   return payload;
 }
 
@@ -56,7 +65,7 @@ export default function InstructorLessonWorkflow() {
   const [error, setError] = useState("");
 
   const refreshLessons = useCallback(async () => {
-    const response = await fetch("/api/instructor/lessons");
+    const response = await fetch("/api/instructor/lessons", { credentials: "include" });
     const payload = await readResponse(response);
     setLessons(payload.lessons);
     setError("");
@@ -64,7 +73,7 @@ export default function InstructorLessonWorkflow() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/instructor/lessons")
+    fetch("/api/instructor/lessons", { credentials: "include" })
       .then(readResponse)
       .then((payload) => {
         if (active) {
@@ -114,6 +123,8 @@ export default function InstructorLessonWorkflow() {
       const formData = new FormData(form);
       const response = await fetch("/api/instructor/lessons", {
         method: "POST",
+        credentials: "include",
+        headers: csrfHeaders(),
         body: formData,
       });
       const payload = await readResponse(response);
@@ -133,6 +144,8 @@ export default function InstructorLessonWorkflow() {
     try {
       const response = await fetch(`/api/instructor/lessons/${lessonId}/retry`, {
         method: "POST",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       const payload = await readResponse(response);
       const failedStage = FAILED_STAGE_LABELS[payload.lesson.failed_stage];
@@ -153,6 +166,8 @@ export default function InstructorLessonWorkflow() {
     try {
       const response = await fetch(`/api/instructor/lessons/${lessonId}/regenerate`, {
         method: "POST",
+        credentials: "include",
+        headers: csrfHeaders(),
       });
       await readResponse(response);
       setNotice("Regenerating timed sections from the saved transcript; the video will not be transcribed again.");
@@ -169,7 +184,8 @@ export default function InstructorLessonWorkflow() {
     try {
       const response = await fetch(`/api/instructor/lessons/${lesson.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: csrfHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ status: nextStatus }),
       });
       await readResponse(response);

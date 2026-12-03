@@ -36,7 +36,7 @@
 
 ## Test Cases
 
-### TC-FE-001 — Direct legacy route and refresh — happy-path
+### TC-FE-001: Direct legacy route and refresh (happy-path)
 
 | Field | Value |
 |-------|-------|
@@ -75,7 +75,7 @@ For each route, HTTP 200; `main` and `h1` remain visible; the document title is 
 
 - `testdata/inputs/legacy-routes.json`
 
-### TC-FE-002 — Route matrix boundary viewports — boundary
+### TC-FE-002: Route matrix boundary viewports (boundary)
 
 | Field | Value |
 |-------|-------|
@@ -113,7 +113,7 @@ Capture each route at 1440x900, 768x1024, and 375x812 and compare dimensions and
 
 - `testdata/inputs/viewport-matrix.json`
 
-### TC-FE-003 — Language toggle with unicode — special-input
+### TC-FE-003: Language toggle with unicode (special-input)
 
 | Field | Value |
 |-------|-------|
@@ -150,7 +150,7 @@ The selected language control equals Luganda and translated text remains active 
 
 - `testdata/inputs/language-values.json`
 
-### TC-FE-004 — Backend unavailable — failure
+### TC-FE-004: Backend unavailable (failure)
 
 | Field | Value |
 |-------|-------|

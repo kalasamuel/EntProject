@@ -434,8 +434,8 @@ function DemoLessonPage({ currentPath }) {
 
             <h2>Technical vocabulary</h2>
             <p>
-              <strong>Device</strong> — a piece of equipment used for a purpose.
-              <strong> Input</strong> — information given to a computer.
+              <strong>Device</strong>: a piece of equipment used for a purpose.
+              <strong> Input</strong>: information given to a computer.
             </p>
 
             <div className="exercise">
@@ -666,7 +666,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
           <Link to="/pages/learner/my-learning.html">My Learning</Link>
           <span> / {lesson?.title || "Published lesson"}</span>
         </div>
-        {loading && <p role="status">Loading lesson…</p>}
+        {loading && <p role="status">Loading lesson...</p>}
         {error && (
           <div className="card">
             <p role="alert">{error}</p>
@@ -975,7 +975,7 @@ export function AssessmentPage({ currentPath }) {
         </div>
 
         <section className="card assessment-card" data-assessment>
-          {loading && <p role="status">Loading assessment…</p>}
+          {loading && <p role="status">Loading assessment...</p>}
           {error && <p role="alert">{error}</p>}
           {!loading && !error && currentQuestion && (
             <>

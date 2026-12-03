@@ -46,7 +46,7 @@ export default function OfflineStatus() {
         boxShadow: "0 4px 20px rgba(0,0,0,.16)",
       }}
     >
-      {syncing ? "Synchronising…" : !online ? "Offline" : message || "Online"}
+      {syncing ? "Synchronising..." : !online ? "Offline" : message || "Online"}
     </aside>
   );
 }

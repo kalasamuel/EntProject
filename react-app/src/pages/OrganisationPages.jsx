@@ -111,7 +111,7 @@ export function DashboardPage({ currentPath }) {
             <article className="card programme-card card-yellow">
               <span className="tag">Active</span>
               <h2>Digital Foundations</h2>
-              <p>42 learners · Jan 10 – Mar 28</p>
+              <p>42 learners · Jan 10 to Mar 28</p>
               <div className="progress">
                 <div className="progress-value" style={{ width: "72%" }} />
               </div>
@@ -124,7 +124,7 @@ export function DashboardPage({ currentPath }) {
             <article className="card programme-card card-blue">
               <span className="tag">Active</span>
               <h2>Computer Basics</h2>
-              <p>31 learners · Feb 02 – Apr 18</p>
+              <p>31 learners · Feb 02 to Apr 18</p>
               <div className="progress">
                 <div className="progress-value" style={{ width: "48%" }} />
               </div>
@@ -137,7 +137,7 @@ export function DashboardPage({ currentPath }) {
             <article className="card programme-card">
               <span className="tag">Upcoming</span>
               <h2>Digital Safety</h2>
-              <p>13 learners · May 05 – Jun 20</p>
+              <p>13 learners · May 05 to Jun 20</p>
               <div className="progress">
                 <div className="progress-value" style={{ width: "0%" }} />
               </div>
@@ -421,7 +421,7 @@ export function CohortDetailPage({ currentPath }) {
             </h1>
             <p>
               {instructors.length ? `Instructors: ${instructors.map((item) => item.display_name).join(", ")}` : "No instructor assigned"}
-              {cohort?.starts_at ? ` · ${cohort.starts_at.slice(0, 10)} – ${cohort.ends_at?.slice(0, 10) || "Open"}` : ""}
+              {cohort?.starts_at ? ` · ${cohort.starts_at.slice(0, 10)} to ${cohort.ends_at?.slice(0, 10) || "Open"}` : ""}
             </p>
           </div>
           <div className="cluster">
@@ -573,7 +573,7 @@ export function LearnersPage({ currentPath }) {
                   <td>{member.id}</td>
                   <td>{cohorts.find((cohort) => cohort.organisation_id === member.organisation_id)?.title || "Unassigned"}</td>
                   <td>Programme courses</td>
-                  <td>—</td>
+                  <td>-</td>
                   <td><span className="tag">{member.membership_status}</span></td>
                 </tr>
               ))}

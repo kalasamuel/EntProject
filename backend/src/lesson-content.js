@@ -9,11 +9,11 @@ export function validateLessonContent(value, transcriptSegments) {
 
   if (!Array.isArray(value.objectives) || value.objectives.length < 1 || value.objectives.length > 5
       || value.objectives.some((item) => typeof item !== "string" || !item.trim())) {
-    return "Lesson must have 1–5 non-empty learning objectives.";
+    return "Lesson must have 1 to 5 non-empty learning objectives.";
   }
 
   if (!Array.isArray(value.sections) || value.sections.length < 1 || value.sections.length > 12) {
-    return "Lesson must have 1–12 sections.";
+    return "Lesson must have 1 to 12 sections.";
   }
 
   let previousSectionEnd = -1;
@@ -53,11 +53,11 @@ export function validateLessonContent(value, transcriptSegments) {
 
   if (!Array.isArray(value.keyPoints) || value.keyPoints.length < 1 || value.keyPoints.length > 12
       || value.keyPoints.some((item) => typeof item !== "string" || !item.trim())) {
-    return "Lesson must have 1–12 non-empty key points.";
+    return "Lesson must have 1 to 12 non-empty key points.";
   }
 
   if (!Array.isArray(value.quiz) || value.quiz.length < 1 || value.quiz.length > 10) {
-    return "Lesson must have 1–10 quiz questions.";
+    return "Lesson must have 1 to 10 quiz questions.";
   }
 
   for (const question of value.quiz) {

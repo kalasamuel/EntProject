@@ -317,3 +317,14 @@ Significant React migration decisions and source adjustments are recorded here.
 - Added HTTP byte-range video streaming and subtitle authorization.
 - Connected learner dashboard metrics, My Learning course cards, published
   lesson language/player, and profile preferences to backend APIs.
+
+## Phase 20 — Assessments, quizzes and competency evaluation
+
+- Added migration `007_assessment_system.sql` for pass marks, attempt limits,
+  time limits, eligibility, result feedback, practical reviews, and rubric data.
+- Added versioned assessment, question, and answer-option APIs.
+- Added authenticated assessment attempts, server-side response saving,
+  submit evaluation, pass/fail calculation, and persisted result records.
+- Ensured correct-answer flags are excluded from learner attempt payloads.
+- Added practical submission and instructor rubric review endpoints.
+- Replaced the assessment demo flow with API-backed attempt and server-result handling.

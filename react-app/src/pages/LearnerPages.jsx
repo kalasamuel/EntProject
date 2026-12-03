@@ -729,46 +729,90 @@ export function AssessmentPage({ currentPath }) {
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [feedback, setFeedback] = useState("");
+  const [assessment, setAssessment] = useState(null);
+  const [questions, setQuestions] = useState([]);
+  const [attemptId, setAttemptId] = useState("");
+  const [selectedAnswers, setSelectedAnswers] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const questions = [
-    {
-      question: "Which is the strongest password?",
-      options: [
-        { id: "a", label: "password123", correct: false },
-        { id: "b", label: "Mango!River7$Cloud", correct: true },
-        { id: "c", label: "sarah2024", correct: false },
-      ],
-    },
-    {
-      question: "Which is a safe way to protect your account?",
-      options: [
-        { id: "a", label: "Use the same password everywhere", correct: false },
-        { id: "b", label: "Share your password with a friend", correct: false },
-        { id: "c", label: "Use a unique password and turn on 2-step verification", correct: true },
-      ],
-    },
-  ];
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const listResponse = await fetch("/api/v1/assessments", { credentials: "include" });
+        if (!listResponse.ok) throw new Error("Assessments could not be loaded.");
+        const list = await listResponse.json();
+        const selected = list.assessments?.[0];
+        if (!selected) {
+          if (active) setError("No published assessment is available.");
+          return;
+        }
+        const detailResponse = await fetch(`/api/v1/assessments/${selected.id}`, { credentials: "include" });
+        if (!detailResponse.ok) throw new Error("Assessment details could not be loaded.");
+        const detail = await detailResponse.json();
+        const csrf = document.cookie.split("; ").find((cookie) => cookie.startsWith("edtech_csrf="));
+        const attemptResponse = await fetch(`/api/v1/assessments/${selected.id}/attempts`, {
+          method: "POST",
+          credentials: "include",
+          headers: csrf
+            ? { "Content-Type": "application/json", "X-CSRF-Token": decodeURIComponent(csrf.split("=")[1]) }
+            : { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        if (!attemptResponse.ok) throw new Error("An assessment attempt could not be started.");
+        const attempt = await attemptResponse.json();
+        if (active) {
+          setAssessment(detail.assessment);
+          setQuestions(detail.questions);
+          setAttemptId(attempt.attemptId);
+        }
+      } catch (requestError) {
+        if (active) setError(requestError.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => { active = false; };
+  }, []);
 
   const currentQuestion = questions[questionIndex];
 
   const handleSelection = (option) => {
     setSelectedId(option.id);
-    setFeedback(
-      option.correct
-        ? "Correct! A strong password is difficult to guess."
-        : "Not quite. Use a unique, difficult-to-guess password.",
-    );
+    setSelectedAnswers((current) => ({ ...current, [currentQuestion.id]: [option.id] }));
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (questionIndex < questions.length - 1) {
       setQuestionIndex((value) => value + 1);
       setSelectedId(null);
       setFeedback("");
       return;
     }
-
-    setFeedback("Assessment complete. You are making strong progress.");
+    try {
+      const csrf = document.cookie.split("; ").find((cookie) => cookie.startsWith("edtech_csrf="));
+      const responses = questions
+        .filter((question) => selectedAnswers[question.id])
+        .map((question) => ({
+          questionId: question.id,
+          selectedOptionIds: selectedAnswers[question.id],
+        }));
+      const response = await fetch(`/api/v1/attempts/${attemptId}/submit`, {
+        method: "POST",
+        credentials: "include",
+        headers: csrf
+          ? { "Content-Type": "application/json", "X-CSRF-Token": decodeURIComponent(csrf.split("=")[1]) }
+          : { "Content-Type": "application/json" },
+        body: JSON.stringify({ responses }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Assessment could not be submitted.");
+      setFeedback(`Assessment complete. Score: ${payload.percentage}%. ${payload.passed ? "Passed." : "Not yet passed."}`);
+    } catch (requestError) {
+      setFeedback(requestError.message);
+    }
   };
 
   return (
@@ -785,20 +829,23 @@ export function AssessmentPage({ currentPath }) {
         </div>
 
         <section className="card assessment-card" data-assessment>
+          {loading && <p role="status">Loading assessment…</p>}
+          {error && <p role="alert">{error}</p>}
+          {!loading && !error && currentQuestion && (
+            <>
           <div className="question-meta">
             Question {questionIndex + 1} of {questions.length}
           </div>
-          <h2>{currentQuestion.question}</h2>
+          <h2>{currentQuestion.prompt}</h2>
           <div className="answer-list">
             {currentQuestion.options.map((option) => (
               <button
                 key={option.id}
                 type="button"
                 className={`answer-option${selectedId === option.id ? " selected" : ""}`}
-                data-correct={option.correct ? "true" : "false"}
                 onClick={() => handleSelection(option)}
               >
-                {option.label}
+                {option.text}
               </button>
             ))}
           </div>
@@ -811,6 +858,8 @@ export function AssessmentPage({ currentPath }) {
               Back to lesson
             </Link>
           </div>
+            </>
+          )}
         </section>
       </main>
     </LearnerLayout>

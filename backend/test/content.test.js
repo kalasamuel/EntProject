@@ -213,4 +213,78 @@ test("platform administrator creates course, module, lesson, translation and ver
     }),
   });
   assert.equal(profile.status,200);
+
+  const assessmentResponse=await fetch(`${baseUrl}/api/v1/assessments`,{
+    method:"POST",headers,
+    body:JSON.stringify({
+      title:"Digital Safety Check",
+      courseId:course.id,
+      organisationId:org.rows[0].id,
+      passMark:50,
+      attemptLimit:3,
+      timeLimitMinutes:30,
+      eligibility:{mandatoryLessons:[lesson.id]},
+      questions:[
+        {
+          type:"single_choice",
+          prompt:"Which action is safest?",
+          explanation:"Use a unique strong password.",
+          points:1,
+          options:[
+            {text:"Reuse a password",correct:false},
+            {text:"Use a unique strong password",correct:true},
+          ],
+        },
+        {
+          type:"single_choice",
+          prompt:"Which is suspicious?",
+          explanation:"Unexpected urgent requests need verification.",
+          points:1,
+          options:[
+            {text:"A known colleague's normal message",correct:false},
+            {text:"An unexpected urgent password request",correct:true},
+          ],
+        },
+      ],
+    }),
+  });
+  assert.equal(assessmentResponse.status,201);
+  const assessment=(await assessmentResponse.json()).assessment;
+
+  const publishAssessment=await fetch(`${baseUrl}/api/v1/assessments/${assessment.id}/publish`,{
+    method:"PATCH",headers,body:"{}",
+  });
+  assert.equal(publishAssessment.status,200);
+
+  const assessmentDetail=await fetch(`${baseUrl}/api/v1/assessments/${assessment.id}`,{
+    headers:{Cookie:cookies},
+  });
+  assert.equal(assessmentDetail.status,200);
+  const detail=await assessmentDetail.json();
+  assert.equal(detail.questions.some((question)=>JSON.stringify(question).includes("correct")),false);
+
+  const attemptResponse=await fetch(`${baseUrl}/api/v1/assessments/${assessment.id}/attempts`,{
+    method:"POST",headers,body:"{}",
+  });
+  assert.equal(attemptResponse.status,201);
+  const attempt=(await attemptResponse.json());
+
+  const submit=await fetch(`${baseUrl}/api/v1/attempts/${attempt.attemptId}/submit`,{
+    method:"POST",headers,
+    body:JSON.stringify({
+      responses:[
+        {questionId:detail.questions[0].id,selectedOptionIds:[detail.questions[0].options[1].id]},
+        {questionId:detail.questions[1].id,selectedOptionIds:[detail.questions[1].options[1].id]},
+      ],
+    }),
+  });
+  assert.equal(submit.status,200);
+  const result=await submit.json();
+  assert.equal(result.percentage,100);
+  assert.equal(result.passed,true);
+
+  const savedResult=await fetch(`${baseUrl}/api/v1/attempts/${attempt.attemptId}/result`,{
+    headers:{Cookie:cookies},
+  });
+  assert.equal(savedResult.status,200);
 });

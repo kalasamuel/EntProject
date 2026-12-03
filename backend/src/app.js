@@ -1884,6 +1884,695 @@ export function createApp({ config, db, queue, auth }) {
       }
     });
 
+    app.post("/api/v1/assessments", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const title = cleanText(request.body?.title, 200);
+        if (!title) {
+          response.status(400).json({ error: "Assessment title is required." });
+          return;
+        }
+        const courseId = request.body?.courseId || null;
+        const moduleId = request.body?.moduleId || null;
+        const organisationId = request.body?.organisationId || null;
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        if (!platformAdmin && !canManageOrg(session, organisationId)) {
+          response.status(403).json({ error: "Assessment authoring access is required." });
+          return;
+        }
+        const passMark = Number(request.body?.passMark);
+        if (!Number.isFinite(passMark) || passMark < 0 || passMark > 100) {
+          response.status(400).json({ error: "Pass mark must be between 0 and 100." });
+          return;
+        }
+        const attemptLimit = request.body?.attemptLimit === null
+          ? null
+          : Number(request.body?.attemptLimit);
+        if (attemptLimit !== null && (!Number.isInteger(attemptLimit) || attemptLimit < 1 || attemptLimit > 100)) {
+          response.status(400).json({ error: "Attempt limit must be between 1 and 100." });
+          return;
+        }
+        const timeLimit = request.body?.timeLimitMinutes === null
+          ? null
+          : Number(request.body?.timeLimitMinutes);
+        if (timeLimit !== null && (!Number.isInteger(timeLimit) || timeLimit < 1 || timeLimit > 1440)) {
+          response.status(400).json({ error: "Time limit must be between 1 and 1440 minutes." });
+          return;
+        }
+        const questions = Array.isArray(request.body?.questions)
+          ? request.body.questions
+          : [];
+        if (questions.length < 1 || questions.length > 100) {
+          response.status(400).json({ error: "Assessment must contain 1 to 100 questions." });
+          return;
+        }
+
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          const assessment = await client.query(`
+            INSERT INTO assessments
+              (organisation_id,course_id,module_id,title,status,pass_mark,
+               attempt_limit,time_limit_minutes,eligibility_json)
+            VALUES ($1,$2,$3,$4,'draft',$5,$6,$7,$8::jsonb)
+            RETURNING *
+          `, [
+            organisationId,
+            courseId,
+            moduleId,
+            title,
+            passMark,
+            attemptLimit,
+            timeLimit,
+            JSON.stringify(request.body?.eligibility || {}),
+          ]);
+          const version = await client.query(`
+            INSERT INTO assessment_versions
+              (assessment_id,version,status,pass_mark,attempt_limit,
+               time_limit_minutes,eligibility_json,content_json,created_by)
+            VALUES ($1,1,'draft',$2,$3,$4,$5::jsonb,$6::jsonb,$7)
+            RETURNING *
+          `, [
+            assessment.rows[0].id,
+            passMark,
+            attemptLimit,
+            timeLimit,
+            JSON.stringify(request.body?.eligibility || {}),
+            JSON.stringify(request.body || {}),
+            session.user_id,
+          ]);
+
+          for (let position = 0; position < questions.length; position += 1) {
+            const question = questions[position];
+            const prompt = cleanText(question.prompt, 2000);
+            const questionType = ["single_choice","multiple_choice","true_false","ordering","practical"].includes(question.type)
+              ? question.type
+              : null;
+            if (!prompt || !questionType) {
+              throw Object.assign(new Error("Each question needs a prompt and supported type."), { status: 400 });
+            }
+            if (questionType === "practical") {
+              await client.query(`
+                INSERT INTO questions
+                  (assessment_version_id,prompt,question_type,position,points,explanation,metadata_json)
+                VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
+              `, [
+                version.rows[0].id,
+                prompt,
+                questionType,
+                position,
+                Number.isFinite(Number(question.points)) ? Number(question.points) : 1,
+                cleanText(question.explanation, 4000) || "",
+                JSON.stringify(question.rubric || {}),
+              ]);
+              continue;
+            }
+            if (!Array.isArray(question.options) || question.options.length < 2 || question.options.length > 20) {
+              throw Object.assign(new Error("Choice questions require 2 to 20 options."), { status: 400 });
+            }
+            const correctCount = question.options.filter((option) => option.correct === true).length;
+            if (questionType === "single_choice" || questionType === "true_false") {
+              if (correctCount !== 1) {
+                throw Object.assign(new Error("Single-choice and true/false questions require exactly one correct option."), { status: 400 });
+              }
+            } else if (questionType === "multiple_choice" && correctCount < 1) {
+              throw Object.assign(new Error("Multiple-choice questions require at least one correct option."), { status: 400 });
+            }
+            const questionResult = await client.query(`
+              INSERT INTO questions
+                (assessment_version_id,prompt,question_type,position,points,explanation,metadata_json)
+              VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
+              RETURNING *
+            `, [
+              version.rows[0].id,
+              prompt,
+              questionType,
+              position,
+              Number.isFinite(Number(question.points)) ? Number(question.points) : 1,
+              cleanText(question.explanation,4000) || "",
+              JSON.stringify(question.metadata || {}),
+            ]);
+            for (let optionPosition = 0; optionPosition < question.options.length; optionPosition += 1) {
+              const option = question.options[optionPosition];
+              await client.query(`
+                INSERT INTO question_options
+                  (question_id,text,is_correct,position)
+                VALUES ($1,$2,$3,$4)
+              `, [
+                questionResult.rows[0].id,
+                cleanText(option.text,1000) || "",
+                option.correct === true,
+                questionType === "ordering" ? optionPosition : optionPosition,
+              ]);
+            }
+          }
+          await client.query("COMMIT");
+          response.status(201).json({
+            assessment: assessment.rows[0],
+            version: version.rows[0],
+          });
+        } catch (error) {
+          await client.query("ROLLBACK");
+          if (error.status) {
+            response.status(error.status).json({ error: error.message });
+            return;
+          }
+          throw error;
+        } finally {
+          client.release();
+        }
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/assessments", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const result = await db.pool.query(`
+          SELECT a.id,a.title,a.course_id,a.module_id,a.status,a.pass_mark,
+                 av.version,av.status AS version_status
+          FROM assessments a
+          LEFT JOIN LATERAL (
+            SELECT * FROM assessment_versions
+            WHERE assessment_id=a.id AND status='published'
+            ORDER BY version DESC LIMIT 1
+          ) av ON true
+          WHERE a.status='published'
+          ORDER BY a.title
+        `);
+        response.json({ assessments:result.rows });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/assessments/:assessmentId", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const assessment = await db.pool.query(`
+          SELECT a.*,av.id AS version_id,av.version,av.status AS version_status,
+                 av.pass_mark,av.attempt_limit,av.time_limit_minutes,av.eligibility_json
+          FROM assessments a
+          LEFT JOIN LATERAL (
+            SELECT * FROM assessment_versions
+            WHERE assessment_id=a.id
+              AND status='published'
+            ORDER BY version DESC LIMIT 1
+          ) av ON true
+          WHERE a.id=$1
+        `, [request.params.assessmentId]);
+        if (!assessment.rows.length) {
+          response.status(404).json({ error: "Assessment not found." });
+          return;
+        }
+        const row = assessment.rows[0];
+        if (row.status !== "published" || !row.version_id) {
+          response.status(404).json({ error: "Assessment is not published." });
+          return;
+        }
+        const questions = await db.pool.query(`
+          SELECT q.id,q.prompt,q.question_type,q.position,q.points,q.explanation,q.metadata_json,
+                 COALESCE(
+                   json_agg(
+                     json_build_object('id',qo.id,'text',qo.text,'position',qo.position)
+                     ORDER BY qo.position
+                   ) FILTER (WHERE qo.id IS NOT NULL),
+                   '[]'::json
+                 ) AS options
+          FROM questions q
+          LEFT JOIN question_options qo ON qo.question_id=q.id
+          WHERE q.assessment_version_id=$1
+          GROUP BY q.id
+          ORDER BY q.position
+        `, [row.version_id]);
+        response.json({
+          assessment: {
+            id: row.id,
+            title: row.title,
+            courseId: row.course_id,
+            moduleId: row.module_id,
+            version: row.version,
+            passMark: row.pass_mark,
+            attemptLimit: row.attempt_limit,
+            timeLimitMinutes: row.time_limit_minutes,
+          },
+          questions: questions.rows.map((question) => ({
+            id: question.id,
+            prompt: question.prompt,
+            type: question.question_type,
+            position: question.position,
+            points: question.points,
+            explanation: null,
+            options: question.options,
+          })),
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.patch("/api/v1/assessments/:assessmentId/publish", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const assessment = await db.pool.query("SELECT * FROM assessments WHERE id=$1", [request.params.assessmentId]);
+        if (!assessment.rows.length) {
+          response.status(404).json({ error: "Assessment not found." });
+          return;
+        }
+        const row = assessment.rows[0];
+        if (!platformAdmin && !canManageOrg(session,row.organisation_id)) {
+          response.status(403).json({ error: "Assessment publishing access is required." });
+          return;
+        }
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query("UPDATE assessments SET status='published',updated_at=now() WHERE id=$1", [row.id]);
+          await client.query(`
+            UPDATE assessment_versions
+            SET status='published'
+            WHERE assessment_id=$1
+              AND version=(SELECT max(version) FROM assessment_versions WHERE assessment_id=$1)
+          `, [row.id]);
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+        response.json({ assessmentId:row.id,status:"published" });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/assessments/:assessmentId/attempts", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const assessment = await db.pool.query(`
+          SELECT a.*,av.id AS version_id,av.version,av.time_limit_minutes,av.attempt_limit
+          FROM assessments a
+          JOIN assessment_versions av ON av.assessment_id=a.id
+          WHERE a.id=$1 AND a.status='published' AND av.status='published'
+          ORDER BY av.version DESC LIMIT 1
+        `, [request.params.assessmentId]);
+        if (!assessment.rows.length) {
+          response.status(404).json({ error: "Published assessment not found." });
+          return;
+        }
+        const row = assessment.rows[0];
+        const activeAttempt = await db.pool.query(`
+          SELECT id FROM assessment_attempts
+          WHERE learner_id=$1 AND assessment_version_id=$2 AND status='in_progress'
+            AND (expires_at IS NULL OR expires_at>now())
+          ORDER BY started_at DESC LIMIT 1
+        `, [session.user_id,row.version_id]);
+        if (activeAttempt.rows.length) {
+          response.status(200).json({ attemptId:activeAttempt.rows[0].id,resumed:true });
+          return;
+        }
+        const attemptCount = await db.pool.query(
+          "SELECT count(*)::int AS count FROM assessment_attempts WHERE learner_id=$1 AND assessment_version_id=$2",
+          [session.user_id,row.version_id],
+        );
+        if (row.attempt_limit !== null && attemptCount.rows[0].count >= row.attempt_limit) {
+          response.status(409).json({ error:"Attempt limit reached.",attemptLimit:row.attempt_limit });
+          return;
+        }
+        const attempt = await db.pool.query(`
+          INSERT INTO assessment_attempts
+            (assessment_version_id,learner_id,status,attempt_number,expires_at)
+          VALUES ($1,$2,'in_progress',$3,
+                  $4::timestamptz)
+          RETURNING *
+        `, [
+          row.version_id,
+          session.user_id,
+          attemptCount.rows[0].count+1,
+          row.time_limit_minutes
+            ? new Date(Date.now()+row.time_limit_minutes*60*1000).toISOString()
+            : null,
+        ]);
+        response.status(201).json({
+          attemptId:attempt.rows[0].id,
+          attemptNumber:attempt.rows[0].attempt_number,
+          expiresAt:attempt.rows[0].expires_at,
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.put("/api/v1/attempts/:attemptId/responses", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const attempt = await db.pool.query(
+          "SELECT * FROM assessment_attempts WHERE id=$1 AND learner_id=$2",
+          [request.params.attemptId,session.user_id],
+        );
+        if (!attempt.rows.length) {
+          response.status(404).json({ error:"Assessment attempt not found." });
+          return;
+        }
+        if (attempt.rows[0].status !== "in_progress") {
+          response.status(409).json({ error:"Assessment attempt is already submitted." });
+          return;
+        }
+        if (attempt.rows[0].expires_at && new Date(attempt.rows[0].expires_at) <= new Date()) {
+          await db.pool.query(
+            "UPDATE assessment_attempts SET status='expired',submitted_at=now() WHERE id=$1",
+            [attempt.rows[0].id],
+          );
+          response.status(409).json({ error:"Assessment attempt has expired." });
+          return;
+        }
+        const responses = Array.isArray(request.body?.responses)
+          ? request.body.responses
+          : [];
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          for (const item of responses) {
+            const question = await client.query(
+              "SELECT id FROM questions WHERE id=$1 AND assessment_version_id=$2",
+              [item.questionId,attempt.rows[0].assessment_version_id],
+            );
+            if (!question.rows.length) {
+              throw Object.assign(new Error("Response contains a question outside this assessment."), { status:400 });
+            }
+            await client.query(`
+              INSERT INTO assessment_responses
+                (attempt_id,question_id,response_json,selected_option_ids,text_response,ordered_question_ids)
+              VALUES ($1,$2,$3::jsonb,$4,$5,$6)
+              ON CONFLICT (attempt_id,question_id) DO UPDATE SET
+                response_json=EXCLUDED.response_json,
+                selected_option_ids=EXCLUDED.selected_option_ids,
+                text_response=EXCLUDED.text_response,
+                ordered_question_ids=EXCLUDED.ordered_question_ids,
+                updated_at=now()
+            `, [
+              attempt.rows[0].id,
+              item.questionId,
+              JSON.stringify(item),
+              Array.isArray(item.selectedOptionIds) ? item.selectedOptionIds : [],
+              typeof item.textResponse === "string" ? item.textResponse : null,
+              Array.isArray(item.orderedQuestionIds) ? item.orderedQuestionIds : [],
+            ]);
+          }
+          await client.query("COMMIT");
+          response.json({ attemptId:attempt.rows[0].id,savedResponses:responses.length });
+        } catch (error) {
+          await client.query("ROLLBACK");
+          if (error.status) {
+            response.status(error.status).json({ error:error.message });
+            return;
+          }
+          throw error;
+        } finally {
+          client.release();
+        }
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/attempts/:attemptId/submit", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const attempt = await db.pool.query(`
+          SELECT aa.*,av.pass_mark,av.assessment_id
+          FROM assessment_attempts aa
+          JOIN assessment_versions av ON av.id=aa.assessment_version_id
+          WHERE aa.id=$1 AND aa.learner_id=$2
+        `, [request.params.attemptId,session.user_id]);
+        if (!attempt.rows.length) {
+          response.status(404).json({ error:"Assessment attempt not found." });
+          return;
+        }
+        const row = attempt.rows[0];
+        if (row.status !== "in_progress") {
+          response.status(409).json({ error:"Assessment attempt is already submitted or expired." });
+          return;
+        }
+        if (row.expires_at && new Date(row.expires_at)<=new Date()) {
+          await db.pool.query(
+            "UPDATE assessment_attempts SET status='expired',submitted_at=now() WHERE id=$1",
+            [row.id],
+          );
+          response.status(409).json({ error:"Assessment attempt has expired." });
+          return;
+        }
+
+        if (Array.isArray(request.body?.responses)) {
+          const client = await db.pool.connect();
+          try {
+            await client.query("BEGIN");
+            for (const item of request.body.responses) {
+              const question = await client.query(
+                "SELECT id FROM questions WHERE id=$1 AND assessment_version_id=$2",
+                [item.questionId,row.assessment_version_id],
+              );
+              if (!question.rows.length) {
+                throw Object.assign(new Error("Response contains a question outside this assessment."), { status:400 });
+              }
+              await client.query(`
+                INSERT INTO assessment_responses
+                  (attempt_id,question_id,response_json,selected_option_ids,text_response,ordered_question_ids)
+                VALUES ($1,$2,$3::jsonb,$4,$5,$6)
+                ON CONFLICT (attempt_id,question_id) DO UPDATE SET
+                  response_json=EXCLUDED.response_json,
+                  selected_option_ids=EXCLUDED.selected_option_ids,
+                  text_response=EXCLUDED.text_response,
+                  ordered_question_ids=EXCLUDED.ordered_question_ids,
+                  updated_at=now()
+              `, [
+                row.id,
+                item.questionId,
+                JSON.stringify(item),
+                Array.isArray(item.selectedOptionIds) ? item.selectedOptionIds : [],
+                typeof item.textResponse === "string" ? item.textResponse : null,
+                Array.isArray(item.orderedQuestionIds) ? item.orderedQuestionIds : [],
+              ]);
+            }
+            await client.query("COMMIT");
+          } catch (error) {
+            await client.query("ROLLBACK");
+            if (error.status) {
+              response.status(error.status).json({ error:error.message });
+              return;
+            }
+            throw error;
+          } finally {
+            client.release();
+          }
+        }
+
+        const questions = await db.pool.query(
+          "SELECT id,prompt,question_type,points FROM questions WHERE assessment_version_id=$1",
+          [row.assessment_version_id],
+        );
+        const responses = await db.pool.query(
+          "SELECT * FROM assessment_responses WHERE attempt_id=$1",
+          [row.id],
+        );
+        const responseByQuestion = new Map(
+          responses.rows.map((item)=>[item.question_id,item]),
+        );
+        let score = 0;
+        let maxScore = 0;
+        const feedback = [];
+        for (const question of questions.rows) {
+          const points = Number(question.points);
+          maxScore += points;
+          if (question.question_type === "practical") {
+            feedback.push({questionId:question.id,status:"pending_practical_review"});
+            continue;
+          }
+          const correctOptions = await db.pool.query(
+            "SELECT id FROM question_options WHERE question_id=$1 AND is_correct=true",
+            [question.id],
+          );
+          const correctIds = correctOptions.rows.map((option)=>option.id);
+          const answer = responseByQuestion.get(question.id);
+          const selectedIds = answer?.selected_option_ids || [];
+          let correct = false;
+          if (question.question_type === "multiple_choice") {
+            correct = correctIds.length===selectedIds.length
+              && correctIds.every((id)=>selectedIds.includes(id));
+          } else if (question.question_type === "ordering") {
+            const ordered = answer?.ordered_question_ids || [];
+            correct = ordered.length===correctIds.length
+              && ordered.every((id,index)=>id===correctIds[index]);
+          } else {
+            correct = selectedIds.length===1 && correctIds.includes(selectedIds[0]);
+          }
+          if (correct) score += points;
+          feedback.push({questionId:question.id,correct,points:correct?points:0,maxPoints:points});
+        }
+        const percentage = maxScore>0 ? Number(((score/maxScore)*100).toFixed(2)) : 0;
+        const passed = percentage >= Number(row.pass_mark);
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query(
+            "UPDATE assessment_attempts SET status='submitted',submitted_at=now() WHERE id=$1",
+            [row.id],
+          );
+          await client.query(`
+            INSERT INTO assessment_results
+              (attempt_id,score,max_score,passed,percentage,feedback_json)
+            VALUES ($1,$2,$3,$4,$5,$6::jsonb)
+            ON CONFLICT (attempt_id) DO UPDATE SET
+              score=EXCLUDED.score,max_score=EXCLUDED.max_score,
+              passed=EXCLUDED.passed,percentage=EXCLUDED.percentage,
+              feedback_json=EXCLUDED.feedback_json,calculated_at=now()
+          `, [row.id,score,maxScore,passed,percentage,JSON.stringify(feedback)]);
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+        response.json({
+          attemptId:row.id,
+          score,
+          maxScore,
+          percentage,
+          passed,
+          feedback,
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/attempts/:attemptId/practical", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const attempt = await db.pool.query(
+          "SELECT * FROM assessment_attempts WHERE id=$1 AND learner_id=$2",
+          [request.params.attemptId,session.user_id],
+        );
+        if (!attempt.rows.length) {
+          response.status(404).json({ error:"Assessment attempt not found." });
+          return;
+        }
+        if (attempt.rows[0].status==="submitted") {
+          response.status(409).json({ error:"Assessment attempt is already submitted." });
+          return;
+        }
+        const submissionJson = request.body?.submission
+          && typeof request.body.submission==="object"
+          ? request.body.submission
+          : {};
+        const result = await db.pool.query(`
+          INSERT INTO practical_submissions
+            (attempt_id,submission_json,status,rubric_json,learner_comment)
+          VALUES ($1,$2::jsonb,'submitted',$3::jsonb,$4)
+          RETURNING *
+        `, [
+          attempt.rows[0].id,
+          JSON.stringify(submissionJson),
+          JSON.stringify(request.body?.rubric || {}),
+          cleanText(request.body?.comment,4000) || null,
+        ]);
+        response.status(201).json({ submission:result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.patch("/api/v1/practical-submissions/:submissionId/review", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const instructor = session.memberships.some((membership) =>
+          ["instructor","organisation_admin","platform_admin"].includes(membership.role),
+        );
+        if (!instructor) {
+          response.status(403).json({ error:"Instructor or reviewer access is required." });
+          return;
+        }
+        const submission = await db.pool.query(
+          "SELECT * FROM practical_submissions WHERE id=$1",
+          [request.params.submissionId],
+        );
+        if (!submission.rows.length) {
+          response.status(404).json({ error:"Practical submission not found." });
+          return;
+        }
+        const score = Number(request.body?.score);
+        if (!Number.isFinite(score) || score<0 || score>100) {
+          response.status(400).json({ error:"Review score must be between 0 and 100." });
+          return;
+        }
+        const result = await db.pool.query(`
+          INSERT INTO practical_reviews
+            (submission_id,reviewer_id,score,rubric_scores_json,
+             competence_outcome,comments)
+          VALUES ($1,$2,$3,$4::jsonb,$5,$6)
+          RETURNING *
+        `, [
+          submission.rows[0].id,
+          session.user_id,
+          score,
+          JSON.stringify(request.body?.rubricScores || {}),
+          ["achieved","partially_achieved","not_achieved"].includes(request.body?.competenceOutcome)
+            ? request.body.competenceOutcome
+            : "partially_achieved",
+          cleanText(request.body?.comments,4000) || "",
+        ]);
+        await db.pool.query(
+          "UPDATE practical_submissions SET status='reviewed' WHERE id=$1",
+          [submission.rows[0].id],
+        );
+        response.json({ review:result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/attempts/:attemptId/result", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const result = await db.pool.query(`
+          SELECT ar.*,aa.learner_id,aa.status AS attempt_status
+          FROM assessment_results ar
+          JOIN assessment_attempts aa ON aa.id=ar.attempt_id
+          WHERE ar.attempt_id=$1
+            AND (
+              aa.learner_id=$2
+              OR EXISTS (
+                SELECT 1 FROM organisation_memberships om
+                JOIN roles r ON r.id=om.role_id
+                WHERE om.user_id=$2
+                  AND r.name IN ('organisation_admin','platform_admin','instructor')
+              )
+            )
+        `, [request.params.attemptId,session.user_id]);
+        if (!result.rows.length) {
+          response.status(404).json({ error:"Assessment result not found or access is not permitted." });
+          return;
+        }
+        response.json({ result:result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
   app.post("/api/instructor/lessons", requireInstructor, (request, response, next) => {
     parseUpload(request, response, async (uploadError) => {
       if (uploadError) {

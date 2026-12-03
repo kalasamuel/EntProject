@@ -53,7 +53,7 @@ export function classInvitationAcceptHook(client, invitation, userId) {
   `, [invitation.email, userId, invitation.organisation_id]);
 }
 
-export function registerClassRoutes(app, { db, auth, plans, invitations }) {
+export function registerClassRoutes(app, { db, auth, plans, invitations, quizAttempts }) {
   const requireSession = createSessionGuard(auth);
   const pool = db.pool;
 
@@ -307,6 +307,38 @@ export function registerClassRoutes(app, { db, auth, plans, invitations }) {
       );
       if (!result.rowCount) throw httpError(404, "Student not found in this class.", "STUDENT_NOT_FOUND");
       response.status(204).end();
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
+  // Best quiz score per student for every lesson assigned to the class.
+  app.get("/api/v1/classes/:classId/results", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      const detail = await classDetail(await loadClass(session, request.params.classId));
+      const students = detail.students.filter((student) => student.status === "active");
+      const scores = await quizAttempts.bestScores(
+        detail.lessons.map((lesson) => lesson.id),
+        students.map((student) => student.userId),
+      );
+      const byKey = new Map(scores.map((score) => [`${score.learnerId}:${score.lessonId}`, score]));
+      response.json({
+        class: { id: detail.id, title: detail.title },
+        lessons: detail.lessons.map(({ id, title, published }) => ({ id, title, published })),
+        students: students.map((student) => ({
+          id: student.userId,
+          name: student.name,
+          email: student.email,
+          scores: Object.fromEntries(detail.lessons.map((lesson) => {
+            const score = byKey.get(`${student.userId}:${lesson.id}`);
+            return [lesson.id, score
+              ? { bestPercentage: score.bestPercentage, attempts: score.attempts, lastAttemptAt: score.lastAttemptAt }
+              : null];
+          })),
+        })),
+      });
     } catch (error) {
       handleRouteError(error, response, next);
     }

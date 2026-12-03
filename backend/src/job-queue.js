@@ -32,8 +32,8 @@ export function createJobQueue({ db, pipeline, logger = console }) {
       pending.push(lessonId);
       setImmediate(runNext);
     },
-    resumeQueued() {
-      for (const lesson of db.listQueuedLessons()) {
+    async resumeQueued() {
+      for (const lesson of await db.listQueuedLessons()) {
         this.enqueue(lesson.id);
       }
     },

@@ -14,7 +14,7 @@ export function createLessonPipeline({
 }) {
   return {
     async process(lessonId) {
-      const lesson = db.getLesson(lessonId);
+      const lesson = await db.getLesson(lessonId);
       if (!lesson) {
         throw new Error(`Lesson ${lessonId} does not exist.`);
       }
@@ -29,7 +29,7 @@ export function createLessonPipeline({
         let englishSegments = lesson.transcript?.en;
         if (!Array.isArray(englishSegments) || englishSegments.length === 0) {
           currentStage = "transcribing";
-          db.setStatus(lessonId, currentStage);
+          await db.setStatus(lessonId, currentStage);
           englishSegments = await transcriber.transcribe(
             lesson.video_path,
             ({ percent, seconds, duration }) => {
@@ -49,7 +49,7 @@ export function createLessonPipeline({
             throw new Error("No English speech was detected.");
           }
         }
-        db.setProgress(lessonId, 100, "Transcription complete");
+        await db.setProgress(lessonId, 100, "Transcription complete");
         const transcriptCharacters = englishSegments.reduce(
           (total, segment) => total + (typeof segment.text === "string" ? segment.text.length : 0),
           0,
@@ -59,23 +59,23 @@ export function createLessonPipeline({
         }
         const englishSubtitles = toWebVtt(englishSegments);
         if (!lesson.transcript?.en) {
-          db.saveEnglishTranscript(lessonId, englishSegments);
+          await db.saveEnglishTranscript(lessonId, englishSegments);
         }
 
         let englishLesson = lesson.content?.en;
         if (validateLessonContent(englishLesson)) {
           currentStage = "generating";
-          db.setStatus(lessonId, currentStage);
+          await db.setStatus(lessonId, currentStage);
           englishLesson = await generator.generateLesson(englishSegments);
           const lessonError = validateLessonContent(englishLesson, englishSegments);
           if (lessonError) {
             throw new Error(`Generated lesson is invalid: ${lessonError}`);
           }
-          db.saveEnglishLesson(lessonId, englishLesson);
+          await db.saveEnglishLesson(lessonId, englishLesson);
         }
 
         currentStage = "translating";
-        db.setStatus(lessonId, currentStage);
+        await db.setStatus(lessonId, currentStage);
         const sourceValues = [
           ...englishSegments.map((segment) => segment.text),
           ...lessonTextValues(englishLesson),
@@ -117,9 +117,9 @@ export function createLessonPipeline({
           lg: toWebVtt(lugandaSegments),
         };
 
-        db.completeLesson(lessonId, content, transcript, subtitles);
+        await db.completeLesson(lessonId, content, transcript, subtitles);
       } catch (error) {
-        db.setStatus(lessonId, "failed", error.message, currentStage);
+        await db.setStatus(lessonId, "failed", error.message, currentStage);
         throw error;
       }
     },

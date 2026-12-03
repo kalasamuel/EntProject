@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { createDatabase } from "./database.js";
+import { createPostgresDatabase } from "./postgres-database.js";
 import { createJobQueue } from "./job-queue.js";
 import { createLessonPipeline } from "./pipeline.js";
 import { createGeminiProvider } from "./providers/gemini.js";
@@ -12,7 +13,9 @@ import { createTranscriber } from "./providers/transcriber.js";
 
 export function createBackend(config) {
   fs.mkdirSync(config.dataDir, { recursive: true });
-  const db = createDatabase(config.databasePath);
+  const db = config.databaseUrl
+    ? createPostgresDatabase(config.databaseUrl)
+    : createDatabase(config.databasePath);
   const translator = config.googleTranslateApiKey
     ? createGoogleTranslateProvider(config)
     : createGeminiTranslateProvider(config);
@@ -24,7 +27,9 @@ export function createBackend(config) {
     maxProcessingChars: config.maxProcessingChars,
   });
   const queue = createJobQueue({ db, pipeline });
-  db.requeueInterruptedLessons();
+  Promise.resolve(db.requeueInterruptedLessons()).catch((error) => {
+    console.error(error);
+  });
   const app = createApp({ config, db, queue });
   return { app, db, queue };
 }

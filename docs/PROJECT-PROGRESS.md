@@ -71,6 +71,7 @@ and 36 recognized route URLs when counting that alias.
 | 11 | Final quality control and documentation | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 12 | Reproducibility and integration verification | APPROVED |
 | 13 | Architecture and API specification | IMPLEMENTED AND VERIFIED — awaiting user approval |
+| 14 | PostgreSQL database and data migration | IMPLEMENTED AND VERIFIED — awaiting user approval |
 
 ## Verification evidence
 

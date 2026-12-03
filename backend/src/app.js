@@ -94,7 +94,7 @@ export function createApp({ config, db, queue }) {
   });
 
   app.post("/api/instructor/lessons", requireInstructor, (request, response, next) => {
-    parseUpload(request, response, (uploadError) => {
+    parseUpload(request, response, async (uploadError) => {
       if (uploadError) {
         const status = uploadError instanceof multer.MulterError && uploadError.code === "LIMIT_FILE_SIZE"
           ? 413
@@ -114,7 +114,7 @@ export function createApp({ config, db, queue }) {
 
       try {
         const now = new Date().toISOString();
-        const lesson = db.createLesson({
+        const lesson = await db.createLesson({
           id: crypto.randomUUID(),
           title: metadata.title,
           description: metadata.description,
@@ -133,21 +133,31 @@ export function createApp({ config, db, queue }) {
     });
   });
 
-  app.get("/api/instructor/lessons", requireInstructor, (_request, response) => {
-    response.json({ lessons: db.listLessons().map(safeLesson) });
+  app.get("/api/instructor/lessons", requireInstructor, async (_request, response, next) => {
+    try {
+      const lessons = await db.listLessons();
+      response.json({ lessons: lessons.map(safeLesson) });
+    } catch (error) {
+      next(error);
+    }
   });
 
-  app.get("/api/instructor/lessons/:id", requireInstructor, (request, response) => {
-    const lesson = db.getLesson(request.params.id);
+  app.get("/api/instructor/lessons/:id", requireInstructor, async (request, response, next) => {
+    try {
+    const lesson = await db.getLesson(request.params.id);
     if (!lesson) {
       response.status(404).json({ error: "Lesson not found." });
       return;
     }
     response.json({ lesson: safeLesson(lesson) });
+    } catch (error) {
+      next(error);
+    }
   });
 
-  app.patch("/api/instructor/lessons/:id", requireInstructor, (request, response, next) => {
-    const lesson = db.getLesson(request.params.id);
+  app.patch("/api/instructor/lessons/:id", requireInstructor, async (request, response, next) => {
+    try {
+    const lesson = await db.getLesson(request.params.id);
     if (!lesson) {
       response.status(404).json({ error: "Lesson not found." });
       return;
@@ -189,15 +199,19 @@ export function createApp({ config, db, queue }) {
     }
 
     try {
-      const updated = db.updateLesson(lesson.id, { ...lesson, title, description, content, status });
+      const updated = await db.updateLesson(lesson.id, { ...lesson, title, description, content, status });
       response.json({ lesson: safeLesson(updated) });
+    } catch (error) {
+      next(error);
+    }
     } catch (error) {
       next(error);
     }
   });
 
-  app.post("/api/instructor/lessons/:id/retry", requireInstructor, (request, response) => {
-    const lesson = db.getLesson(request.params.id);
+  app.post("/api/instructor/lessons/:id/retry", requireInstructor, async (request, response, next) => {
+    try {
+    const lesson = await db.getLesson(request.params.id);
     if (!lesson) {
       response.status(404).json({ error: "Lesson not found." });
       return;
@@ -207,13 +221,17 @@ export function createApp({ config, db, queue }) {
       return;
     }
 
-    db.setStatus(lesson.id, "queued");
-    queue.enqueue(lesson.id);
-    response.status(202).json({ lesson: safeLesson(db.getLesson(lesson.id)) });
+    await db.setStatus(lesson.id, "queued");
+    await queue.enqueue(lesson.id);
+    response.status(202).json({ lesson: safeLesson(await db.getLesson(lesson.id)) });
+    } catch (error) {
+      next(error);
+    }
   });
 
-  app.post("/api/instructor/lessons/:id/regenerate", requireInstructor, (request, response) => {
-    const lesson = db.getLesson(request.params.id);
+  app.post("/api/instructor/lessons/:id/regenerate", requireInstructor, async (request, response, next) => {
+    try {
+    const lesson = await db.getLesson(request.params.id);
     if (!lesson) {
       response.status(404).json({ error: "Lesson not found." });
       return;
@@ -233,13 +251,17 @@ export function createApp({ config, db, queue }) {
       return;
     }
 
-    db.setStatus(lesson.id, "queued");
-    queue.enqueue(lesson.id);
-    response.status(202).json({ lesson: safeLesson(db.getLesson(lesson.id)) });
+    await db.setStatus(lesson.id, "queued");
+    await queue.enqueue(lesson.id);
+    response.status(202).json({ lesson: safeLesson(await db.getLesson(lesson.id)) });
+    } catch (error) {
+      next(error);
+    }
   });
 
-  app.get("/api/learner/lessons/:id", (request, response) => {
-    const lesson = db.getLesson(request.params.id);
+  app.get("/api/learner/lessons/:id", async (request, response, next) => {
+    try {
+    const lesson = await db.getLesson(request.params.id);
     if (!lesson || lesson.status !== "published") {
       response.status(404).json({ error: "Published lesson not found." });
       return;
@@ -256,11 +278,16 @@ export function createApp({ config, db, queue }) {
         videoUrl: `/api/learner/lessons/${lesson.id}/video`,
       },
     });
+    } catch (error) {
+      next(error);
+    }
   });
 
-  app.get("/api/learner/lessons", (_request, response) => {
+  app.get("/api/learner/lessons", async (_request, response, next) => {
+    try {
+    const lessons = await db.listPublishedLessons();
     response.json({
-      lessons: db.listPublishedLessons().map((lesson) => ({
+      lessons: lessons.map((lesson) => ({
         id: lesson.id,
         title: lesson.title,
         description: lesson.description,
@@ -268,10 +295,13 @@ export function createApp({ config, db, queue }) {
         createdAt: lesson.created_at,
       })),
     });
+    } catch (error) {
+      next(error);
+    }
   });
 
-  app.get("/api/learner/lessons/:id/video", (request, response, next) => {
-    const lesson = db.getLesson(request.params.id);
+  app.get("/api/learner/lessons/:id/video", async (request, response, next) => {
+    const lesson = await db.getLesson(request.params.id);
     if (!lesson || lesson.status !== "published") {
       response.status(404).json({ error: "Published lesson not found." });
       return;
@@ -283,14 +313,18 @@ export function createApp({ config, db, queue }) {
     });
   });
 
-  app.get("/api/learner/lessons/:id/subtitles/:language.vtt", (request, response) => {
+  app.get("/api/learner/lessons/:id/subtitles/:language.vtt", async (request, response, next) => {
     const { id, language } = request.params;
-    const lesson = db.getLesson(id);
+    try {
+    const lesson = await db.getLesson(id);
     if (!lesson || lesson.status !== "published" || !["en", "lg"].includes(language)) {
       response.status(404).json({ error: "Published subtitle track not found." });
       return;
     }
     response.type("text/vtt").send(lesson.subtitles[language]);
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.use((error, _request, response, _next) => {

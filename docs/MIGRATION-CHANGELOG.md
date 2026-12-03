@@ -233,3 +233,18 @@ Significant React migration decisions and source adjustments are recorded here.
 - Added a versioned `/api/v1` endpoint catalog and OpenAPI 3.1 specification.
 - Recorded architecture decisions for Express, PostgreSQL, durable jobs,
   Azure Blob media storage, and OIDC authentication.
+
+## Phase 14 — PostgreSQL database and data migration
+
+- Added the `pg` PostgreSQL driver and environment-driven database pooling.
+- Added a checksum-verified sequential migration runner.
+- Added migration `001_create_lms_schema.sql` covering the LMS identity,
+  organisation, learning, AI, review, assessment, progress, certificate,
+  notification, consent, audit, and offline-sync schema.
+- Added PostgreSQL repository support and asynchronous database calls in the
+  Express app and processing pipeline.
+- Added a SQLite-to-PostgreSQL import command that copies the source SQLite
+  file to a timestamped backup before transactionally importing lesson records.
+- Preserved lesson metadata, status, course ID, title, description, video path,
+  media identity, progress, failures, and available JSON content/transcripts.
+- Added PostgreSQL migration, foreign-key, and transaction-rollback tests.

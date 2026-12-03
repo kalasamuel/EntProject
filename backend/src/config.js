@@ -27,6 +27,7 @@ export function loadConfig(env = process.env) {
     dataDir,
     uploadsDir: path.join(dataDir, "uploads"),
     databasePath: path.join(dataDir, "lessons.sqlite"),
+    databaseUrl: env.DATABASE_URL || "",
     maxVideoBytes: positiveInteger(env.MAX_VIDEO_BYTES || "524288000", "MAX_VIDEO_BYTES"),
     maxProcessingChars: positiveInteger(env.MAX_PROCESSING_CHARS || "100000", "MAX_PROCESSING_CHARS"),
     geminiApiKey: env.GEMINI_API_KEY || "",

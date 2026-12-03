@@ -109,6 +109,7 @@ function PublishedLessons() {
 
 export function DashboardPage({ currentPath }) {
   const [dashboard, setDashboard] = useState(null);
+  const [profile, setProfile] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -116,6 +117,12 @@ export function DashboardPage({ currentPath }) {
       .then((response) => response.ok ? response.json() : null)
       .then((payload) => {
         if (active && payload) setDashboard(payload);
+      })
+      .catch(() => {});
+    fetch("/api/v1/users/me", { credentials: "include" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (active && payload) setProfile(payload);
       })
       .catch(() => {});
     return () => { active = false; };
@@ -128,7 +135,7 @@ export function DashboardPage({ currentPath }) {
           <div>
             <span className="eyebrow">Learner space</span>
             <h1>
-              Hello, <span className="text-purple">Sarah!</span>
+              Hello, <span className="text-purple">{profile?.name || "Learner"}!</span>
             </h1>
             <p>Ready to continue your digital-skills journey?</p>
           </div>
@@ -147,13 +154,13 @@ export function DashboardPage({ currentPath }) {
           <div className="continue-card">
             <div>
               <span className="eyebrow">Continue learning</span>
-              <h2>Digital Foundations</h2>
-              <p>Module 1 · Introduction to Computers</p>
-              <div className="progress" aria-label="Course progress 64 percent">
-                <div className="progress-value" style={{ width: "64%" }} />
+              <h2>{dashboard?.courses?.find((course) => course.status !== "completed")?.title || "No active course"}</h2>
+              <p>Server-synchronised enrolled course</p>
+              <div className="progress" aria-label="Course progress">
+                <div className="progress-value" style={{ width: `${dashboard?.courses?.find((course) => course.status !== "completed")?.progress || 0}%` }} />
               </div>
-              <p>64% complete · 3 lessons remaining</p>
-              <Link className="btn btn-primary" to="/pages/learner/lesson.html">
+              <p>{dashboard?.courses?.find((course) => course.status !== "completed")?.progress || 0}% complete</p>
+              <Link className="btn btn-primary" to="/pages/learner/my-learning.html">
                 Continue learning
               </Link>
             </div>
@@ -167,41 +174,18 @@ export function DashboardPage({ currentPath }) {
             <h2>Lessons for you</h2>
           </div>
           <div className="learner-grid">
-            <article className="card lesson-card card-blue">
-              <div className="icon-container icon-container-blue">
-                <i className="fas fa-keyboard" aria-hidden="true" />
-              </div>
-              <h3>Using the keyboard</h3>
-              <p>Practise the keys you use every day.</p>
-              <span className="tag">12 min</span>
-              <Link className="btn btn-secondary" to="/pages/learner/lesson.html">
-                Start lesson
-              </Link>
-            </article>
-
-            <article className="card lesson-card card-yellow">
-              <div className="icon-container icon-container-yellow">
-                <i className="fas fa-folder" aria-hidden="true" />
-              </div>
-              <h3>Organising files</h3>
-              <p>Keep your digital work easy to find.</p>
-              <span className="tag">18 min</span>
-              <Link className="btn btn-secondary" to="/pages/learner/lesson.html">
-                Start lesson
-              </Link>
-            </article>
-
-            <article className="card lesson-card">
-              <div className="icon-container icon-container-blue">
-                <i className="fas fa-shield-halved" aria-hidden="true" />
-              </div>
-              <h3>Protecting accounts</h3>
-              <p>Learn a simple digital safety habit.</p>
-              <span className="tag">15 min</span>
-              <Link className="btn btn-secondary" to="/pages/learner/lesson.html">
-                Start lesson
-              </Link>
-            </article>
+            {(dashboard?.recommendedLessons || []).map((lesson) => (
+              <article className="card lesson-card card-blue" key={lesson.id}>
+                <h3>{lesson.title}</h3>
+                <p>{lesson.description || "Continue with this published lesson."}</p>
+                <Link className="btn btn-secondary" to={`/pages/learner/lesson.html?id=${encodeURIComponent(lesson.id)}`}>
+                  Start lesson
+                </Link>
+              </article>
+            ))}
+            {(dashboard?.recommendedLessons || []).length === 0 && (
+              <p>No new published lessons are currently available to recommend.</p>
+            )}
           </div>
         </section>
 
@@ -211,16 +195,23 @@ export function DashboardPage({ currentPath }) {
             <h2>You are making progress</h2>
           </div>
           <div className="activity-list">
-            <div className="activity-item">
-              <i className="fas fa-circle-check" aria-hidden="true" />
-              <span>Completed “Computer components”</span>
-              <span className="tag">Today</span>
-            </div>
-            <div className="activity-item">
-              <i className="fas fa-star" aria-hidden="true" />
-              <span>Scored 86% in the Foundations check</span>
-              <span className="tag">Yesterday</span>
-            </div>
+            {(dashboard?.recentActivity || []).slice(0, 5).map((activity, index) => (
+              <div className="activity-item" key={`${activity.activity_type}-${activity.occurred_at}-${index}`}>
+                <i className="fas fa-circle-check" aria-hidden="true" />
+                <span>{activity.activity_type.replaceAll("_", " ")}</span>
+                <span className="tag">{new Date(activity.occurred_at).toLocaleDateString()}</span>
+              </div>
+            ))}
+            {(dashboard?.assessmentResults || []).slice(0, 3).map((result, index) => (
+              <div className="activity-item" key={`${result.title}-${index}`}>
+                <i className="fas fa-award" aria-hidden="true" />
+                <span>{result.title}: {result.passed ? "Passed" : "Attempt recorded"}</span>
+                <span className="tag">{result.score}/{result.max_score}</span>
+              </div>
+            ))}
+            {!dashboard?.recentActivity?.length && !dashboard?.assessmentResults?.length && (
+              <p>Your completed learning activity will appear here.</p>
+            )}
           </div>
         </section>
       </main>
@@ -231,6 +222,7 @@ export function DashboardPage({ currentPath }) {
 export function MyLearningPage({ currentPath }) {
   const [activeTab, setActiveTab] = useState("progress");
   const [enrolments, setEnrolments] = useState([]);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -278,11 +270,14 @@ export function MyLearningPage({ currentPath }) {
         </div>
 
         <div className="filter-row">
-          <select className="select-control" defaultValue="all">
-            <option value="all">All categories</option>
-            <option value="foundations">Foundations</option>
-            <option value="productivity">Productivity</option>
-          </select>
+          <input
+            className="search-control"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search enrolled courses"
+            aria-label="Search enrolled courses"
+          />
           <select className="select-control" defaultValue="all">
             <option value="all">All languages</option>
             <option value="english">English</option>
@@ -293,6 +288,10 @@ export function MyLearningPage({ currentPath }) {
         <section data-tab-panel="progress" hidden={activeTab !== "progress"}>
           <div className="learner-grid">
             {enrolments
+              .filter((enrolment) =>
+                `${enrolment.course_title || ""} ${enrolment.course_description || ""}`
+                  .toLowerCase()
+                  .includes(search.toLowerCase()))
               .filter((enrolment) => enrolment.course_progress_status !== "completed")
               .map((enrolment, index) => {
                 const progress = Number(enrolment.course_progress || 0);
@@ -323,23 +322,39 @@ export function MyLearningPage({ currentPath }) {
         </section>
 
         <section data-tab-panel="completed" hidden={activeTab !== "completed"}>
-          <div className="card">
-            <h2>Computer Basics</h2>
-            <p>Completed · Certificate available</p>
-            <Link className="btn btn-primary" to="/pages/learner/certificates.html">
-              View achievement
-            </Link>
-          </div>
+          {enrolments
+            .filter((enrolment) => enrolment.course_progress_status === "completed")
+            .map((enrolment) => (
+              <div className="card" key={enrolment.id}>
+                <h2>{enrolment.course_title || "Completed course"}</h2>
+                <p>Completed · 100% course progress</p>
+                <Link className="btn btn-primary" to="/pages/learner/certificates.html">
+                  View achievement
+                </Link>
+              </div>
+            ))}
+          {enrolments.filter((enrolment) => enrolment.course_progress_status === "completed").length === 0 && (
+            <p>No completed courses are recorded yet.</p>
+          )}
         </section>
 
         <section data-tab-panel="not-started" hidden={activeTab !== "not-started"}>
-          <div className="card card-blue">
-            <h2>Choose another skill</h2>
-            <p>Explore the catalogue to find your next practical course.</p>
-            <Link className="btn btn-primary" to="/pages/public/courses.html">
-              Explore courses
-            </Link>
-          </div>
+          {enrolments
+            .filter((enrolment) =>
+              !enrolment.course_progress_status || enrolment.course_progress_status === "not_started")
+            .map((enrolment) => (
+              <div className="card card-blue" key={enrolment.id}>
+                <h2>{enrolment.course_title || "Assigned course"}</h2>
+                <p>Not started · 0% course progress</p>
+                <Link className="btn btn-primary" to="/pages/learner/lesson.html">
+                  Start course
+                </Link>
+              </div>
+            ))}
+          {enrolments.filter((enrolment) =>
+            !enrolment.course_progress_status || enrolment.course_progress_status === "not_started").length === 0 && (
+            <p>No assigned courses are waiting to be started.</p>
+          )}
         </section>
       </main>
     </LearnerLayout>
@@ -746,12 +761,30 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                 </section>
               ))}
               <div className="lesson-actions">
+                {lesson.previousLesson ? (
+                  <Link
+                    className="btn btn-secondary"
+                    to={`/pages/learner/lesson.html?id=${encodeURIComponent(lesson.previousLesson.id)}`}
+                  >
+                    Previous lesson
+                  </Link>
+                ) : (
+                  <span />
+                )}
                 <button className="btn btn-secondary" type="button" onClick={downloadForOffline}>
                   Download for offline
                 </button>
                 <button className="btn btn-primary" type="button" onClick={saveLessonCompletion}>
                   Complete lesson
                 </button>
+                {lesson.nextLesson && (
+                  <Link
+                    className="btn btn-primary"
+                    to={`/pages/learner/lesson.html?id=${encodeURIComponent(lesson.nextLesson.id)}`}
+                  >
+                    Next lesson
+                  </Link>
+                )}
               </div>
             </article>
           </div>
@@ -918,6 +951,18 @@ export function AssessmentPage({ currentPath }) {
 }
 
 export function ProgressPage({ currentPath }) {
+  const [dashboard, setDashboard] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/learner/dashboard", { credentials: "include" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (active && payload) setDashboard(payload);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   return (
     <LearnerLayout currentPath={currentPath}>
       <main className="page-main">
@@ -934,19 +979,21 @@ export function ProgressPage({ currentPath }) {
         <section className="summary-grid">
           <article className="summary-card summary-purple">
             <p>Overall completion</p>
-            <h2>58%</h2>
+            <h2>{dashboard?.courses?.length
+              ? `${Math.round(dashboard.courses.reduce((sum, course) => sum + Number(course.progress || 0), 0) / dashboard.courses.length)}%`
+              : "0%"}</h2>
           </article>
           <article className="summary-card summary-yellow">
             <p>Lessons completed</p>
-            <h2>14</h2>
+            <h2>{dashboard?.lessonsCompleted ?? 0}</h2>
           </article>
           <article className="summary-card summary-blue">
             <p>Assessments passed</p>
-            <h2>4</h2>
+            <h2>{dashboard?.assessmentResults?.filter((result) => result.passed).length ?? 0}</h2>
           </article>
           <article className="summary-card summary-orange">
             <p>Activity this week</p>
-            <h2>3h</h2>
+            <h2>{dashboard?.recentActivity?.length ?? 0}</h2>
           </article>
         </section>
 
@@ -957,16 +1004,16 @@ export function ProgressPage({ currentPath }) {
               <h2>Keep going</h2>
             </div>
             <div className="course-progress-card">
-              <p>Digital Foundations</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: "64%" }} />
-              </div>
-              <p>64%</p>
-              <p>Files and Productivity</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: "17%" }} />
-              </div>
-              <p>17%</p>
+              {(dashboard?.courses || []).map((course) => (
+                <div key={course.id}>
+                  <p>{course.title}</p>
+                  <div className="progress">
+                    <div className="progress-value" style={{ width: `${course.progress || 0}%` }} />
+                  </div>
+                  <p>{course.progress || 0}%</p>
+                </div>
+              ))}
+              {!dashboard?.courses?.length && <p>No enrolled courses are recorded.</p>}
             </div>
           </div>
 
@@ -990,16 +1037,14 @@ export function ProgressPage({ currentPath }) {
             <h2>What you’ve completed</h2>
           </div>
           <div className="activity-list">
-            <div className="activity-item">
-              <i className="fas fa-circle-check" aria-hidden="true" />
-              <span>Introduction to Computers</span>
-              <span className="tag">Lesson</span>
-            </div>
-            <div className="activity-item">
-              <i className="fas fa-award" aria-hidden="true" />
-              <span>Foundations checkpoint</span>
-              <span className="tag">86%</span>
-            </div>
+            {(dashboard?.recentActivity || []).slice(0, 8).map((activity, index) => (
+              <div className="activity-item" key={`${activity.activity_type}-${activity.occurred_at}-${index}`}>
+                <i className="fas fa-circle-check" aria-hidden="true" />
+                <span>{activity.activity_type.replaceAll("_", " ")}</span>
+                <span className="tag">{new Date(activity.occurred_at).toLocaleDateString()}</span>
+              </div>
+            ))}
+            {!dashboard?.recentActivity?.length && <p>No recent learner activity is recorded.</p>}
           </div>
         </section>
       </main>

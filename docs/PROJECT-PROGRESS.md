@@ -89,6 +89,8 @@ and 36 recognized route URLs when counting that alias.
 | 29 | Complete authentication and multi-tenant user management | IMPLEMENTED — verification pending |
 | 30 | Organisation and training-programme management | IMPLEMENTED — verification pending |
 | 31 | Course and educational content management | IMPLEMENTED — verification pending |
+| 32 | AI video-to-lesson generation and editorial approval | IMPLEMENTED — verification pending |
+| 33 | Learner enrolment and complete course delivery | IMPLEMENTED — verification pending |
 
 ## Verification evidence
 

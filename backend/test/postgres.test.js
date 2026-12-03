@@ -203,3 +203,26 @@ test("Phase 32 migration adds AI provenance and glossary controls", { skip: !pro
   `);
   assert.equal(columns.rows.length, 8);
 });
+
+test("Phase 33 migration prevents duplicate active enrolments", { skip: !process.env.DATABASE_URL }, async (t) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  t.after(() => pool.end());
+
+  const migration = await pool.query(
+    "SELECT id FROM schema_migrations WHERE id='017_phase33_learner_delivery.sql'",
+  );
+  assert.equal(migration.rows.length, 1);
+
+  const indexes = await pool.query(`
+    SELECT indexname
+    FROM pg_indexes
+    WHERE schemaname='public'
+      AND indexname IN (
+        'enrolments_active_course_unique',
+        'enrolments_active_cohort_unique',
+        'enrolments_active_programme_unique',
+        'lesson_activity_learner_type_idx'
+      )
+  `);
+  assert.equal(indexes.rows.length, 4);
+});

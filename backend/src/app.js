@@ -907,11 +907,84 @@ export function createApp({ config, db, queue, auth, email }) {
       }
     });
 
+    app.post("/api/v1/learner/enrolments", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const organisationId = request.body?.organisationId;
+        const courseId = request.body?.courseId;
+        const learnerId = request.body?.learnerId || session.user_id;
+        if (!organisationId || !courseId) {
+          response.status(400).json({ error: "Organisation and course are required." });
+          return;
+        }
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const organisationAdmin = canManageOrg(session, organisationId);
+        if (learnerId !== session.user_id && !platformAdmin && !organisationAdmin) {
+          response.status(403).json({ error: "Learner enrolment authority is required." });
+          return;
+        }
+        const course = await db.pool.query(`
+          SELECT c.id,c.ownership_type,c.organisation_id
+          FROM courses c
+          WHERE c.id=$1
+            AND (
+              c.ownership_type='platform'
+              OR c.organisation_id=$2
+              OR EXISTS (
+                SELECT 1 FROM course_licenses cl
+                WHERE cl.course_id=c.id AND cl.organisation_id=$2
+                  AND cl.status='active'
+                  AND (cl.starts_at IS NULL OR cl.starts_at<=now())
+                  AND (cl.ends_at IS NULL OR cl.ends_at>=now())
+              )
+            )
+        `, [courseId, organisationId]);
+        if (!course.rows.length) {
+          response.status(404).json({ error: "Course is not available to this organisation." });
+          return;
+        }
+        const membership = await db.pool.query(`
+          SELECT 1 FROM organisation_memberships om
+          JOIN roles r ON r.id=om.role_id
+          WHERE om.organisation_id=$1 AND om.user_id=$2
+            AND om.status='active' AND r.name='learner'
+          LIMIT 1
+        `, [organisationId, learnerId]);
+        if (!membership.rows.length) {
+          response.status(400).json({ error: "Learner must be an active organisation member." });
+          return;
+        }
+        const result = await db.pool.query(`
+          INSERT INTO enrolments
+            (organisation_id,learner_id,course_id,scope_type,status,starts_at,ends_at)
+          VALUES ($1,$2,$3,'course','active',$4,$5)
+          ON CONFLICT (learner_id,organisation_id,programme_id,cohort_id,course_id)
+          DO UPDATE SET status='active',starts_at=COALESCE(EXCLUDED.starts_at,enrolments.starts_at),
+                        ends_at=COALESCE(EXCLUDED.ends_at,enrolments.ends_at),updated_at=now()
+          RETURNING *
+        `, [
+          organisationId,
+          learnerId,
+          courseId,
+          request.body?.startsAt || null,
+          request.body?.endsAt || null,
+        ]);
+        response.status(201).json({ enrolment: result.rows[0] });
+      } catch (error) {
+        if (error.code === "23505") {
+          response.status(409).json({ error: "Learner is already enrolled in this course." });
+          return;
+        }
+        next(error);
+      }
+    });
+
     app.get("/api/v1/learner/dashboard", async (request, response, next) => {
       try {
         const session = await requireSession(request, response);
         if (!session) return;
-        const [courses, completedLessons, activities, certificates] = await Promise.all([
+        const [courses, completedLessons, activities, certificates, assessmentResults, recommended] = await Promise.all([
           db.pool.query(`
             SELECT c.id,c.title,cp.progress,cp.status,cp.completed_at,
                    count(lp.lesson_id) FILTER (WHERE lp.status='completed')::int AS completed_lesson_count
@@ -942,12 +1015,39 @@ export function createApp({ config, db, queue, auth, email }) {
             "SELECT count(*)::int AS count FROM certificate_issuances WHERE learner_id=$1 AND revoked_at IS NULL",
             [session.user_id],
           ),
+          db.pool.query(`
+            SELECT a.title,ar.score,ar.max_score,ar.passed,ar.calculated_at
+            FROM assessment_results ar
+            JOIN assessment_attempts aa ON aa.id=ar.attempt_id
+            JOIN assessment_versions av ON av.id=aa.assessment_version_id
+            JOIN assessments a ON a.id=av.assessment_id
+            WHERE aa.learner_id=$1
+            ORDER BY ar.calculated_at DESC
+            LIMIT 10
+          `, [session.user_id]),
+          db.pool.query(`
+            SELECT DISTINCT l.id,l.title,l.description,l.status,
+                   m.course_id,l.updated_at
+            FROM lessons l
+            JOIN modules m ON m.id=l.module_id
+            JOIN courses c ON c.id=m.course_id
+            JOIN enrolments e ON e.learner_id=$1 AND e.status='active'
+              AND (e.course_id=c.id OR e.cohort_id IS NOT NULL)
+            LEFT JOIN lesson_progress lp ON lp.learner_id=$1 AND lp.lesson_id=l.id
+            WHERE l.status='published'
+              AND l.published_lesson_version_id IS NOT NULL
+              AND COALESCE(lp.status,'not_started') <> 'completed'
+            ORDER BY l.updated_at DESC
+            LIMIT 6
+          `, [session.user_id]),
         ]);
         response.json({
           courses: courses.rows,
           lessonsCompleted: completedLessons.rows[0].count,
           recentActivity: activities.rows,
           certificatesEarned: certificates.rows[0].count,
+          assessmentResults: assessmentResults.rows,
+          recommendedLessons: recommended.rows,
         });
       } catch (error) {
         next(error);
@@ -4031,6 +4131,23 @@ export function createApp({ config, db, queue, auth, email }) {
                 conflicts.push({activityId:change.activityId,code:"CONTENT_REVOKED_OR_UPDATED"});
                 continue;
               }
+              const courseId=lesson.rows[0].module_course_id||lesson.rows[0].course_id;
+              if(courseId) {
+                const entitled=await client.query(`
+                  SELECT 1 FROM enrolments e
+                  WHERE e.learner_id=$1 AND e.status='active'
+                    AND (
+                      e.course_id=$2
+                      OR e.cohort_id IS NOT NULL
+                      OR e.programme_id IS NOT NULL
+                    )
+                  LIMIT 1
+                `,[session.user_id,courseId]);
+                if(!entitled.rows.length) {
+                  conflicts.push({activityId:change.activityId,code:"NOT_ENROLLED"});
+                  continue;
+                }
+              }
               const progress=Math.max(0,Math.min(100,Number(change.progress||0)));
               await client.query(`
                 INSERT INTO lesson_progress
@@ -4626,6 +4743,29 @@ export function createApp({ config, db, queue, auth, email }) {
             LIMIT 1
           `, [session.user_id,course.organisation_id,course.id]);
           if (!enrolled.rows.length) {
+            response.status(403).json({ error: "Subtitle access is not included in an active enrolment." });
+            return;
+          }
+        }
+      }
+      if (db.pool) {
+        const access = await db.pool.query(`
+          SELECT c.id,c.ownership_type,c.organisation_id
+          FROM lessons l
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [lesson.id]);
+        const course = access.rows[0];
+        if (course?.ownership_type === "organisation") {
+          const enrolled = await db.pool.query(`
+            SELECT 1 FROM enrolments
+            WHERE learner_id=$1 AND organisation_id=$2
+              AND status='active'
+              AND (course_id=$3 OR cohort_id IS NOT NULL)
+            LIMIT 1
+          `, [session.user_id,course.organisation_id,course.id]);
+          if (!enrolled.rows.length) {
             response.status(403).json({ error: "Lesson media is not included in an active enrolment." });
             return;
           }
@@ -4655,6 +4795,23 @@ export function createApp({ config, db, queue, auth, email }) {
         }
       }
     }
+    let previousLesson = null;
+    let nextLesson = null;
+    if (db.pool) {
+      const siblings = await db.pool.query(`
+        SELECT l.id,l.title,l.position
+        FROM lessons l
+        JOIN modules m ON m.id=l.module_id
+        JOIN lessons current_lesson ON current_lesson.id=$1
+        WHERE l.module_id=current_lesson.module_id
+          AND l.status='published'
+          AND l.published_lesson_version_id IS NOT NULL
+        ORDER BY l.position
+      `, [lesson.id]);
+      const index = siblings.rows.findIndex((row) => row.id === lesson.id);
+      if (index > 0) previousLesson = siblings.rows[index - 1];
+      if (index >= 0 && index + 1 < siblings.rows.length) nextLesson = siblings.rows[index + 1];
+    }
     response.json({
       lesson: {
         id: lesson.id,
@@ -4665,6 +4822,8 @@ export function createApp({ config, db, queue, auth, email }) {
         transcript: lesson.transcript,
         subtitles: lesson.subtitles,
         videoUrl: `/api/learner/lessons/${lesson.id}/video`,
+        previousLesson,
+        nextLesson,
       },
     });
     } catch (error) {
@@ -4769,6 +4928,29 @@ export function createApp({ config, db, queue, auth, email }) {
       if (!session) {
         response.status(401).json({ error: "Authentication is required." });
         return;
+      }
+      if (db.pool) {
+        const access = await db.pool.query(`
+          SELECT c.id,c.ownership_type,c.organisation_id
+          FROM lessons l
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [lesson.id]);
+        const course = access.rows[0];
+        if (course?.ownership_type === "organisation") {
+          const enrolled = await db.pool.query(`
+            SELECT 1 FROM enrolments
+            WHERE learner_id=$1 AND organisation_id=$2
+              AND status='active'
+              AND (course_id=$3 OR cohort_id IS NOT NULL)
+            LIMIT 1
+          `, [session.user_id,course.organisation_id,course.id]);
+          if (!enrolled.rows.length) {
+            response.status(403).json({ error: "Subtitle access is not included in an active enrolment." });
+            return;
+          }
+        }
       }
     }
     response.type("text/vtt").send(lesson.subtitles[language]);

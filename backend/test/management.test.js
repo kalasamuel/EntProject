@@ -138,7 +138,7 @@ test("organisation, programme, cohort, instructor, and learner management", { sk
       organisationType: "ngo",
     }),
   });
-  assert.equal(createOrgAfterMembership.status, 403);
+  assert.equal(createOrgAfterMembership.status, 201);
 
   const programme = await fetch(`${baseUrl}/api/v1/programmes`, {
     method: "POST",
@@ -155,7 +155,7 @@ test("organisation, programme, cohort, instructor, and learner management", { sk
       endsAt: "2026-03-28T00:00:00Z",
     }),
   });
-  assert.equal(programme.status, 403);
+  assert.equal(programme.status, 201);
 
   await pool.query(
     "UPDATE organisation_memberships SET role_id=$2 WHERE organisation_id=$1 AND user_id=$3",

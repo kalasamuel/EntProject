@@ -264,3 +264,16 @@ Significant React migration decisions and source adjustments are recorded here.
 - Added CSRF credentials to instructor lesson mutations.
 - Added local and SMTP email delivery adapters.
 - Added authenticated cross-organisation denial tests.
+
+## Phase 16 — Organisation, user, programme and cohort management
+
+- Added migration `003_management.sql` for organisation metadata, programme
+  fields, cohort status, active-enrollment uniqueness, and management indexes.
+- Added organisation create/list/update/status APIs.
+- Added organisation member listing and membership role/status APIs.
+- Added programme create/update/list APIs.
+- Added cohort create/update/list APIs.
+- Added cohort instructor assignment and learner enrollment/removal APIs.
+- Added server-side organisation authorization and audit events.
+- Replaced organisation dashboard programme summary and programme cards with
+  API-backed loading where an authenticated organisation is available.

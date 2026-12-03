@@ -380,8 +380,8 @@ export function createApp({ config, db, queue, auth }) {
         ]);
         await db.pool.query(`
           INSERT INTO audit_logs (organisation_id, actor_id, action, resource_type, resource_id)
-          VALUES ($1,$2,'organisation.created','organisation',$1)
-        `, [result.rows[0].id, session.user_id]);
+          VALUES ($1,$2,'organisation.created','organisation',$3::text)
+        `, [result.rows[0].id, session.user_id, result.rows[0].id]);
         response.status(201).json({ organisation: result.rows[0] });
       } catch (error) {
         if (error.code === "23505") {

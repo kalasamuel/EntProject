@@ -73,6 +73,7 @@ and 36 recognized route URLs when counting that alias.
 | 13 | Architecture and API specification | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 14 | PostgreSQL database and data migration | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 15 | Authentication, RBAC and multi-tenancy | IMPLEMENTED AND VERIFIED — awaiting user approval |
+| 16 | Organisation, user, programme and cohort management | IMPLEMENTED AND VERIFIED — awaiting user approval |
 
 ## Verification evidence
 

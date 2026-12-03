@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { OrganisationHeader } from "../components/SiteHeaders.jsx";
@@ -35,6 +35,42 @@ function SummaryCard({ title, value, tone }) {
 }
 
 export function DashboardPage({ currentPath }) {
+  const [summary, setSummary] = useState({
+    organisations: 0,
+    programmes: 0,
+    cohorts: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    async function loadSummary() {
+      try {
+        const organisationsResponse = await fetch("/api/v1/organisations", { credentials: "include" });
+        if (!organisationsResponse.ok) return;
+        const organisationsPayload = await organisationsResponse.json();
+        const organisation = organisationsPayload.organisations?.[0];
+        if (!organisation) return;
+        const [programmesResponse, cohortsResponse] = await Promise.all([
+          fetch(`/api/v1/programmes?organisationId=${encodeURIComponent(organisation.id)}`, { credentials: "include" }),
+          fetch(`/api/v1/cohorts?organisationId=${encodeURIComponent(organisation.id)}`, { credentials: "include" }),
+        ]);
+        const programmesPayload = programmesResponse.ok ? await programmesResponse.json() : { programmes: [] };
+        const cohortsPayload = cohortsResponse.ok ? await cohortsResponse.json() : { cohorts: [] };
+        if (active) {
+          setSummary({
+            organisations: organisationsPayload.organisations.length,
+            programmes: programmesPayload.programmes.length,
+            cohorts: cohortsPayload.cohorts.length,
+          });
+        }
+      } catch {
+        // The existing dashboard layout remains visible while API data is unavailable.
+      }
+    }
+    loadSummary();
+    return () => { active = false; };
+  }, []);
+
   return (
     <OrganisationLayout currentPath={currentPath}>
       <main className="page-main">
@@ -57,9 +93,9 @@ export function DashboardPage({ currentPath }) {
         </div>
 
         <section className="summary-grid">
-          <SummaryCard title="Total learners" value="86" tone="purple" />
-          <SummaryCard title="Active programmes" value="3" tone="yellow" />
-          <SummaryCard title="Cohorts" value="6" tone="blue" />
+          <SummaryCard title="Organisations" value={summary.organisations} tone="purple" />
+          <SummaryCard title="Active programmes" value={summary.programmes} tone="yellow" />
+          <SummaryCard title="Cohorts" value={summary.cohorts} tone="blue" />
           <SummaryCard title="Completion rate" value="64%" tone="orange" />
         </section>
 
@@ -151,14 +187,45 @@ export function DashboardPage({ currentPath }) {
 export function ProgrammesPage({ currentPath }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [apiProgrammes, setApiProgrammes] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const organisationsResponse = await fetch("/api/v1/organisations", { credentials: "include" });
+        if (!organisationsResponse.ok) return;
+        const organisationsPayload = await organisationsResponse.json();
+        const organisation = organisationsPayload.organisations?.[0];
+        if (!organisation) return;
+        const response = await fetch(
+          `/api/v1/programmes?organisationId=${encodeURIComponent(organisation.id)}`,
+          { credentials: "include" },
+        );
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (active) setApiProgrammes(payload.programmes || []);
+      } catch {
+        // Preserve the existing empty/loading layout if the API is unavailable.
+      }
+    }
+    load();
+    return () => { active = false; };
+  }, []);
 
   const programmes = useMemo(
-    () => [
-      { id: "digital-foundations", status: "active", tone: "yellow", title: "Digital Foundations", course: "Digital Foundations", target: "New digital learners · 42 learners", progress: 72, weeks: "10 weeks", action: "btn btn-primary" },
-      { id: "computer-basics", status: "active", tone: "blue", title: "Computer Basics", course: "Computer Basics", target: "Community cohort · 31 learners", progress: 48, weeks: "8 weeks", action: "btn btn-primary" },
-      { id: "digital-safety", status: "upcoming", title: "Digital Safety", course: "Digital Safety", target: "Returning learners · 13 learners", progress: 0, weeks: "6 weeks", action: "btn btn-secondary" },
-    ],
-    [],
+    () => apiProgrammes.map((programme, index) => ({
+      id: programme.id,
+      status: programme.status,
+      tone: index % 3 === 0 ? "yellow" : index % 3 === 1 ? "blue" : "",
+      title: programme.title,
+      course: programme.title,
+      target: programme.intended_audience || programme.description || "Institutional programme",
+      progress: 0,
+      weeks: programme.duration || "Duration not set",
+      action: "btn btn-primary",
+    })),
+    [apiProgrammes],
   );
 
   const visibleProgrammes = programmes.filter((programme) => {

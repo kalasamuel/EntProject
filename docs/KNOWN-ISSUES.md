@@ -14,3 +14,4 @@
 | KI-14-02 | Medium | Open | Existing object media remains referenced by its original local path until Azure Blob migration is implemented. | Preserve media IDs and migrate assets in a later media-storage phase. |
 | KI-15-01 | Medium | Open | Email verification confirmation endpoints and complete invitation acceptance flows are implemented at schema level but require a later end-to-end UI workflow. | Complete in the organisation/user management phase. |
 | KI-15-02 | Medium | Open | Local email delivery logs reset tokens for development; this mode must never be enabled in production. | Production requires `EMAIL_DELIVERY_MODE=smtp` and SMTP credentials. |
+| KI-16-01 | Medium | Open | Some organisation detail, learner, certificate, report, and settings screens still retain prototype/demo presentation controls while their core management APIs are now available. | Complete remaining server-backed UI wiring in later LMS phases. |

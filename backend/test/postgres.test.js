@@ -126,48 +126,24 @@ testOnBackends("lessons need a module and published versions stay immutable", as
   );
 });
 
-test("Phase 30 migration adds cohort course management", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
-
+testOnBackends("Phase 30 migration adds cohort course management", async (_t, { pool }) => {
   const migration = await pool.query(
     "SELECT id FROM schema_migrations WHERE id='014_phase30_institutional_management.sql'",
   );
   assert.equal(migration.rows.length, 1);
-
-  const table = await pool.query(
-    "SELECT to_regclass('cohort_courses') IS NOT NULL AS exists",
-  );
-  assert.equal(table.rows[0].exists, true);
-
-  const column = await pool.query(`
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema='public'
-      AND table_name='programmes'
-      AND column_name='target_learner_ids'
-  `);
-  assert.equal(column.rows.length, 1);
+  await pool.query("SELECT cohort_id, course_id, position FROM cohort_courses LIMIT 0");
+  await pool.query("SELECT target_learner_ids FROM programmes LIMIT 0");
 });
 
-test("Phase 31 migration adds module requirements and initial courses", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
-
+testOnBackends("Phase 31 migration adds module requirements and initial courses", async (_t, { pool }) => {
   const migration = await pool.query(
     "SELECT id FROM schema_migrations WHERE id='015_phase31_course_content.sql'",
   );
   assert.equal(migration.rows.length, 1);
-
-  const moduleColumn = await pool.query(`
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema='public'
-      AND table_name='modules'
-      AND column_name='is_required'
-  `);
-  assert.equal(moduleColumn.rows.length, 1);
+  await pool.query("SELECT is_required FROM modules LIMIT 0");
 
   const initialCourses = await pool.query(`
-    SELECT count(*)::int AS count
+    SELECT count(*) AS count
     FROM courses
     WHERE ownership_type='platform'
       AND title IN (
@@ -175,7 +151,13 @@ test("Phase 31 migration adds module requirements and initial courses", { skip: 
         'Digital Safety','Digital Problem Solving'
       )
   `);
-  assert.equal(initialCourses.rows[0].count, 5);
+  assert.equal(Number(initialCourses.rows[0].count), 5);
+  const versions = await pool.query(`
+    SELECT count(*) AS count FROM course_versions cv
+    JOIN courses c ON c.id=cv.course_id
+    WHERE c.ownership_type='platform' AND c.title='Digital Safety'
+  `);
+  assert.equal(Number(versions.rows[0].count), 1);
 });
 
 test("Phase 32 migration adds AI provenance and glossary controls", { skip: !process.env.DATABASE_URL }, async (t) => {

@@ -160,72 +160,52 @@ testOnBackends("Phase 31 migration adds module requirements and initial courses"
   assert.equal(Number(versions.rows[0].count), 1);
 });
 
-test("Phase 32 migration adds AI provenance and glossary controls", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
+async function indexNames(pool, names) {
+  const result = pool.dialect === "sqlite"
+    ? await pool.query("SELECT name FROM sqlite_master WHERE type='index'")
+    : await pool.query("SELECT indexname AS name FROM pg_indexes WHERE schemaname=current_schema()");
+  return result.rows.map((row) => row.name).filter((name) => names.includes(name)).sort();
+}
 
-  const migration = await pool.query(
-    "SELECT id FROM schema_migrations WHERE id='016_phase32_ai_editorial.sql'",
-  );
+async function assertMigrationApplied(pool, id) {
+  const migration = await pool.query("SELECT id FROM schema_migrations WHERE id=$1", [id]);
   assert.equal(migration.rows.length, 1);
+}
 
-  const tables = await pool.query(
-    "SELECT to_regclass('approved_translation_glossary') IS NOT NULL AS exists",
-  );
-  assert.equal(tables.rows[0].exists, true);
-
-  const columns = await pool.query(`
-    SELECT table_name,column_name
-    FROM information_schema.columns
-    WHERE table_schema='public'
-      AND (
-        (table_name='processing_jobs' AND column_name IN ('model_name','provider_name','input_metadata_json','output_metadata_json'))
-        OR (table_name='ai_generation_provenance' AND column_name IN ('approved_translation','generation_provider','translation_provider','glossary_version'))
-      )
+testOnBackends("Phase 32 migration adds AI provenance and glossary controls", async (_t, { pool }) => {
+  await assertMigrationApplied(pool, "016_phase32_ai_editorial.sql");
+  await pool.query("SELECT id FROM approved_translation_glossary LIMIT 0");
+  await pool.query(`
+    SELECT model_name,provider_name,input_metadata_json,output_metadata_json
+    FROM processing_jobs LIMIT 0
   `);
-  assert.equal(columns.rows.length, 8);
+  await pool.query(`
+    SELECT approved_translation,generation_provider,translation_provider,glossary_version
+    FROM ai_generation_provenance LIMIT 0
+  `);
 });
 
-test("Phase 33 migration prevents duplicate active enrolments", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
-
-  const migration = await pool.query(
-    "SELECT id FROM schema_migrations WHERE id='017_phase33_learner_delivery.sql'",
-  );
-  assert.equal(migration.rows.length, 1);
-
-  const indexes = await pool.query(`
-    SELECT indexname
-    FROM pg_indexes
-    WHERE schemaname='public'
-      AND indexname IN (
-        'enrolments_active_course_unique',
-        'enrolments_active_cohort_unique',
-        'enrolments_active_programme_unique',
-        'lesson_activity_learner_type_idx'
-      )
-  `);
-  assert.equal(indexes.rows.length, 4);
+testOnBackends("Phase 33 migration prevents duplicate active enrolments", async (_t, { pool }) => {
+  await assertMigrationApplied(pool, "017_phase33_learner_delivery.sql");
+  const names = [
+    "enrolments_active_course_unique",
+    "enrolments_active_cohort_unique",
+    "enrolments_active_programme_unique",
+    "lesson_activity_learner_type_idx",
+  ];
+  assert.deepEqual(await indexNames(pool, names), [...names].sort());
 });
 
-test("Phase 34 migration strengthens assessment integrity", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
-
-  const migration = await pool.query(
-    "SELECT id FROM schema_migrations WHERE id='018_phase34_assessment_integrity.sql'",
-  );
-  assert.equal(migration.rows.length, 1);
-
-  const indexes = await pool.query(`
-    SELECT indexname
-    FROM pg_indexes
-    WHERE schemaname='public'
-      AND indexname IN (
-        'assessment_attempt_attempt_number_unique',
-        'practical_submissions_status_idx'
-      )
+testOnBackends("Phase 34 migration strengthens assessment integrity", async (_t, { pool }) => {
+  await assertMigrationApplied(pool, "017_1_competency_framework_description.sql");
+  await assertMigrationApplied(pool, "018_phase34_assessment_integrity.sql");
+  await pool.query("SELECT status_note FROM assessment_attempts LIMIT 0");
+  const names = ["assessment_attempt_attempt_number_unique", "practical_submissions_status_idx"];
+  assert.deepEqual(await indexNames(pool, names), [...names].sort());
+  const seeded = await pool.query(`
+    SELECT count(*) AS count FROM competencies c
+    JOIN competency_frameworks f ON f.id=c.framework_id
+    WHERE f.organisation_id IS NULL AND f.title='EdTech Digital Skills'
   `);
-  assert.equal(indexes.rows.length, 2);
+  assert.equal(Number(seeded.rows[0].count), 5);
 });

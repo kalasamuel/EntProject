@@ -126,6 +126,38 @@ testOnBackends("platform administrator creates course, module, lesson, translati
   });
   assert.equal(translationResponse.status,201);
 
+  const contentResponse=await fetch(`${baseUrl}/api/v1/courses/${course.id}/content`,{headers});
+  assert.equal(contentResponse.status,200);
+  const contentPayload=await contentResponse.json();
+  const contentModule=contentPayload.modules.find((item)=>item.module_id===moduleRow.id);
+  assert.deepEqual(contentModule.lessons.map((item)=>item.id),[lesson.id]);
+
+  const translationList=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/translations`,{headers});
+  assert.equal(translationList.status,200);
+  assert.ok((await translationList.json()).translations.some((item)=>item.language==="lg"));
+  const translationEdit=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/translations/lg`,{
+    method:"PATCH",headers,
+    body:JSON.stringify({content:{title:"Enyanjula ku kompyuta"},status:"draft"}),
+  });
+  assert.equal(translationEdit.status,200);
+  assert.equal((await translationEdit.json()).translation.content_json.title,"Enyanjula ku kompyuta");
+
+  const mediaResponse=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/media`,{
+    method:"POST",headers,
+    body:JSON.stringify({storageKey:`lessons/${lesson.id}/handout.pdf`,role:"download",contentType:"application/pdf",sizeBytes:1024}),
+  });
+  assert.equal(mediaResponse.status,201);
+
+  const licenseResponse=await fetch(`${baseUrl}/api/v1/courses/${course.id}/licenses/${org.rows[0].id}`,{
+    method:"PUT",headers,body:JSON.stringify({status:"active"}),
+  });
+  assert.equal(licenseResponse.status,200);
+  const licenses=await fetch(`${baseUrl}/api/v1/courses/${course.id}/licenses`,{headers});
+  assert.deepEqual((await licenses.json()).licenses.map((item)=>item.organisation_id),[org.rows[0].id]);
+
+  const unpublishDraft=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/unpublish`,{method:"POST",headers,body:"{}"});
+  assert.equal(unpublishDraft.status,409);
+
   const versions=await pool.query(
     "SELECT count(*)::int AS count FROM lesson_versions WHERE lesson_id=$1",
     [lesson.id],

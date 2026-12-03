@@ -1,0 +1,207 @@
+openapi: 3.1.0
+info:
+  title: EdTech LMS API
+  version: 1.0.0
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string, format: uuid }
+            fields:
+              type: array
+              items: { type: object }
+    CursorPage:
+      type: object
+      required: [items, has_more]
+      properties:
+        items: { type: array, items: { type: object } }
+        next_cursor: { type: string, nullable: true }
+        has_more: { type: boolean }
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    NotFound:
+      description: Resource not found or hidden by tenant scope
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Conflict:
+      description: State or uniqueness conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+paths:
+  /health:
+    get:
+      summary: Service health
+      security: []
+      responses:
+        "200":
+          description: Healthy
+  /auth/sessions:
+    post:
+      summary: Exchange an OIDC identity proof for LMS sessions
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identity_token]
+              properties:
+                identity_token: { type: string }
+      responses:
+        "200": { description: Access and refresh session established }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /organisations:
+    get:
+      summary: List permitted organisations
+      responses:
+        "200": { description: Cursor page of organisations }
+  /organisations/{organisationId}:
+    parameters:
+      - in: path
+        name: organisationId
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Read organisation
+      responses:
+        "200": { description: Organisation }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /programmes:
+    get:
+      summary: List permitted programmes
+      responses:
+        "200": { description: Cursor page of programmes }
+    post:
+      summary: Create programme
+      responses:
+        "201": { description: Programme created }
+  /cohorts:
+    get:
+      summary: List permitted cohorts
+      responses:
+        "200": { description: Cursor page of cohorts }
+    post:
+      summary: Create cohort
+      responses:
+        "201": { description: Cohort created }
+  /courses:
+    get:
+      summary: List visible courses
+      security: []
+      responses:
+        "200": { description: Cursor page of courses }
+    post:
+      summary: Create course
+      responses:
+        "201": { description: Course created }
+  /lessons:
+    get:
+      summary: List permitted lessons
+      responses:
+        "200": { description: Cursor page of lessons }
+  /lessons/{lessonId}/media/upload:
+    parameters:
+      - in: path
+        name: lessonId
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      summary: Request media upload
+      responses:
+        "202": { description: Signed upload or multipart endpoint created }
+        "413": { description: File exceeds upload limit }
+  /ai-jobs:
+    post:
+      summary: Start lesson generation
+      responses:
+        "202": { description: Job queued }
+  /ai-jobs/{jobId}:
+    parameters:
+      - in: path
+        name: jobId
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Read generation status
+      responses:
+        "200": { description: Job status and progress }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /ai-jobs/{jobId}/retry:
+    post:
+      summary: Retry a failed generation job
+      parameters:
+        - in: path
+          name: jobId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "202": { description: Job requeued }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /enrolments:
+    post:
+      summary: Enrol a learner
+      responses:
+        "201": { description: Enrolment created }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /assessments:
+    post:
+      summary: Create assessment
+      responses:
+        "201": { description: Assessment draft created }
+  /attempts:
+    post:
+      summary: Start assessment attempt
+      responses:
+        "201": { description: Attempt started }
+  /attempts/{attemptId}/submit:
+    post:
+      summary: Submit assessment attempt
+      parameters:
+        - in: path
+          name: attemptId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Attempt submitted and result available }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /progress/me:
+    get:
+      summary: Read learner progress
+      responses:
+        "200": { description: Learner progress }
+  /certificates/{certificateId}/verify:
+    get:
+      summary: Public certificate verification
+      security: []
+      parameters:
+        - in: path
+          name: certificateId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Valid certificate record }
+        "404": { $ref: "#/components/responses/NotFound" }

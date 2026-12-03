@@ -223,3 +223,13 @@ Significant React migration decisions and source adjustments are recorded here.
 - Recorded source and environment findings in
   `docs/PHASE-12-AUDIT.md`, `docs/PHASE-12-TEST-REPORT.md`, and
   `docs/KNOWN-ISSUES.md`.
+
+## Phase 13 — System architecture and API specification
+
+- Added a complete proposed PostgreSQL LMS ERD and Mermaid relationship diagram.
+- Added the modular-monolith functional architecture and 20-domain boundaries.
+- Defined organisation-scoped multi-tenancy, role/permission guidance,
+  enrollment relationships, and server-side resource restrictions.
+- Added a versioned `/api/v1` endpoint catalog and OpenAPI 3.1 specification.
+- Recorded architecture decisions for Express, PostgreSQL, durable jobs,
+  Azure Blob media storage, and OIDC authentication.

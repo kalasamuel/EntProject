@@ -9,3 +9,4 @@
 | KI-12-03 | High | Open | SQLite remains the runtime prototype; PostgreSQL is not yet production-ready. | Implement in Phase 14. |
 | KI-12-04 | Medium | Open | Real Gemini/Google and Faster-Whisper processing have not been exercised with confidential-free public media in ordinary automated verification. | Provider mocks are authoritative for unit tests; perform controlled authorized AI workflow validation before claiming external integration. |
 | KI-12-05 | Low | Open | Local demo authentication and exports do not represent server-backed institutional workflows. | Replace during later LMS phases. |
+| KI-13-01 | Medium | Open | PostgreSQL Row-Level Security remains deferred until connection pooling and tenant context behavior are implemented and tested. | Implement explicit repository tenant predicates in Phase 14; re-evaluate RLS in a later security phase. |

@@ -9,6 +9,7 @@ import { createBillingProvider } from "./billing.js";
 import { registerOrganisationRoutes } from "./routes/organisations.js";
 import { registerInvitationRoutes } from "./routes/invitations.js";
 import { createInvitations } from "./invitations.js";
+import { classInvitationAcceptHook, registerClassRoutes } from "./routes/classes.js";
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".webm"]);
 function hasSupportedVideoSignature(filePath) {
@@ -180,7 +181,8 @@ export function createApp({ config, db, queue, auth, email }) {
   const billing = createBillingProvider(config);
   registerOrganisationRoutes(app, { db, auth, plans, billing });
   const invitations = createInvitations({ pool: db.pool, email, config, plans });
-  registerInvitationRoutes(app, { db, auth, invitations });
+  registerInvitationRoutes(app, { db, auth, invitations, acceptHooks: [classInvitationAcceptHook] });
+  registerClassRoutes(app, { db, auth, plans, invitations });
 
   if (auth) {
     app.post("/api/v1/auth/register", async (request, response, next) => {

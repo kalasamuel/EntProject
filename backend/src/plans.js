@@ -79,14 +79,22 @@ export function createPlans(pool) {
       GROUP BY r.name
     `, [organisationId]);
     const byRole = Object.fromEntries(seats.rows.map((row) => [row.role, Number(row.count)]));
+    const classes = await queryable.query(
+      "SELECT count(*) AS count FROM classes WHERE organisation_id=$1 AND status='active'",
+      [organisationId],
+    );
     return {
       instructors: byRole.instructor || 0,
       learners: byRole.learner || 0,
-      classes: 0,
+      classes: Number(classes.rows[0].count),
     };
   }
 
-  const resourceNames = { instructors: "instructor", learners: "learner", classes: "class" };
+  const resourceNames = {
+    instructors: ["instructor seat", "instructor seats"],
+    learners: ["student seat", "student seats"],
+    classes: ["class", "classes"],
+  };
 
   // Throws PLAN_LIMIT_EXCEEDED when adding `additional` of `resource` would pass the plan limit.
   async function assertCapacity(organisationId, resource, additional = 1, queryable = pool) {
@@ -96,8 +104,8 @@ export function createPlans(pool) {
     const usage = await getUsage(organisationId, queryable);
     if (usage[resource] + additional > limit) {
       throw planLimitError(
-        `The ${subscription.plan.name} plan allows ${limit} ${resourceNames[resource]} seat${limit === 1 ? "" : "s"}. `
-        + "Change the plan or remove someone first.",
+        `The ${subscription.plan.name} plan allows ${limit} ${resourceNames[resource][limit === 1 ? 0 : 1]}. `
+        + "Upgrade the plan or free one up first.",
       );
     }
   }

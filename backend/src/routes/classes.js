@@ -1,0 +1,346 @@
+import {
+  cleanText,
+  createSessionGuard,
+  handleRouteError,
+  hasOrgRole,
+  httpError,
+  isPlatformAdmin,
+  writeAudit,
+} from "./access.js";
+
+const TEACHING_ROLES = ["instructor", "organisation_admin"];
+const MAX_STUDENTS_PER_REQUEST = 100;
+
+function mapClass(row) {
+  return {
+    id: row.id,
+    organisationId: row.organisation_id,
+    title: row.title,
+    description: row.description,
+    status: row.status,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    studentCount: Number(row.student_count || 0),
+    invitedCount: Number(row.invited_count || 0),
+    lessonCount: Number(row.lesson_count || 0),
+  };
+}
+
+const CLASS_SUMMARY = `
+  SELECT c.*,
+    (SELECT count(*) FROM class_members m WHERE m.class_id=c.id AND m.status='active') AS student_count,
+    (SELECT count(*) FROM class_members m WHERE m.class_id=c.id AND m.status='invited') AS invited_count,
+    (SELECT count(*) FROM class_lessons l WHERE l.class_id=c.id) AS lesson_count
+  FROM classes c
+`;
+
+function parseEmails(body) {
+  const raw = Array.isArray(body?.emails) ? body.emails : [body?.email];
+  return [...new Set(raw
+    .flatMap((value) => (typeof value === "string" ? value.split(/[\s,;]+/) : []))
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean))];
+}
+
+// Learners invited to a class join it when they accept their organisation invitation.
+export function classInvitationAcceptHook(client, invitation, userId) {
+  if (invitation.role !== "learner") return undefined;
+  return client.query(`
+    UPDATE class_members SET learner_id=$2, status='active', joined_at=now()
+    WHERE email=$1 AND status='invited'
+      AND class_id IN (SELECT id FROM classes WHERE organisation_id=$3)
+  `, [invitation.email, userId, invitation.organisation_id]);
+}
+
+export function registerClassRoutes(app, { db, auth, plans, invitations }) {
+  const requireSession = createSessionGuard(auth);
+  const pool = db.pool;
+
+  function teachingOrganisations(session) {
+    return [...new Set(session.memberships
+      .filter((membership) => TEACHING_ROLES.includes(membership.role))
+      .map((membership) => membership.organisation_id))];
+  }
+
+  // Instructors manage the classes they created; organisation admins manage all of them.
+  function canManageClass(session, row) {
+    return isPlatformAdmin(session)
+      || hasOrgRole(session, row.organisation_id, ["organisation_admin"])
+      || (hasOrgRole(session, row.organisation_id, ["instructor"]) && row.created_by === session.user_id);
+  }
+
+  async function loadClass(session, classId, { writable = false } = {}) {
+    const result = await pool.query(`${CLASS_SUMMARY} WHERE c.id=$1`, [classId]);
+    const row = result.rows[0];
+    if (!row || !canManageClass(session, row)) throw httpError(404, "Class not found.", "CLASS_NOT_FOUND");
+    if (writable && row.status !== "active") {
+      throw httpError(409, "This class is archived. Restore it before changing it.", "CLASS_ARCHIVED");
+    }
+    return row;
+  }
+
+  async function classDetail(row) {
+    const [students, lessons] = await Promise.all([
+      pool.query(`
+        SELECT m.id, m.email, m.status, m.joined_at, m.created_at, u.display_name, u.id AS user_id
+        FROM class_members m
+        LEFT JOIN users u ON u.id=m.learner_id
+        WHERE m.class_id=$1 AND m.status <> 'removed'
+        ORDER BY m.status, m.email
+      `, [row.id]),
+      pool.query(`
+        SELECT l.id, l.title, l.status, l.editorial_status, l.published_lesson_version_id, cl.assigned_at
+        FROM class_lessons cl
+        JOIN lessons l ON l.id=cl.lesson_id
+        WHERE cl.class_id=$1
+        ORDER BY cl.assigned_at
+      `, [row.id]),
+    ]);
+    return {
+      ...mapClass(row),
+      students: students.rows.map((student) => ({
+        id: student.id,
+        userId: student.user_id,
+        email: student.email,
+        name: student.display_name,
+        status: student.status,
+        joinedAt: student.joined_at,
+        addedAt: student.created_at,
+      })),
+      lessons: lessons.rows.map((lesson) => ({
+        id: lesson.id,
+        title: lesson.title,
+        status: lesson.status,
+        editorialStatus: lesson.editorial_status,
+        published: Boolean(lesson.published_lesson_version_id),
+        assignedAt: lesson.assigned_at,
+      })),
+    };
+  }
+
+  app.get("/api/v1/classes", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      const organisations = teachingOrganisations(session);
+      const requested = typeof request.query.organisationId === "string" ? request.query.organisationId : null;
+      const scope = requested ? organisations.filter((id) => id === requested) : organisations;
+      if (!scope.length) {
+        response.json({ classes: [] });
+        return;
+      }
+      const result = await pool.query(`
+        ${CLASS_SUMMARY}
+        WHERE c.organisation_id IN (${scope.map((_id, index) => `$${index + 1}`).join(",")})
+        ORDER BY c.status, c.created_at DESC
+      `, scope);
+      const includeArchived = request.query.includeArchived === "true";
+      response.json({
+        classes: result.rows
+          .filter((row) => canManageClass(session, row))
+          .filter((row) => includeArchived || row.status === "active")
+          .map(mapClass),
+      });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
+  app.post("/api/v1/classes", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      const organisations = teachingOrganisations(session);
+      const organisationId = request.body?.organisationId || (organisations.length === 1 ? organisations[0] : null);
+      if (!organisationId || !organisations.includes(organisationId)) {
+        throw httpError(403, "Instructor access to the organisation is required.");
+      }
+      const title = cleanText(request.body?.title, 120);
+      if (title.length < 2) throw httpError(400, "Class name must contain at least 2 characters.", "INVALID_TITLE");
+      const description = cleanText(request.body?.description, 2000);
+      await plans.assertCapacity(organisationId, "classes", 1);
+      const created = await pool.query(`
+        INSERT INTO classes (organisation_id, title, description, created_by)
+        VALUES ($1, $2, $3, $4)
+        RETURNING id
+      `, [organisationId, title, description, session.user_id]);
+      await writeAudit(pool, {
+        organisationId,
+        actorId: session.user_id,
+        action: "class.created",
+        resourceType: "class",
+        resourceId: created.rows[0].id,
+      });
+      const row = await loadClass(session, created.rows[0].id);
+      response.status(201).json({ class: await classDetail(row) });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
+  app.get("/api/v1/classes/:classId", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      response.json({ class: await classDetail(await loadClass(session, request.params.classId)) });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
+  app.patch("/api/v1/classes/:classId", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      const row = await loadClass(session, request.params.classId);
+      const body = request.body || {};
+      const title = body.title === undefined ? row.title : cleanText(body.title, 120);
+      if (title.length < 2) throw httpError(400, "Class name must contain at least 2 characters.", "INVALID_TITLE");
+      const description = body.description === undefined ? row.description : cleanText(body.description, 2000);
+      const status = body.status === undefined ? row.status : body.status;
+      if (!["active", "archived"].includes(status)) throw httpError(400, "Invalid class status.", "INVALID_STATUS");
+      if (status === "active" && row.status !== "active") {
+        await plans.assertCapacity(row.organisation_id, "classes", 1);
+      }
+      await pool.query(
+        "UPDATE classes SET title=$2, description=$3, status=$4, updated_at=now() WHERE id=$1",
+        [row.id, title, description, status],
+      );
+      response.json({ class: await classDetail(await loadClass(session, row.id)) });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
+  // Known learners join straight away; anyone else gets an organisation invitation
+  // and joins the class when they accept it.
+  app.post("/api/v1/classes/:classId/students", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      const row = await loadClass(session, request.params.classId, { writable: true });
+      const emails = parseEmails(request.body);
+      if (!emails.length) throw httpError(400, "Enter at least one email address.", "INVALID_EMAIL");
+      if (emails.length > MAX_STUDENTS_PER_REQUEST) {
+        throw httpError(400, `Add at most ${MAX_STUDENTS_PER_REQUEST} students at a time.`, "TOO_MANY_STUDENTS");
+      }
+
+      const results = [];
+      for (const address of emails) {
+        try {
+          results.push(await addStudent(session, row, address));
+        } catch (error) {
+          if (!error.status || error.status >= 500) throw error;
+          results.push({ email: address, error: error.message, code: error.code });
+        }
+      }
+      response.status(results.some((result) => !result.error) ? 201 : 400).json({ results });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
+  async function addStudent(session, row, address) {
+    const membership = await pool.query(`
+      SELECT u.id AS user_id, r.name AS role
+      FROM organisation_memberships om
+      JOIN users u ON u.id=om.user_id
+      JOIN roles r ON r.id=om.role_id
+      WHERE om.organisation_id=$1 AND u.email=$2 AND om.status='active'
+    `, [row.organisation_id, address]);
+    const existing = membership.rows[0];
+    if (existing && existing.role !== "learner") {
+      throw httpError(409, `${address} is already a ${existing.role.replace("_", " ")} in this organisation.`, "ROLE_CONFLICT");
+    }
+
+    if (existing) {
+      await upsertMember(row.id, address, { learnerId: existing.user_id, status: "active", addedBy: session.user_id });
+      return { email: address, status: "active" };
+    }
+
+    const pending = await pool.query(`
+      SELECT r.name AS role FROM organisation_invitations i
+      JOIN roles r ON r.id=i.role_id
+      WHERE i.organisation_id=$1 AND i.email=$2
+        AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()
+    `, [row.organisation_id, address]);
+    if (pending.rows[0] && pending.rows[0].role !== "learner") {
+      throw httpError(409, `${address} has a pending ${pending.rows[0].role} invitation.`, "ROLE_CONFLICT");
+    }
+    const invitation = await invitations.createInvitation({
+      organisationId: row.organisation_id,
+      email: address,
+      role: "learner",
+      invitedBy: session.user_id,
+    });
+    await upsertMember(row.id, address, {
+      invitationId: invitation.invitation.id,
+      status: "invited",
+      addedBy: session.user_id,
+    });
+    const delivery = await invitation.send();
+    return { email: address, status: "invited", inviteUrl: invitation.inviteUrl, delivery };
+  }
+
+  function upsertMember(classId, email, { learnerId = null, invitationId = null, status, addedBy }) {
+    return pool.query(`
+      INSERT INTO class_members (class_id, email, learner_id, invitation_id, status, added_by, joined_at)
+      VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $5='active' THEN now() ELSE NULL END)
+      ON CONFLICT (class_id, email) DO UPDATE SET
+        learner_id=COALESCE(EXCLUDED.learner_id, class_members.learner_id),
+        invitation_id=COALESCE(EXCLUDED.invitation_id, class_members.invitation_id),
+        status=EXCLUDED.status,
+        added_by=EXCLUDED.added_by,
+        joined_at=EXCLUDED.joined_at
+    `, [classId, email, learnerId, invitationId, status, addedBy]);
+  }
+
+  app.delete("/api/v1/classes/:classId/students/:memberId", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      const row = await loadClass(session, request.params.classId);
+      const result = await pool.query(
+        "UPDATE class_members SET status='removed' WHERE id=$1 AND class_id=$2",
+        [request.params.memberId, row.id],
+      );
+      if (!result.rowCount) throw httpError(404, "Student not found in this class.", "STUDENT_NOT_FOUND");
+      response.status(204).end();
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
+  app.put("/api/v1/classes/:classId/lessons/:lessonId", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      const row = await loadClass(session, request.params.classId, { writable: true });
+      const lesson = await pool.query(
+        "SELECT id FROM lessons WHERE id=$1 AND organisation_id=$2",
+        [request.params.lessonId, row.organisation_id],
+      );
+      if (!lesson.rows.length) throw httpError(404, "Lesson not found in this organisation.", "LESSON_NOT_FOUND");
+      await pool.query(`
+        INSERT INTO class_lessons (class_id, lesson_id, assigned_by) VALUES ($1, $2, $3)
+        ON CONFLICT (class_id, lesson_id) DO NOTHING
+      `, [row.id, request.params.lessonId, session.user_id]);
+      response.json({ class: await classDetail(await loadClass(session, row.id)) });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
+  app.delete("/api/v1/classes/:classId/lessons/:lessonId", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      const row = await loadClass(session, request.params.classId);
+      await pool.query("DELETE FROM class_lessons WHERE class_id=$1 AND lesson_id=$2", [row.id, request.params.lessonId]);
+      response.json({ class: await classDetail(await loadClass(session, row.id)) });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+}

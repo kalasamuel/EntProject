@@ -107,9 +107,43 @@ export function createApp({ config, db, queue, auth, email }) {
     );
 
   app.disable("x-powered-by");
+  const rateWindows = new Map();
+  const rateLimit = (request, response, next) => {
+    if (!["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+      next();
+      return;
+    }
+    const key = `${request.ip || "unknown"}:${request.path}`;
+    const now = Date.now();
+    const window = rateWindows.get(key);
+    const entries = window && now - window.startedAt < 60_000
+      ? window.entries
+      : [];
+    entries.push(now);
+    const recent = entries.filter((timestamp) => now - timestamp < 60_000);
+    rateWindows.set(key, { startedAt: now, entries: recent });
+    if (recent.length > 60) {
+      response.setHeader("Retry-After", "60");
+      response.status(429).json({ error: "Too many requests. Please retry later." });
+      return;
+    }
+    next();
+  };
+
   app.use((request, response, next) => {
-    response.setHeader("Access-Control-Allow-Origin", config.frontendOrigin);
-    response.setHeader("Vary", "Origin");
+    const origin=request.headers.origin;
+    if(!origin || origin===config.frontendOrigin) {
+      if(origin) response.setHeader("Access-Control-Allow-Origin",config.frontendOrigin);
+      response.setHeader("X-Content-Type-Options","nosniff");
+      response.setHeader("X-Frame-Options","DENY");
+      response.setHeader("Referrer-Policy","strict-origin-when-cross-origin");
+      response.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");
+      response.setHeader("Content-Security-Policy","default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'");
+    } else {
+      response.status(403).json({error:"Origin not allowed."});
+      return;
+    }
+    response.setHeader("Vary","Origin");
     response.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
     response.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
     if (request.method === "OPTIONS") {
@@ -119,6 +153,7 @@ export function createApp({ config, db, queue, auth, email }) {
     next();
   });
   app.use(express.json({ limit: "1mb" }));
+  app.use(rateLimit);
 
   const requireInstructor = async (request, response, next) => {
     if (auth) {
@@ -3906,11 +3941,15 @@ export function createApp({ config, db, queue, auth, email }) {
   });
 
   app.use((error, _request, response, _next) => {
-    console.error(error);
     if (response.headersSent) {
       return;
     }
-    response.status(500).json({ error: "The backend could not complete the request." });
+    const requestId=crypto.randomUUID();
+    console.error("unhandled_request_error",{requestId,code:error?.code||"INTERNAL_ERROR"});
+    response.status(500).json({
+      error:"The backend could not complete the request.",
+      requestId,
+    });
   });
 
   return app;

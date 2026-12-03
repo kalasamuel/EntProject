@@ -370,3 +370,13 @@ Significant React migration decisions and source adjustments are recorded here.
 - Added local and SMTP email delivery through the existing email adapter.
 - Added a notification bell and in-page unread/list interface to role headers.
 - SMS is not enabled for the first release.
+
+## Phase 25 — Security, privacy and operational readiness
+
+- Added exact-origin CORS enforcement, security headers, 60-request-per-minute
+  mutation rate limiting, and generic request-ID error responses.
+- Corrected content-type security header spelling.
+- Added a PowerShell PostgreSQL custom-format backup script and SHA-256 manifest.
+- Added a restore procedure script for database administrator use.
+- Added privacy/data-protection and safeguarding assessment documentation.
+- Added foreign-origin, security-header, rate-limit, and secret-placeholder tests.

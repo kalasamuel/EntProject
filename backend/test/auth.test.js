@@ -18,6 +18,7 @@ test("real authentication registration, login, profile, logout, and recovery", {
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   t.after(() => pool.end());
 
+  await pool.query("DELETE FROM audit_logs");
   await pool.query("DELETE FROM password_reset_tokens");
   await pool.query("DELETE FROM user_sessions");
   await pool.query("DELETE FROM organisation_memberships");

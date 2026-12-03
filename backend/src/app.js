@@ -3150,6 +3150,190 @@ export function createApp({ config, db, queue, auth }) {
       }
     });
 
+    app.post("/api/v1/offline-sync/changes", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const clientId=cleanText(request.body?.clientId,100);
+        const baseRevision=Number(request.body?.baseRevision||0);
+        const changes=Array.isArray(request.body?.changes)?request.body.changes:[];
+        if(!clientId) {
+          response.status(400).json({error:"clientId is required."});
+          return;
+        }
+        const dedupeKey=`offline:${session.user_id}:${clientId}:${baseRevision}:${changes.map((change)=>change.activityId||change.id||"").join("|")}`;
+        const existing=await db.pool.query(
+          "SELECT id,status,result_json FROM offline_sync_records WHERE dedupe_key=$1",
+          [dedupeKey],
+        );
+        if(existing.rows.length) {
+          response.status(200).json({synchronised:true,duplicate:true,result:existing.rows[0].result_json});
+          return;
+        }
+
+        const results=[];
+        const conflicts=[];
+        const client=await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          for(const change of changes) {
+            if(!change?.activityId||!change?.type) {
+              conflicts.push({activityId:change?.activityId||null,code:"INVALID_CHANGE"});
+              continue;
+            }
+            if(change.type==="lesson_progress") {
+              const lessonId=change.lessonId;
+              if(!lessonId) {
+                conflicts.push({activityId:change.activityId,code:"MISSING_LESSON"});
+                continue;
+              }
+              const lesson=await client.query(`
+                SELECT l.id,l.status,l.course_id,m.course_id AS module_course_id
+                FROM lessons l
+                LEFT JOIN modules m ON m.id=l.module_id
+                WHERE l.id=$1
+              `,[lessonId]);
+              if(!lesson.rows.length||lesson.rows[0].status!=="published") {
+                conflicts.push({activityId:change.activityId,code:"CONTENT_REVOKED_OR_UPDATED"});
+                continue;
+              }
+              const progress=Math.max(0,Math.min(100,Number(change.progress||0)));
+              await client.query(`
+                INSERT INTO lesson_progress
+                  (learner_id,lesson_id,progress,status,completed_at,last_activity_at,
+                   first_access_at,applicable_content_version)
+                VALUES ($1,$2,$3,
+                        CASE WHEN $3>=100 THEN 'completed' ELSE 'in_progress' END,
+                        CASE WHEN $3>=100 THEN now() ELSE NULL END,now(),
+                        COALESCE(NULLIF($4,'')::timestamptz,now()),$5)
+                ON CONFLICT (learner_id,lesson_id) DO UPDATE SET
+                  progress=GREATEST(lesson_progress.progress,EXCLUDED.progress),
+                  status=CASE WHEN EXCLUDED.status='completed' THEN 'completed' ELSE lesson_progress.status END,
+                  completed_at=COALESCE(EXCLUDED.completed_at,lesson_progress.completed_at),
+                  last_activity_at=now(),
+                  applicable_content_version=COALESCE(EXCLUDED.applicable_content_version,lesson_progress.applicable_content_version),
+                  updated_at=now()
+              `,[session.user_id,lessonId,progress,change.firstAccessAt||"",change.contentVersion||null]);
+              const offlineEventKey=`offline-activity:${change.activityId}`;
+              const eventExisting=await client.query(
+                "SELECT id FROM learning_events WHERE dedupe_key=$1",
+                [offlineEventKey],
+              );
+              if(!eventExisting.rows.length) await client.query(`
+                INSERT INTO learning_events
+                  (learner_id,organisation_id,lesson_id,event_type,dedupe_key,payload_json)
+                VALUES ($1,$2,$3,$4,$5,$6::jsonb)
+              `,[session.user_id,change.organisationId||null,lessonId,
+                progress>=100?"lesson_completed":"lesson_started",
+                offlineEventKey,
+                JSON.stringify({progress,contentVersion:change.contentVersion||null})]);
+              results.push({activityId:change.activityId,status:"synchronised"});
+            } else if(change.type==="quiz_attempt") {
+              await client.query(`
+                INSERT INTO offline_quiz_attempts
+                  (learner_id,assessment_attempt_id,client_activity_id,
+                   assessment_version_id,responses_json,provisional,sync_status)
+                VALUES ($1,$2,$3,$4,$5::jsonb,true,'pending')
+                ON CONFLICT (learner_id,client_activity_id) DO UPDATE SET
+                  responses_json=EXCLUDED.responses_json,
+                  sync_status='pending'
+              `,[session.user_id,change.assessmentAttemptId||null,change.activityId,
+                change.assessmentVersionId||null,JSON.stringify(change.responses||{})]);
+              results.push({activityId:change.activityId,status:"provisional_pending_validation"});
+            } else {
+              conflicts.push({activityId:change.activityId,code:"UNKNOWN_CHANGE_TYPE"});
+            }
+          }
+          const syncResult={results,conflicts,processedAt:new Date().toISOString()};
+          await client.query(`
+            INSERT INTO offline_sync_records
+              (user_id,client_id,base_revision,changes_json,conflict_json,
+               dedupe_key,status,processed_at,result_json)
+            VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6,'processed',now(),$7::jsonb)
+          `,[session.user_id,clientId,baseRevision,JSON.stringify(changes),
+            JSON.stringify(conflicts),dedupeKey,JSON.stringify(syncResult)]);
+          await client.query("COMMIT");
+          response.status(200).json({synchronised:true,...syncResult});
+        } catch(error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/offline-sync/status", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const result=await db.pool.query(`
+          SELECT id,client_id,base_revision,status,processed_at,result_json,created_at
+          FROM offline_sync_records
+          WHERE user_id=$1
+          ORDER BY created_at DESC
+          LIMIT 20
+        `,[session.user_id]);
+        response.json({synchronisations:result.rows});
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/offline-content/download", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const lessonId=request.body?.lessonId;
+        if(!lessonId) {
+          response.status(400).json({error:"lessonId is required."});
+          return;
+        }
+        const lesson=await db.pool.query(`
+          SELECT l.*,lv.id AS lesson_version_id,lv.version
+          FROM lessons l
+          LEFT JOIN LATERAL (
+            SELECT * FROM lesson_versions
+            WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
+          ) lv ON true
+          WHERE l.id=$1 AND l.status='published'
+        `,[lessonId]);
+        if(!lesson.rows.length) {
+          response.status(404).json({error:"Approved published lesson not found."});
+          return;
+        }
+        const row=lesson.rows[0];
+        const contentVersion=String(row.version||"0");
+        const result=await db.pool.query(`
+          INSERT INTO offline_content_packages
+            (lesson_id,learner_id,content_version,status,size_bytes,downloaded_at)
+          VALUES ($1,$2,$3,'available',0,now())
+          ON CONFLICT (learner_id,lesson_id,content_version) DO UPDATE SET
+            status='available',downloaded_at=now(),revoked_at=NULL
+          RETURNING *
+        `,[lessonId,session.user_id,contentVersion]);
+        response.status(201).json({
+          package:{
+            id:result.rows[0].id,
+            lessonId,
+            contentVersion,
+            lesson:{
+              id:row.id,
+              title:row.title,
+              description:row.description,
+              content:row.content,
+              transcript:row.transcript,
+              subtitles:row.subtitles,
+            },
+          },
+        });
+      } catch(error) {
+        next(error);
+      }
+    });
+
   app.post("/api/instructor/lessons", requireInstructor, (request, response, next) => {
     parseUpload(request, response, async (uploadError) => {
       if (uploadError) {

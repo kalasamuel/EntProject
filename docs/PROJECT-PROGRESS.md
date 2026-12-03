@@ -82,6 +82,8 @@ and 36 recognized route URLs when counting that alias.
 | 22 | Certificate generation and verification | APPROVED |
 | 23 | Offline-first PWA | APPROVED |
 | 24 | Notifications and communication | IMPLEMENTED AND VERIFIED — awaiting user approval |
+| 25 | Security, privacy, accessibility and operational readiness | IMPLEMENTED AND VERIFIED — awaiting user approval |
+| 26 | Integration, deployment and institutional pilot | IMPLEMENTED AND VERIFIED — pilot execution pending approved environment |
 
 ## Verification evidence
 

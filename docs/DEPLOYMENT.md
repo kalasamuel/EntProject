@@ -1,0 +1,80 @@
+# EdTech Deployment Guide
+
+## Environment separation
+
+Use separate credentials and databases for:
+
+| Environment | PostgreSQL | Email | Gemini | Frontend origin |
+|---|---|---|---|---|
+| Local | `edtech_test` or personal database | local adapter | optional mock/local | `http://127.0.0.1:5173` |
+| Automated test | disposable PostgreSQL database | local adapter | provider mocks | test server origin |
+| Staging | dedicated staging database | staging SMTP | staging key | staging HTTPS origin |
+| Production | dedicated production database | production SMTP | approved key | production HTTPS origin |
+
+Never share production credentials with development or tests.
+
+## Container runtime
+
+The repository provides:
+
+- `Dockerfile.backend`
+- `Dockerfile.frontend`
+- `nginx.conf`
+- `docker-compose.yml`
+
+Docker/Compose must be available on the deployment host.
+
+Required environment variables:
+
+- `POSTGRES_PASSWORD`
+- `INSTRUCTOR_API_TOKEN`
+- `DATABASE_URL`
+- `FRONTEND_ORIGIN`
+- `GEMINI_API_KEY`
+- `EMAIL_DELIVERY_MODE`
+- SMTP variables when `EMAIL_DELIVERY_MODE=smtp`
+
+The shared instructor bearer token is not a production authentication mechanism.
+
+## Start
+
+```powershell
+$env:POSTGRES_PASSWORD="<strong-random-password>"
+$env:INSTRUCTOR_API_TOKEN="<long-random-token>"
+$env:FRONTEND_ORIGIN="<staging-or-production-origin>"
+docker compose up -d --build
+docker compose ps
+```
+
+## Migration
+
+Run migrations before starting the backend against a migrated database:
+
+```powershell
+$env:DATABASE_URL="<postgresql-url>"
+npm run db:migrate
+```
+
+## Health verification
+
+- Backend: `GET /api/health`
+- Frontend: direct load and one route refresh
+- PostgreSQL: `pg_isready`
+- Migration history: `schema_migrations`
+- Storage: writable media/data volume
+- Email: send a test message through the configured adapter
+
+## Monitoring
+
+Minimum alerts:
+
+- API health unavailable for 2 checks.
+- PostgreSQL connection failure.
+- Worker failure or failed AI job.
+- Disk-volume capacity above 80%.
+- HTTP 5xx rate above agreed threshold.
+- SMTP failure.
+- Authentication or cross-tenant denied-request spike.
+
+Application logs must not contain passwords, provider keys, reset tokens,
+learner content, or private notification bodies.

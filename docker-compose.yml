@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: edtech
+      POSTGRES_USER: edtech_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edtech_app -d edtech"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3001
+      DATABASE_URL: postgresql://edtech_app:${POSTGRES_PASSWORD}@postgres:5432/edtech
+      INSTRUCTOR_API_TOKEN: ${INSTRUCTOR_API_TOKEN:?set INSTRUCTOR_API_TOKEN}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      PYTHON_BIN: python3
+      DATA_DIR: /app/data
+      EMAIL_DELIVERY_MODE: ${EMAIL_DELIVERY_MODE:-local}
+    volumes:
+      - backend-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${EDTECH_HTTP_PORT:-80}:80"
+
+volumes:
+  postgres-data:
+  backend-data:

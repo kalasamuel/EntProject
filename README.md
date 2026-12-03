@@ -72,3 +72,13 @@ desktop/tablet/mobile visual capture matrix.
 - [Visual regression evidence](./docs/PHASE-10-VERIFICATION.md)
 - [Final quality-control report](./docs/PHASE-11-VERIFICATION.md)
 - [Legacy-source integrity report](./docs/SOURCE-INTEGRITY.md)
+
+## Deployment and pilot
+
+See [Deployment guide](./docs/DEPLOYMENT.md),
+[institutional pilot plan](./docs/PILOT-PLAN.md),
+[performance targets](./docs/PERFORMANCE-TARGETS.md), and
+[Phase 26 report](./docs/PHASE-26-PILOT-REPORT.md).
+
+Container deployment files are available at `Dockerfile.backend`,
+`Dockerfile.frontend`, `nginx.conf`, and `docker-compose.yml`.

@@ -251,10 +251,16 @@ export function createApp({ config, db, queue, auth }) {
           response.status(401).json({ error: "Authentication is required." });
           return;
         }
+        const profile = await db.pool.query(
+          "SELECT learning_preferences_json FROM user_profiles WHERE user_id=$1",
+          [session.user_id],
+        );
         response.json({
           id: session.user_id,
           email: session.email,
           name: session.display_name,
+          locale: session.locale,
+          learningPreferences: profile.rows[0]?.learning_preferences_json || {},
           emailVerified: Boolean(session.email_verified_at),
           memberships: session.memberships,
         });
@@ -628,7 +634,7 @@ export function createApp({ config, db, queue, auth }) {
             ) AND lp.learner_id=$1
             WHERE e.learner_id=$1 AND e.status='active'
             GROUP BY c.id,c.title,cp.progress,cp.status,cp.completed_at
-            ORDER BY cp.updated_at DESC NULLS LAST,c.title
+            ORDER BY c.title
           `, [session.user_id]),
           db.pool.query(
             "SELECT count(*)::int AS count FROM lesson_progress WHERE learner_id=$1 AND status='completed'",

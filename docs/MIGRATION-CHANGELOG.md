@@ -307,3 +307,13 @@ Significant React migration decisions and source adjustments are recorded here.
 - Added lesson review history, processing-job listing, lesson listing, and
   persisted publication records.
 - Connected the translation review interface to real lesson/review APIs.
+
+## Phase 19 — Learner enrolment, course delivery and learning experience
+
+- Added migration `006_learner_delivery.sql` for completion timestamps,
+  configurable course rules, learner preferences, and progression indexes.
+- Added learner enrolment, dashboard, and server-synchronised lesson progress APIs.
+- Added authenticated published-lesson access and organisation enrollment checks.
+- Added HTTP byte-range video streaming and subtitle authorization.
+- Connected learner dashboard metrics, My Learning course cards, published
+  lesson language/player, and profile preferences to backend APIs.

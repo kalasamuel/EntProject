@@ -76,6 +76,7 @@ and 36 recognized route URLs when counting that alias.
 | 16 | Organisation, user, programme and cohort management | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 17 | Course and content management | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 18 | AI lesson-generation workflow | IMPLEMENTED AND VERIFIED — awaiting user approval |
+| 19 | Learner enrolment and course delivery | IMPLEMENTED AND VERIFIED — awaiting user approval |
 
 ## Verification evidence
 

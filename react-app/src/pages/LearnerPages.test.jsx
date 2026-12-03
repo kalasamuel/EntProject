@@ -120,6 +120,6 @@ describe("learner published lessons", () => {
     });
     expect(screen.getByRole("heading", { name: "Okwekuuma ku mutimbagano" }))
       .toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith("/api/learner/lessons/lesson-2");
+    expect(fetchMock).toHaveBeenCalledWith("/api/learner/lessons/lesson-2", { credentials: "include" });
   });
 });

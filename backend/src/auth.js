@@ -58,7 +58,7 @@ export function createAuth({ config, pool, email }) {
     const rawSession = cookies.get(SESSION_COOKIE);
     if (!rawSession) return null;
     const result = await pool.query(`
-      SELECT s.id, s.user_id, s.expires_at, u.email, u.display_name, u.status, u.email_verified_at
+      SELECT s.id, s.user_id, s.expires_at, u.email, u.display_name, u.locale, u.status, u.email_verified_at
       FROM user_sessions s
       JOIN users u ON u.id = s.user_id
       WHERE s.refresh_token_hash = $1

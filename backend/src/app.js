@@ -201,12 +201,177 @@ export function createApp({ config, db, queue, auth, email }) {
     app.post("/api/v1/auth/register", async (request, response, next) => {
       try {
         const user = await auth.register(request.body || {});
+        await auth.requestEmailVerification(user.id);
         response.status(201).json({
           user: {
             id: user.id,
             name: user.display_name,
             email: user.email,
           },
+        });
+      } catch (error) {
+        if (error.status) {
+          response.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/memberships/invitations/accept", async (request, response, next) => {
+      try {
+        const token = typeof request.body?.token === "string" ? request.body.token : "";
+        if (token.length < 32) {
+          response.status(400).json({ error: "A valid invitation token is required." });
+          return;
+        }
+        const invitation = await db.pool.query(`
+          SELECT i.*,r.name AS role
+          FROM organisation_invitations i
+          JOIN roles r ON r.id=i.role_id
+          WHERE i.token_hash=$1
+            AND i.accepted_at IS NULL
+            AND i.expires_at > now()
+          LIMIT 1
+        `, [hashForInvite(token)]);
+        if (!invitation.rows.length) {
+          response.status(400).json({ error: "Invitation is invalid or expired." });
+          return;
+        }
+        const row = invitation.rows[0];
+        let user = await db.pool.query("SELECT id,email,display_name FROM users WHERE email=$1", [row.email]);
+        if (!user.rows.length) {
+          const created = await auth.register({
+            name: request.body?.name,
+            email: row.email,
+            password: request.body?.password,
+            termsAccepted: request.body?.termsAccepted === true,
+            privacyAccepted: request.body?.privacyAccepted === true,
+          });
+          user = await db.pool.query("SELECT id,email,display_name FROM users WHERE id=$1", [created.id]);
+        }
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query(`
+            INSERT INTO organisation_memberships
+              (organisation_id,user_id,role_id,status,invitation_id,activated_at)
+            SELECT $1,$2,$3,'active',$4,now()
+            ON CONFLICT (organisation_id,user_id) DO UPDATE SET
+              role_id=EXCLUDED.role_id,
+              status='active',
+              invitation_id=EXCLUDED.invitation_id,
+              activated_at=COALESCE(organisation_memberships.activated_at,now()),
+              removed_at=NULL,
+              suspended_at=NULL
+          `, [row.organisation_id, user.rows[0].id, row.role_id, row.id]);
+          await client.query(
+            "UPDATE organisation_invitations SET accepted_at=now(),accepted_by=$2 WHERE id=$1",
+            [row.id, user.rows[0].id],
+          );
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+        await auth.requestEmailVerification(user.rows[0].id);
+        response.status(201).json({
+          membership: {
+            organisationId: row.organisation_id,
+            role: row.role,
+          },
+          user: { id: user.rows[0].id, email: user.rows[0].email, name: user.rows[0].display_name },
+        });
+      } catch (error) {
+        if (error.status) {
+          response.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/auth/email-verification/request", async (request, response, next) => {
+      try {
+        if (!auth.csrfSafe(request)) {
+          response.status(403).json({ error: "CSRF validation failed." });
+          return;
+        }
+        const session = await auth.requireMembership(request);
+        if (!session) {
+          response.status(401).json({ error: "Authentication is required." });
+          return;
+        }
+        const result = await auth.requestEmailVerification(session.user_id);
+        response.status(202).json({
+          message: "Email verification instructions have been queued.",
+          delivery: result.rawToken ? { mode: "development", token: result.rawToken } : { mode: "delivery-adapter" },
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/auth/email-verification/confirm", async (request, response, next) => {
+      try {
+        await auth.confirmEmailVerification(request.body?.token);
+        response.json({ message: "Email address verified." });
+      } catch (error) {
+        if (error.status) {
+          response.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/auth/bootstrap", async (request, response, next) => {
+      try {
+        const supplied = typeof request.body?.bootstrapToken === "string"
+          ? request.body.bootstrapToken
+          : "";
+        const expected = config.platformBootstrapToken || "";
+        if (!expected || expected.length < 32
+            || supplied.length !== expected.length
+            || !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
+          response.status(403).json({ error: "Bootstrap access is not authorised." });
+          return;
+        }
+        const existing = await db.pool.query(`
+          SELECT 1 FROM platform_administrators
+          UNION ALL
+          SELECT 1
+          FROM organisation_memberships om
+          JOIN roles r ON r.id=om.role_id
+          WHERE r.name='platform_admin' AND om.status='active'
+          LIMIT 1
+        `);
+        if (existing.rows.length) {
+          response.status(409).json({ error: "A platform administrator already exists." });
+          return;
+        }
+        const user = await auth.register({
+          name: request.body?.name,
+          email: request.body?.email,
+          password: request.body?.password,
+          termsAccepted: true,
+          privacyAccepted: true,
+        });
+        await db.pool.query(`
+          INSERT INTO platform_administrators (user_id)
+          SELECT $1
+          WHERE NOT EXISTS (SELECT 1 FROM platform_administrators)
+            AND NOT EXISTS (
+              SELECT 1 FROM organisation_memberships om
+              JOIN roles r ON r.id=om.role_id
+              WHERE r.name='platform_admin' AND om.status='active'
+            )
+        `, [user.id]);
+        response.status(201).json({
+          user: { id: user.id, name: user.display_name, email: user.email },
+          membershipRole: "platform_admin",
         });
       } catch (error) {
         if (error.status) {
@@ -244,6 +409,27 @@ export function createApp({ config, db, queue, auth, email }) {
           return;
         }
         await auth.logout(request);
+        response.setHeader("Set-Cookie", [
+          "edtech_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+          "edtech_csrf=; Path=/; SameSite=Lax; Max-Age=0",
+        ]);
+        response.status(204).end();
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.delete("/api/v1/auth/sessions", async (request, response, next) => {
+      try {
+        if (!auth.csrfSafe(request)) {
+          response.status(403).json({ error: "CSRF validation failed." });
+          return;
+        }
+        const revoked = await auth.logoutAll(request);
+        if (!revoked) {
+          response.status(401).json({ error: "Authentication is required." });
+          return;
+        }
         response.setHeader("Set-Cookie", [
           "edtech_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
           "edtech_csrf=; Path=/; SameSite=Lax; Max-Age=0",
@@ -382,19 +568,27 @@ export function createApp({ config, db, queue, auth, email }) {
           response.status(400).json({ error: "Invalid membership role." });
           return;
         }
+        const rawInvitationToken = crypto.randomBytes(32).toString("base64url");
         const result = await db.pool.query(`
           WITH role AS (
             SELECT id FROM roles WHERE name=$2
           )
           INSERT INTO organisation_invitations
-            (organisation_id, email, role_id, token_hash, expires_at)
-          SELECT $1, $3, role.id, $4, now() + interval '7 days'
+            (organisation_id, email, role_id, token_hash, expires_at, invited_by)
+          SELECT $1, $3, role.id, $4, now() + interval '7 days', $5
           FROM role
           ON CONFLICT (organisation_id, email) DO UPDATE SET
             token_hash=EXCLUDED.token_hash,
-            expires_at=EXCLUDED.expires_at
+            expires_at=EXCLUDED.expires_at,
+            invited_by=EXCLUDED.invited_by,
+            resent_at=now()
           RETURNING id, email, expires_at
-        `, [organisationId, roleName, email, hashForInvite(request.body?.token || crypto.randomBytes(32).toString("base64url"))]);
+        `, [organisationId, roleName, email, hashForInvite(rawInvitationToken), session.user_id]);
+        await email.send({
+          to: email,
+          subject: "Invitation to join EdTech",
+          text: `Use this organisation invitation token within 7 days: ${rawInvitationToken}`,
+        });
         await db.pool.query(`
           INSERT INTO audit_logs
             (organisation_id, actor_id, action, resource_type, resource_id, metadata_json)
@@ -404,7 +598,9 @@ export function createApp({ config, db, queue, auth, email }) {
           invitationId: result.rows[0].id,
           email: result.rows[0].email,
           expiresAt: result.rows[0].expires_at,
-          delivery: "Configured email adapter",
+          delivery: config.nodeEnv === "production"
+            ? { mode: "delivery-adapter" }
+            : { mode: "development", token: rawInvitationToken },
         });
       } catch (error) {
         next(error);

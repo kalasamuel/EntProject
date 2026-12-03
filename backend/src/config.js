@@ -36,6 +36,7 @@ export function loadConfig(env = process.env) {
     smtpUser: env.SMTP_EMAIL_USER || "",
     smtpPass: env.SMTP_EMAIL_PASS || "",
     emailFrom: env.EMAIL_FROM || "no-reply@localhost",
+    platformBootstrapToken: env.PLATFORM_BOOTSTRAP_TOKEN || "",
     maxVideoBytes: positiveInteger(env.MAX_VIDEO_BYTES || "524288000", "MAX_VIDEO_BYTES"),
     maxProcessingChars: positiveInteger(env.MAX_PROCESSING_CHARS || "100000", "MAX_PROCESSING_CHARS"),
     geminiApiKey: env.GEMINI_API_KEY || "",

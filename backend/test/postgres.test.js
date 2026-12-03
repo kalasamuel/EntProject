@@ -101,3 +101,27 @@ test("Phase 28 migration enforces lesson relationship and published-version inte
   assert.equal(constraints.rows[0].lesson_relationship_trigger, true);
   assert.equal(constraints.rows[0].published_protection, true);
 });
+
+test("Phase 29 migration adds platform and membership management records", { skip: !process.env.DATABASE_URL }, async (t) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  t.after(() => pool.end());
+
+  const migration = await pool.query(
+    "SELECT id FROM schema_migrations WHERE id='013_phase29_auth_management.sql'",
+  );
+  assert.equal(migration.rows.length, 1);
+
+  const table = await pool.query(`
+    SELECT to_regclass('platform_administrators') IS NOT NULL AS exists
+  `);
+  assert.equal(table.rows[0].exists, true);
+
+  const columns = await pool.query(`
+    SELECT column_name
+    FROM information_schema.columns
+    WHERE table_schema='public'
+      AND table_name='organisation_memberships'
+      AND column_name IN ('invitation_id','activated_at','removed_at','suspended_at')
+  `);
+  assert.equal(columns.rows.length, 4);
+});

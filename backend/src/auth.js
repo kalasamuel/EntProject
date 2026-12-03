@@ -4,6 +4,8 @@ import bcrypt from "bcryptjs";
 const SESSION_COOKIE = "edtech_session";
 const CSRF_COOKIE = "edtech_csrf";
 const SESSION_HOURS = 8;
+const LOGIN_ATTEMPT_LIMIT = 5;
+const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 
 function hash(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -41,6 +43,7 @@ export function createAuth({ config, pool, email }) {
   if (!pool) {
     throw new Error("PostgreSQL pool is required for real authentication.");
   }
+  const loginAttempts = new Map();
 
   async function createSession(userId) {
     const rawSession = crypto.randomBytes(32).toString("base64url");
@@ -78,7 +81,11 @@ export function createAuth({ config, pool, email }) {
       FROM organisation_memberships om
       JOIN roles r ON r.id = om.role_id
       WHERE om.user_id = $1 AND om.status = 'active'
-      ORDER BY om.created_at
+      UNION ALL
+      SELECT NULL::uuid,'active','platform_admin'
+      FROM platform_administrators
+      WHERE user_id=$1
+      ORDER BY role
     `, [userId]);
     return result.rows;
   }
@@ -146,10 +153,72 @@ export function createAuth({ config, pool, email }) {
     }
   }
 
+  async function requestEmailVerification(userId) {
+    const result = await pool.query(
+      "SELECT id,email FROM users WHERE id=$1 AND deleted_at IS NULL",
+      [userId],
+    );
+    if (!result.rows.length) {
+      throw Object.assign(new Error("Account not found."), { status: 404, code: "USER_NOT_FOUND" });
+    }
+    const rawToken = crypto.randomBytes(32).toString("base64url");
+    await pool.query(
+      `INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
+       VALUES ($1,$2,now() + interval '24 hours')`,
+      [userId, hash(rawToken)],
+    );
+    await email.send({
+      to: result.rows[0].email,
+      subject: "Verify your EdTech email",
+      text: `Use this email verification token within 24 hours: ${rawToken}`,
+    });
+    return { rawToken: config.nodeEnv === "production" ? undefined : rawToken };
+  }
+
+  async function confirmEmailVerification(token) {
+    if (typeof token !== "string" || token.length < 32) {
+      throw Object.assign(new Error("Verification token is invalid."), { status: 400, code: "INVALID_VERIFICATION_TOKEN" });
+    }
+    const result = await pool.query(`
+      SELECT id,user_id FROM email_verification_tokens
+      WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now()
+      LIMIT 1
+    `, [hash(token)]);
+    if (!result.rows.length) {
+      throw Object.assign(new Error("Verification token is invalid or expired."), { status: 400, code: "INVALID_VERIFICATION_TOKEN" });
+    }
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "UPDATE users SET email_verified_at=now(),updated_at=now() WHERE id=$1",
+        [result.rows[0].user_id],
+      );
+      await client.query(
+        "UPDATE email_verification_tokens SET used_at=now() WHERE id=$1",
+        [result.rows[0].id],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async function login(email, password) {
     email = typeof email === "string" ? email.trim().toLowerCase() : "";
     if (!validateEmail(email) || typeof password !== "string") {
       throw Object.assign(new Error("Invalid credentials."), { status: 401, code: "INVALID_CREDENTIALS" });
+    }
+    const nowMs = Date.now();
+    const attempt = loginAttempts.get(email);
+    if (attempt && attempt.resetAt > nowMs && attempt.count >= LOGIN_ATTEMPT_LIMIT) {
+      throw Object.assign(new Error("Too many login attempts. Try again later."), { status: 429, code: "LOGIN_RATE_LIMITED" });
+    }
+    if (!attempt || attempt.resetAt <= nowMs) {
+      loginAttempts.set(email, { count: 0, resetAt: nowMs + LOGIN_ATTEMPT_WINDOW_MS });
     }
     const result = await pool.query(`
       SELECT id, email, display_name, password_hash, status, failed_login_attempts, locked_until
@@ -158,9 +227,13 @@ export function createAuth({ config, pool, email }) {
     const user = result.rows[0];
     const valid = user && await bcrypt.compare(password, user.password_hash || "");
     if (!user || user.status !== "active" || user.locked_until && new Date(user.locked_until) > new Date()) {
+      const current = loginAttempts.get(email) || { count: 0, resetAt: nowMs + LOGIN_ATTEMPT_WINDOW_MS };
+      loginAttempts.set(email, { count: current.count + 1, resetAt: current.resetAt });
       throw Object.assign(new Error("Invalid credentials."), { status: 401, code: "INVALID_CREDENTIALS" });
     }
     if (!valid) {
+      const current = loginAttempts.get(email) || { count: 0, resetAt: nowMs + LOGIN_ATTEMPT_WINDOW_MS };
+      loginAttempts.set(email, { count: current.count + 1, resetAt: current.resetAt });
       const attempts = (user.failed_login_attempts || 0) + 1;
       await pool.query(`
         UPDATE users
@@ -174,6 +247,7 @@ export function createAuth({ config, pool, email }) {
       "UPDATE users SET failed_login_attempts=0, locked_until=NULL, last_login_at=now() WHERE id=$1",
       [user.id],
     );
+    loginAttempts.delete(email);
     const session = await createSession(user.id);
     const memberships = await getMemberships(user.id);
     return { user: { id: user.id, email: user.email, display_name: user.display_name }, memberships, session };
@@ -188,6 +262,16 @@ export function createAuth({ config, pool, email }) {
         [hash(rawSession)],
       );
     }
+  }
+
+  async function logoutAll(request) {
+    const session = await getSession(request);
+    if (!session) return false;
+    await pool.query(
+      "UPDATE user_sessions SET revoked_at=now(),updated_at=now() WHERE user_id=$1 AND revoked_at IS NULL",
+      [session.user_id],
+    );
+    return true;
   }
 
   async function requestPasswordReset(emailAddress) {
@@ -276,8 +360,11 @@ export function createAuth({ config, pool, email }) {
     getMemberships,
     setSessionCookies,
     register,
+    requestEmailVerification,
+    confirmEmailVerification,
     login,
     logout,
+    logoutAll,
     requestPasswordReset,
     confirmPasswordReset,
     requireMembership,

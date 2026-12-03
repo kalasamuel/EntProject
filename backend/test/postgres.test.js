@@ -73,3 +73,31 @@ test("PostgreSQL transaction rollback restores the lesson count", { skip: !proce
   const after = await pool.query("SELECT count(*)::int AS count FROM lessons");
   assert.equal(after.rows[0].count, before.rows[0].count);
 });
+
+test("Phase 28 migration enforces lesson relationship and published-version integrity", { skip: !process.env.DATABASE_URL }, async (t) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  t.after(() => pool.end());
+
+  const migration = await pool.query(
+    "SELECT id FROM schema_migrations WHERE id='012_phase28_postgres_integrity.sql'",
+  );
+  assert.equal(migration.rows.length, 1);
+
+  const constraints = await pool.query(`
+    SELECT
+      to_regclass('processing_jobs_generation_unique') IS NOT NULL AS generation_unique,
+      to_regclass('generation_versions_job_unique') IS NOT NULL AS generation_version_unique,
+      to_regclass('lesson_versions_published_unique') IS NOT NULL AS published_unique,
+      EXISTS (
+        SELECT 1 FROM pg_proc WHERE proname='enforce_lesson_relationships'
+      ) AS lesson_relationship_trigger,
+      EXISTS (
+        SELECT 1 FROM pg_proc WHERE proname='protect_published_lesson_version'
+      ) AS published_protection
+  `);
+  assert.equal(constraints.rows[0].generation_unique, true);
+  assert.equal(constraints.rows[0].generation_version_unique, true);
+  assert.equal(constraints.rows[0].published_unique, true);
+  assert.equal(constraints.rows[0].lesson_relationship_trigger, true);
+  assert.equal(constraints.rows[0].published_protection, true);
+});

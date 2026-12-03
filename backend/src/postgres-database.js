@@ -1,4 +1,6 @@
 import pg from "pg";
+import crypto from "node:crypto";
+import fs from "node:fs";
 
 const { Pool } = pg;
 
@@ -38,20 +40,69 @@ export function createPostgresDatabase(databaseUrl) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        const moduleResult = await client.query(`
+          SELECT m.id AS module_id,m.course_id,c.organisation_id,c.ownership_type
+          FROM modules m
+          JOIN courses c ON c.id=m.course_id
+          WHERE m.id=$1
+        `, [lesson.moduleId]);
+        if (!moduleResult.rows.length) {
+          throw new Error("A valid course module is required.");
+        }
+        const moduleRow = moduleResult.rows[0];
+        if (lesson.courseId && lesson.courseId !== moduleRow.course_id) {
+          throw new Error("The lesson course does not match the selected module.");
+        }
+
+        let mediaId = null;
+        if (lesson.videoPath) {
+          const bytes = await fs.promises.readFile(lesson.videoPath);
+          const storageKey = `lesson://${lesson.id}/source-video`;
+          const mediaResult = await client.query(`
+            INSERT INTO lesson_media
+              (lesson_id,media_type,storage_key,original_path,content_type,size_bytes,checksum_sha256)
+            VALUES ($1,'video',$2,$3,$4,$5,$6)
+            ON CONFLICT (lesson_id,storage_key) DO UPDATE SET
+              original_path=EXCLUDED.original_path,
+              content_type=EXCLUDED.content_type,
+              size_bytes=EXCLUDED.size_bytes,
+              checksum_sha256=EXCLUDED.checksum_sha256
+            RETURNING id
+          `, [
+            lesson.id,
+            storageKey,
+            lesson.videoPath,
+            lesson.videoPath.toLowerCase().endsWith(".mp4") ? "video/mp4"
+              : lesson.videoPath.toLowerCase().endsWith(".mov") ? "video/quicktime"
+              : "video/webm",
+            bytes.length,
+            crypto.createHash("sha256").update(bytes).digest("hex"),
+          ]);
+          mediaId = mediaResult.rows[0].id;
+        }
+
         const result = await client.query(`
         INSERT INTO lessons
           (id, organisation_id, module_id, course_id, title, description, status, progress,
            progress_message, created_at, updated_at)
-        VALUES ($1, NULL, NULLIF($2::text,'')::uuid, $3, $4, $5, 'queued', 0, 'Queued for processing', $6, $6)
+        VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, 'queued', 0, 'Queued for processing', $7, $7)
         ON CONFLICT (id) DO NOTHING
         RETURNING *
-      `, [lesson.id, lesson.moduleId || "", lesson.courseId || "", lesson.title, lesson.description || "", lesson.createdAt]);
+      `, [
+        lesson.id,
+        moduleRow.ownership_type === "platform" ? (lesson.organisationId || moduleRow.organisation_id) : moduleRow.organisation_id,
+        moduleRow.module_id,
+        moduleRow.course_id,
+        lesson.title,
+        lesson.description || "",
+        lesson.createdAt,
+      ]);
         await client.query(`
           INSERT INTO processing_jobs
-            (lesson_id, status, stage, progress, progress_message, job_type, idempotency_key)
-          VALUES ($1, 'queued', 'queued', 0, 'Queued for processing',
-                  'lesson_generation', $2)
-        `, [lesson.id, `lesson-generation:${lesson.id}`]);
+            (lesson_id, source_media_id, status, stage, progress, progress_message, job_type, idempotency_key)
+          VALUES ($1, $2, 'queued', 'queued', 0, 'Queued for processing',
+                  'lesson_generation', $3)
+        `, [lesson.id, mediaId, `lesson-generation:${lesson.id}`]);
         await client.query("COMMIT");
         return mapLesson(result.rows[0]);
       } catch (error) {
@@ -61,30 +112,42 @@ export function createPostgresDatabase(databaseUrl) {
         client.release();
       }
     },
-    async getLesson(id) {
+    async getLesson(id, options = {}) {
       const result = await pool.query(`
         SELECT l.*, lv.content_json,
                gv.transcript_json, gv.subtitles_json,
-               lm.storage_key AS video_path
+               lm.original_path AS video_path
         FROM lessons l
         LEFT JOIN LATERAL (
-          SELECT content_json
-          FROM lesson_versions WHERE lesson_id = l.id ORDER BY version DESC LIMIT 1
+          SELECT lv.content_json
+          FROM lesson_versions lv
+          WHERE lv.lesson_id=l.id
+            AND ($2::boolean=false OR lv.id=l.published_lesson_version_id)
+            AND ($2::boolean=false OR lv.status='published')
+          ORDER BY
+            CASE WHEN lv.id=l.published_lesson_version_id THEN 0 ELSE 1 END,
+            lv.version DESC
+          LIMIT 1
         ) lv ON true
         LEFT JOIN LATERAL (
           SELECT transcript_json, subtitles_json
           FROM generation_versions gv
           JOIN processing_jobs pj ON pj.id = gv.job_id
           WHERE pj.lesson_id = l.id
+            AND ($2::boolean=false OR pj.lesson_version_id=l.published_lesson_version_id)
           ORDER BY gv.created_at DESC LIMIT 1
         ) gv ON true
         LEFT JOIN LATERAL (
-          SELECT storage_key FROM lesson_media
+          SELECT original_path FROM lesson_media
           WHERE lesson_id = l.id AND media_type = 'video' ORDER BY created_at ASC LIMIT 1
         ) lm ON true
-        WHERE l.id = $1
-      `, [id]);
+        WHERE l.id=$1
+          AND ($2::boolean=false OR (l.status='published' AND l.published_lesson_version_id IS NOT NULL))
+      `, [id, options.publishedOnly === true]);
       return mapLesson(result.rows[0]);
+    },
+    async getPublishedLesson(id) {
+      return this.getLesson(id, { publishedOnly: true });
     },
     async listLessons() {
       const result = await pool.query("SELECT * FROM lessons ORDER BY created_at DESC");
@@ -92,7 +155,14 @@ export function createPostgresDatabase(databaseUrl) {
     },
     async listPublishedLessons() {
       const result = await pool.query(
-        "SELECT * FROM lessons WHERE status = 'published' ORDER BY created_at DESC",
+        `SELECT l.*,lv.content_json
+         FROM lessons l
+         JOIN lesson_versions lv
+           ON lv.id=l.published_lesson_version_id
+          AND lv.lesson_id=l.id
+          AND lv.status='published'
+         WHERE l.status='published'
+         ORDER BY l.updated_at DESC`,
       );
       return result.rows.map(mapLesson);
     },
@@ -133,7 +203,7 @@ export function createPostgresDatabase(databaseUrl) {
             started_at=COALESCE(started_at,now()),
             completed_at=CASE WHEN $2 IN ('failed','processing_complete') THEN now() ELSE completed_at END,
             updated_at=now()
-        WHERE lesson_id=$1
+        WHERE id=(SELECT id FROM processing_jobs WHERE lesson_id=$1 ORDER BY created_at DESC LIMIT 1)
       `, [id,status,failedStage || status,messages[status] || status,error,failedStage]);
     },
     async setProgress(id, progress, message) {
@@ -142,43 +212,75 @@ export function createPostgresDatabase(databaseUrl) {
         [id, progress, message],
       );
       await pool.query(
-        "UPDATE processing_jobs SET progress=$2,progress_message=$3,updated_at=now() WHERE lesson_id=$1",
+        `UPDATE processing_jobs
+         SET progress=$2,progress_message=$3,updated_at=now()
+         WHERE id=(SELECT id FROM processing_jobs WHERE lesson_id=$1 ORDER BY created_at DESC LIMIT 1)`,
         [id,progress,message],
       );
     },
     async saveEnglishTranscript(id, segments) {
       await pool.query(`
-        INSERT INTO lesson_versions (lesson_id, version, content_json)
-        VALUES ($1, 1, $2::jsonb)
-        ON CONFLICT (lesson_id, version) DO UPDATE SET content_json = EXCLUDED.content_json
+        UPDATE lesson_versions lv
+        SET content_json=$2::jsonb
+        WHERE lv.id=(
+          SELECT id FROM lesson_versions
+          WHERE lesson_id=$1 AND status<> 'published'
+          ORDER BY version DESC LIMIT 1
+        )
       `, [id, JSON.stringify({ en: { transcript: segments } })]);
     },
     async saveEnglishLesson(id, lesson) {
       await pool.query(`
-        INSERT INTO lesson_versions (lesson_id, version, content_json)
-        VALUES ($1, 1, $2::jsonb)
-        ON CONFLICT (lesson_id, version) DO UPDATE SET content_json = EXCLUDED.content_json
+        UPDATE lesson_versions lv
+        SET content_json=$2::jsonb
+        WHERE lv.id=(
+          SELECT id FROM lesson_versions
+          WHERE lesson_id=$1 AND status<> 'published'
+          ORDER BY version DESC LIMIT 1
+        )
       `, [id, JSON.stringify({ en: lesson })]);
     },
     async completeLesson(id, content, transcript, subtitles) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        await client.query(`
+        const jobResult = await client.query(
+          "SELECT id FROM processing_jobs WHERE lesson_id=$1 ORDER BY created_at DESC LIMIT 1",
+          [id],
+        );
+        if (!jobResult.rows.length) {
+          throw new Error("The lesson processing job could not be found.");
+        }
+        const jobId = jobResult.rows[0].id;
+        const versionResult = await client.query(`
           INSERT INTO lesson_versions
             (lesson_id, version, status, editorial_status, content_json, provenance_json)
-          VALUES ($1, 1, 'draft', 'pending_educational_review', $2::jsonb,
-                  $3::jsonb)
-          ON CONFLICT (lesson_id, version) DO UPDATE SET
-            content_json = EXCLUDED.content_json,
-            editorial_status = 'pending_educational_review',
-            provenance_json = EXCLUDED.provenance_json
+          SELECT $1, COALESCE(max(version),0)+1,
+                 'draft','pending_educational_review',$2::jsonb,$3::jsonb
+          FROM lesson_versions
+          WHERE lesson_id=$1
+          ON CONFLICT DO NOTHING
+          RETURNING id
         `, [id, JSON.stringify(content), JSON.stringify({
           transcript,
           subtitles,
           source: "gemini-whisper-pipeline",
           generatedAt: new Date().toISOString(),
         })]);
+        let versionId = versionResult.rows[0]?.id;
+        if (!versionId) {
+          const existing = await client.query(
+            "SELECT id FROM lesson_versions WHERE lesson_id=$1 AND editorial_status='pending_educational_review' ORDER BY version DESC LIMIT 1",
+            [id],
+          );
+          versionId = existing.rows[0]?.id;
+          await client.query(`
+            UPDATE lesson_versions
+            SET content_json=$2::jsonb,provenance_json=$3::jsonb,
+                status='draft',editorial_status='pending_educational_review'
+            WHERE id=$1
+          `, [versionId, JSON.stringify(content), JSON.stringify({ transcript, subtitles, source: "gemini-whisper-pipeline", generatedAt: new Date().toISOString() })]);
+        }
         await client.query(`
           UPDATE lessons
           SET status='processing_complete', editorial_status='pending_educational_review',
@@ -192,14 +294,21 @@ export function createPostgresDatabase(databaseUrl) {
           SET status='processing_complete',stage='processing_complete',progress=100,
               progress_message='AI processing complete; pending human review',
               completed_at=now(),retry_eligible=false,updated_at=now()
-          WHERE lesson_id=$1
-        `, [id]);
+          WHERE id=$1
+        `, [jobId]);
         await client.query(`
           INSERT INTO generation_versions
             (job_id, content_json, transcript_json, subtitles_json)
-          SELECT id, $2::jsonb, $3::jsonb, $4::jsonb
-          FROM processing_jobs WHERE lesson_id=$1
-        `, [id, JSON.stringify(content), JSON.stringify(transcript), JSON.stringify(subtitles)]);
+          VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb)
+          ON CONFLICT (job_id) DO UPDATE SET
+              content_json=EXCLUDED.content_json,
+              transcript_json=EXCLUDED.transcript_json,
+              subtitles_json=EXCLUDED.subtitles_json
+        `, [jobId, JSON.stringify(content), JSON.stringify(transcript), JSON.stringify(subtitles)]);
+        await client.query(
+          "UPDATE processing_jobs SET lesson_version_id=$2 WHERE id=$1",
+          [jobId, versionId],
+        );
         await client.query("COMMIT");
       } catch (error) {
         await client.query("ROLLBACK");
@@ -209,17 +318,30 @@ export function createPostgresDatabase(databaseUrl) {
       }
     },
     async updateLesson(id, lesson) {
-      await pool.query(`
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(`
         UPDATE lessons
-        SET title=$2, description=$3, status=$4, updated_at=now()
+        SET title=$2, description=$3,
+            status=CASE WHEN status='published' THEN status ELSE $4 END,
+            updated_at=now()
         WHERE id=$1
-      `, [id, lesson.title, lesson.description, lesson.status]);
-      await pool.query(`
-        INSERT INTO lesson_versions (lesson_id, version, content_json)
-        VALUES ($1, 1, $2::jsonb)
-        ON CONFLICT (lesson_id, version) DO UPDATE SET content_json = EXCLUDED.content_json
-      `, [id, JSON.stringify(lesson.content)]);
-      return this.getLesson(id);
+        `, [id, lesson.title, lesson.description, lesson.status]);
+        await client.query(`
+          INSERT INTO lesson_versions
+            (lesson_id,version,status,editorial_status,content_json)
+          SELECT $1,COALESCE(max(version),0)+1,'draft','draft',$2::jsonb
+          FROM lesson_versions WHERE lesson_id=$1
+        `, [id, JSON.stringify(lesson.content)]);
+        await client.query("COMMIT");
+        return this.getLesson(id);
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
     },
     async close() {
       await pool.end();

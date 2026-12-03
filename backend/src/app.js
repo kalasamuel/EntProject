@@ -3611,6 +3611,44 @@ export function createApp({ config, db, queue, auth, email }) {
       }
 
       try {
+        if (auth) {
+          const moduleResult = await db.pool.query(`
+            SELECT m.id,m.course_id,c.ownership_type,c.organisation_id
+            FROM modules m
+            JOIN courses c ON c.id=m.course_id
+            WHERE m.id=$1
+          `, [metadata.moduleId]);
+          if (!moduleResult.rows.length) {
+            fs.rmSync(request.file.path, { force: true });
+            response.status(400).json({ error: "A valid course module is required." });
+            return;
+          }
+          const moduleRow = moduleResult.rows[0];
+          if (metadata.courseId && metadata.courseId !== moduleRow.course_id) {
+            fs.rmSync(request.file.path, { force: true });
+            response.status(400).json({ error: "The course does not match the selected module." });
+            return;
+          }
+          const platformAdmin = request.auth.memberships.some((membership) =>
+            membership.role === "platform_admin");
+          const organisationAdmin = request.auth.memberships.some((membership) =>
+            membership.role === "organisation_admin"
+            && membership.organisation_id === moduleRow.organisation_id);
+          const organisationInstructor = request.auth.memberships.some((membership) =>
+            membership.role === "instructor"
+            && membership.organisation_id === moduleRow.organisation_id);
+          if (moduleRow.ownership_type !== "platform"
+              && !organisationAdmin && !organisationInstructor) {
+            fs.rmSync(request.file.path, { force: true });
+            response.status(403).json({ error: "The organisation cannot upload to this course." });
+            return;
+          }
+          if (moduleRow.ownership_type === "platform" && !platformAdmin) {
+            fs.rmSync(request.file.path, { force: true });
+            response.status(403).json({ error: "Platform content upload access is required." });
+            return;
+          }
+        }
         const now = new Date().toISOString();
         const lesson = await db.createLesson({
           id: crypto.randomUUID(),
@@ -3760,7 +3798,7 @@ export function createApp({ config, db, queue, auth, email }) {
 
   app.get("/api/learner/lessons/:id", async (request, response, next) => {
     try {
-    const lesson = await db.getLesson(request.params.id);
+    const lesson = await db.getPublishedLesson(request.params.id);
     if (!lesson || lesson.status !== "published") {
       response.status(404).json({ error: "Published lesson not found." });
       return;
@@ -3853,7 +3891,7 @@ export function createApp({ config, db, queue, auth, email }) {
   });
 
   app.get("/api/learner/lessons/:id/video", async (request, response, next) => {
-    const lesson = await db.getLesson(request.params.id);
+    const lesson = await db.getPublishedLesson(request.params.id);
     if (!lesson || lesson.status !== "published") {
       response.status(404).json({ error: "Published lesson not found." });
       return;
@@ -3922,7 +3960,7 @@ export function createApp({ config, db, queue, auth, email }) {
   app.get("/api/learner/lessons/:id/subtitles/:language.vtt", async (request, response, next) => {
     const { id, language } = request.params;
     try {
-    const lesson = await db.getLesson(id);
+    const lesson = await db.getPublishedLesson(id);
     if (!lesson || lesson.status !== "published" || !["en", "lg"].includes(language)) {
       response.status(404).json({ error: "Published subtitle track not found." });
       return;

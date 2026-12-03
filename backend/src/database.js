@@ -111,6 +111,13 @@ export function createDatabase(databasePath) {
     getLesson(id) {
       return mapLesson(selectById.get(id));
     },
+    getPublishedLesson(id) {
+      const lesson = selectById.get(id);
+      if (!lesson || lesson.status !== "published") {
+        return null;
+      }
+      return mapLesson(lesson);
+    },
     listLessons() {
       return selectAll.all().map(mapLesson);
     },

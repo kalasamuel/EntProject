@@ -1,4 +1,4 @@
-# EdTech — Digital Skills in Local Languages
+# EdTech: Digital Skills in Local Languages
 
 The project contains the original static HTML/CSS/JavaScript site and its
 React migration. The original source remains preserved at the repository root
@@ -15,17 +15,26 @@ npm run dev
 ```
 
 The development server serves the 35 legacy page routes, including direct
-`.html` paths. The SPA supports English and Luganda language controls. Its
-existing forms, authentication, exports, and data operations remain local
-demos. The instructor classes page includes a local prototype workflow for
-uploading videos and reviewing generated lessons; it requires the backend to
-be running.
+`.html` paths. The SPA supports English and Luganda language controls.
 
-## Run the instructor lesson workflow
+## Main flows
 
-Set `GEMINI_API_KEY` and `INSTRUCTOR_API_TOKEN` in `backend/.env`; Gemini is
-used for both lesson generation and Luganda translation. Then use separate
-terminals:
+- An organisation signs up from the register page, picks a plan and invites
+  instructors from its settings page. Each invitation has a link that can be
+  copied and shared.
+- An instructor uploads a video with a short description on the classes page.
+  The backend transcribes it, writes lesson sections and a quiz, and translates
+  everything into Luganda. The instructor edits the result, publishes it,
+  creates classes, adds students by email and assigns lessons to classes.
+- A learner sees the lessons assigned to their classes, takes the quiz and gets
+  a score from the server. The instructor sees the scores on the class page.
+
+## Run the app
+
+Set `GEMINI_API_KEY` in `backend/.env`; Gemini is used for both lesson
+generation and Luganda translation. Set `DATABASE_URL` to use PostgreSQL, or
+leave it empty to use SQLite. See [backend/README.md](./backend/README.md).
+Then use separate terminals:
 
 ```powershell
 cd backend
@@ -40,11 +49,8 @@ npm install
 npm run dev
 ```
 
-Open `/pages/instructor/classes.html` and use the “AI lesson studio” form.
 During local development, the Vite server proxies `/api` requests to the
-backend and supplies the instructor token server-side from `backend/.env`;
-the token is not included in the frontend bundle. This is a local prototype,
-not a production authentication setup.
+backend. Sign in with an account to use the instructor and learner pages.
 
 ## Build and test
 

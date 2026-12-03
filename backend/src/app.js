@@ -2573,6 +2573,305 @@ export function createApp({ config, db, queue, auth }) {
       }
     });
 
+    app.post("/api/v1/learning-events", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const eventType = cleanText(request.body?.eventType, 100);
+        const allowedTypes = new Set([
+          "course_enrolled","course_started","lesson_opened","lesson_started",
+          "video_completed","exercise_completed","assessment_attempted",
+          "assessment_passed","lesson_completed","course_completed",
+        ]);
+        if (!eventType || !allowedTypes.has(eventType)) {
+          response.status(400).json({ error:"Unsupported learning event type." });
+          return;
+        }
+        const dedupeKey = cleanText(request.body?.dedupeKey, 200);
+        if (dedupeKey) {
+          const existing = await db.pool.query(
+            "SELECT id FROM learning_events WHERE dedupe_key=$1",
+            [dedupeKey],
+          );
+          if (existing.rows.length) {
+            response.status(200).json({ duplicate:true });
+            return;
+          }
+        }
+        const result = await db.pool.query(`
+          INSERT INTO learning_events
+            (learner_id,organisation_id,course_id,module_id,lesson_id,
+             lesson_version_id,assessment_attempt_id,event_type,dedupe_key,payload_json)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)
+          RETURNING *
+        `, [
+          session.user_id,
+          request.body?.organisationId || null,
+          request.body?.courseId || null,
+          request.body?.moduleId || null,
+          request.body?.lessonId || null,
+          request.body?.lessonVersionId || null,
+          request.body?.assessmentAttemptId || null,
+          eventType,
+          dedupeKey,
+          JSON.stringify(request.body?.payload || {}),
+        ]);
+        if (!result.rows.length) {
+          response.status(200).json({ duplicate:true });
+          return;
+        }
+        response.status(201).json({ event:result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/analytics/learner/me", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const [courseProgress, lessonProgress, assessmentResults, competencies, activity] =
+          await Promise.all([
+            db.pool.query(`
+              SELECT c.id,c.title,cp.progress,cp.status,cp.completed_at
+              FROM course_progress cp
+              JOIN courses c ON c.id=cp.course_id
+              WHERE cp.learner_id=$1
+              ORDER BY cp.last_activity_at DESC NULLS LAST
+            `, [session.user_id]),
+            db.pool.query(`
+              SELECT l.id,l.title,lp.progress,lp.status,lp.completed_at,lp.last_activity_at
+              FROM lesson_progress lp
+              JOIN lessons l ON l.id=lp.lesson_id
+              WHERE lp.learner_id=$1
+              ORDER BY lp.last_activity_at DESC NULLS LAST
+            `, [session.user_id]),
+            db.pool.query(`
+              SELECT ar.percentage,ar.passed,ar.calculated_at
+              FROM assessment_results ar
+              JOIN assessment_attempts aa ON aa.id=ar.attempt_id
+              WHERE aa.learner_id=$1
+              ORDER BY ar.calculated_at DESC
+              LIMIT 20
+            `, [session.user_id]),
+            db.pool.query(`
+              SELECT lc.status,lc.level,lc.verified_at,co.title,co.code
+              FROM learner_competencies lc
+              JOIN competencies co ON co.id=lc.competency_id
+              WHERE lc.learner_id=$1
+              ORDER BY lc.updated_at DESC
+            `, [session.user_id]),
+            db.pool.query(`
+              SELECT event_type,payload_json,occurred_at
+              FROM learning_events
+              WHERE learner_id=$1
+              ORDER BY occurred_at DESC
+              LIMIT 50
+            `, [session.user_id]),
+          ]);
+        response.json({
+          courseProgress:courseProgress.rows,
+          lessonProgress:lessonProgress.rows,
+          assessmentResults:assessmentResults.rows,
+          competencies:competencies.rows,
+          recentActivity:activity.rows,
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/analytics/instructor/cohorts", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const result = await db.pool.query(`
+          SELECT c.id,c.title,c.status,c.organisation_id,
+                 p.title AS programme_title,
+                 count(DISTINCT e.learner_id) FILTER (WHERE e.status='active')::int AS learner_count,
+                 round(avg(cp.progress),2) AS average_progress
+          FROM cohorts c
+          JOIN cohort_instructors ci ON ci.cohort_id=c.id
+          JOIN programmes p ON p.id=c.programme_id
+          LEFT JOIN enrolments e ON e.cohort_id=c.id
+          LEFT JOIN course_progress cp
+            ON cp.learner_id=e.learner_id
+           AND cp.course_id IN (
+             SELECT pc.course_id FROM programme_courses pc
+             WHERE pc.programme_id=p.id
+           )
+          WHERE ci.user_id=$1
+          GROUP BY c.id,c.title,c.status,c.organisation_id,p.title
+          ORDER BY c.created_at DESC
+        `, [session.user_id]);
+        response.json({ cohorts:result.rows });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/analytics/organisation/:organisationId", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const organisationId = request.params.organisationId;
+        if (!canManageOrg(session,organisationId) &&
+            !session.memberships.some((membership)=>membership.organisation_id===organisationId &&
+              membership.role==="instructor")) {
+          response.status(403).json({ error:"Organisation analytics access is required." });
+          return;
+        }
+        const [learners, activeLearners, completions, passRate, cohorts] = await Promise.all([
+          db.pool.query(`
+            SELECT count(DISTINCT learner_id)::int AS total
+            FROM enrolments WHERE organisation_id=$1
+          `, [organisationId]),
+          db.pool.query(`
+            SELECT count(DISTINCT learner_id)::int AS total
+            FROM enrolments
+            WHERE organisation_id=$1 AND status='active'
+          `, [organisationId]),
+          db.pool.query(`
+            SELECT count(DISTINCT learner_id)::int AS total
+            FROM course_progress cp
+            JOIN courses c ON c.id=cp.course_id
+            WHERE cp.status='completed'
+              AND c.organisation_id=$1
+          `, [organisationId]),
+          db.pool.query(`
+            SELECT coalesce(round(avg(CASE WHEN ar.passed THEN 100 ELSE 0 END),2),0) AS pass_rate
+            FROM assessment_results ar
+            JOIN assessment_attempts aa ON aa.id=ar.attempt_id
+            JOIN users u ON u.id=aa.learner_id
+            JOIN organisation_memberships om ON om.user_id=u.id
+            WHERE om.organisation_id=$1
+          `, [organisationId]),
+          db.pool.query(`
+            SELECT c.id,c.title,
+                   count(DISTINCT e.learner_id) FILTER (WHERE e.status='active')::int AS learner_count,
+                   round(avg(cp.progress),2) AS average_progress
+            FROM cohorts c
+            LEFT JOIN enrolments e ON e.cohort_id=c.id
+            LEFT JOIN course_progress cp ON cp.learner_id=e.learner_id
+            WHERE c.organisation_id=$1
+            GROUP BY c.id,c.title
+            ORDER BY c.title
+          `, [organisationId]),
+        ]);
+        response.json({
+          metrics:{
+            totalEnrolledLearners:learners.rows[0].total,
+            activeLearners:activeLearners.rows[0].total,
+            completedLearners:completions.rows[0].total,
+            assessmentPassRate:Number(passRate.rows[0].pass_rate),
+          },
+          cohorts:cohorts.rows,
+          definitions:{
+            completionRate:"Learners with completed course_progress divided by eligible active enrolments.",
+            activeLearner:"Distinct learner with enrolment status active.",
+            assessmentPassRate:"Average passed=100, failed=0 across recorded assessment attempts.",
+          },
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/competencies/:competencyId/learner/:learnerId/evidence", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const authorised = session.memberships.some((membership)=>
+          ["instructor","organisation_admin","platform_admin"].includes(membership.role),
+        );
+        if (!authorised) {
+          response.status(403).json({ error:"Competency evidence authority is required." });
+          return;
+        }
+        const competency = await db.pool.query("SELECT * FROM competencies WHERE id=$1",[request.params.competencyId]);
+        if (!competency.rows.length) {
+          response.status(404).json({ error:"Competency not found." });
+          return;
+        }
+        const status = ["demonstrated","partially_demonstrated","not_demonstrated"].includes(request.body?.status)
+          ? request.body.status
+          : "not_demonstrated";
+        const level = Number(request.body?.level);
+        if (!Number.isInteger(level)||level<0||level>5) {
+          response.status(400).json({ error:"Competency level must be an integer from 0 to 5." });
+          return;
+        }
+        const result = await db.pool.query(`
+          INSERT INTO learner_competencies
+            (learner_id,competency_id,level,evidence_json,evidence_type,
+             evidence_reference,demonstrated_at,status,verified_at)
+          VALUES ($1,$2,$3,$4::jsonb,$5,$6,
+                  CASE WHEN $7='demonstrated' THEN now() ELSE NULL END,$7,
+                  CASE WHEN $7='demonstrated' THEN now() ELSE NULL END)
+          ON CONFLICT (learner_id,competency_id) DO UPDATE SET
+            level=EXCLUDED.level,
+            evidence_json=EXCLUDED.evidence_json,
+            evidence_type=EXCLUDED.evidence_type,
+            evidence_reference=EXCLUDED.evidence_reference,
+            demonstrated_at=EXCLUDED.demonstrated_at,
+            status=EXCLUDED.status,
+            verified_at=EXCLUDED.verified_at,
+            updated_at=now()
+          RETURNING *
+        `, [
+          request.params.learnerId,
+          request.params.competencyId,
+          level,
+          JSON.stringify(request.body?.evidence || {}),
+          cleanText(request.body?.evidenceType,100) || "practical",
+          request.body?.evidenceReference || null,
+          status,
+        ]);
+        response.status(201).json({ competency:result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/reports/organisation/:organisationId/learners.csv", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const organisationId=request.params.organisationId;
+        if (!canManageOrg(session,organisationId)) {
+          response.status(403).json({ error:"Organisation report access is required." });
+          return;
+        }
+        const result=await db.pool.query(`
+          SELECT u.display_name,u.email,e.status AS enrolment_status,
+                 c.title AS course_title,coalesce(cp.progress,0) AS progress
+          FROM enrolments e
+          JOIN users u ON u.id=e.learner_id
+          LEFT JOIN LATERAL (
+            SELECT pc.course_id FROM programme_courses pc
+            WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
+          ) pc ON true
+          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,pc.course_id)
+          LEFT JOIN course_progress cp ON cp.learner_id=e.learner_id AND cp.course_id=c.id
+          WHERE e.organisation_id=$1
+          ORDER BY u.display_name,c.title
+        `,[organisationId]);
+        const escape=(value)=>`"${String(value??"").replace(/"/g,'""')}"`;
+        const lines=[
+          ["Name","Email","Enrolment Status","Course","Progress"].map(escape).join(","),
+          ...result.rows.map((row)=>[
+            row.display_name,row.email,row.enrolment_status,
+            row.course_title,row.progress,
+          ].map(escape).join(",")),
+        ];
+        response.setHeader("Content-Type","text/csv; charset=utf-8");
+        response.setHeader("Content-Disposition",`attachment; filename="organisation-${organisationId}-learners.csv"`);
+        response.send(lines.join("\n"));
+      } catch (error) {
+        next(error);
+      }
+    });
+
   app.post("/api/instructor/lessons", requireInstructor, (request, response, next) => {
     parseUpload(request, response, async (uploadError) => {
       if (uploadError) {

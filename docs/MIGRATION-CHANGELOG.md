@@ -328,3 +328,14 @@ Significant React migration decisions and source adjustments are recorded here.
 - Ensured correct-answer flags are excluded from learner attempt payloads.
 - Added practical submission and instructor rubric review endpoints.
 - Replaced the assessment demo flow with API-backed attempt and server-result handling.
+
+## Phase 21 — Learning progress, competencies and analytics
+
+- Added migration `008_progress_analytics.sql` for unique learning events,
+  first-access/completion provenance, competency evidence, and analytics indexes.
+- Added learner, instructor, and organisation analytics APIs.
+- Added de-duplicated course/lesson/assessment event recording.
+- Added organisation-specific learner CSV export with permission checks.
+- Added competency evidence recording by authorised instructors and administrators.
+- Documented completion, active learner, and assessment pass-rate metric definitions.
+- Connected assigned-cohort analytics and organisation report cards/exports.

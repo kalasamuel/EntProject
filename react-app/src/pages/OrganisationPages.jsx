@@ -247,7 +247,7 @@ export function ProgrammesPage({ currentPath }) {
             </h1>
             <p>Organise courses around the learners and communities you support.</p>
           </div>
-          <button className="btn btn-primary" type="button">
+          <button className="btn btn-primary" type="button" onClick={exportReport}>
             Create programme
           </button>
         </div>
@@ -481,6 +481,34 @@ export function LearnersPage({ currentPath }) {
 }
 
 export function ReportsPage({ currentPath }) {
+  const [organisationId, setOrganisationId] = useState("");
+  const [report, setReport] = useState(null);
+
+  useEffect(() => {
+    let active=true;
+    async function load() {
+      try {
+        const organisationResponse=await fetch("/api/v1/organisations",{credentials:"include"});
+        if(!organisationResponse.ok) return;
+        const organisations=await organisationResponse.json();
+        const organisation=organisations.organisations?.[0];
+        if(!organisation) return;
+        setOrganisationId(organisation.id);
+        const reportResponse=await fetch(`/api/v1/analytics/organisation/${organisation.id}`,{credentials:"include"});
+        if(!reportResponse.ok) return;
+        const reportPayload=await reportResponse.json();
+        if(active) setReport(reportPayload);
+      } catch {}
+    }
+    load();
+    return ()=>{active=false};
+  },[]);
+
+  function exportReport() {
+    if (!organisationId) return;
+    window.location.href=`/api/v1/reports/organisation/${organisationId}/learners.csv`;
+  }
+
   return (
     <OrganisationLayout currentPath={currentPath}>
       <main className="page-main">
@@ -519,8 +547,8 @@ export function ReportsPage({ currentPath }) {
         <section className="report-grid">
           <article className="card report-card card-yellow">
             <span className="eyebrow">Enrolment</span>
-            <h2>86 learners enrolled</h2>
-            <p>Across 6 active and completed cohorts.</p>
+            <h2>{report?.metrics?.totalEnrolledLearners ?? 0} learners enrolled</h2>
+            <p>Across organisation-specific active and completed enrolments.</p>
             <div className="progress">
               <div className="progress-value" style={{ width: "76%" }} />
             </div>
@@ -528,7 +556,7 @@ export function ReportsPage({ currentPath }) {
 
           <article className="card report-card card-blue">
             <span className="eyebrow">Course completion</span>
-            <h2>64% completion</h2>
+            <h2>{report?.metrics?.activeLearners ? `${report.metrics.completedLearners} completed` : "0 completed"}</h2>
             <p>Completion is measured against enrolled programme learners.</p>
             <div className="progress">
               <div className="progress-value" style={{ width: "64%" }} />
@@ -537,7 +565,7 @@ export function ReportsPage({ currentPath }) {
 
           <article className="card report-card">
             <span className="eyebrow">Assessment outcomes</span>
-            <h2>82% average</h2>
+            <h2>{report?.metrics?.assessmentPassRate ?? 0}% pass rate</h2>
             <p>Assessment results across available checkpoints.</p>
             <div className="progress">
               <div className="progress-value" style={{ width: "82%" }} />

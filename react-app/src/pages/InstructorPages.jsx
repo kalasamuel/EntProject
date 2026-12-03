@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { InstructorHeader } from "../components/SiteHeaders.jsx";
@@ -167,15 +167,38 @@ export function DashboardPage({ currentPath }) {
 
 export function ClassesPage({ currentPath }) {
   const [filter, setFilter] = useState("");
+  const [apiCohorts, setApiCohorts] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/analytics/instructor/cohorts", { credentials: "include" })
+      .then((response) => response.ok ? response.json() : { cohorts: [] })
+      .then((payload) => {
+        if (active) setApiCohorts(payload.cohorts || []);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const classes = useMemo(
-    () => [
+    () => apiCohorts.length > 0
+      ? apiCohorts.map((cohort, index) => ({
+        id: cohort.id,
+        status: cohort.status,
+        tone: index % 2 === 0 ? "card-yellow" : "card-blue",
+        title: cohort.title,
+        meta: `${cohort.programme_title || "Programme"} · ${cohort.learner_count || 0} learners`,
+        course: cohort.programme_title || "Assigned programme",
+        progress: Number(cohort.average_progress || 0),
+        button: "btn btn-primary",
+      }))
+      : [
       { id: "active-1", status: "active", tone: "card-yellow", title: "Kasubi Digital Starters", meta: "Cohort 2026-A · 24 learners", course: "Digital Foundations", progress: 68, button: "btn btn-primary" },
       { id: "active-2", status: "active", tone: "card-blue", title: "Community Cohort A", meta: "Cohort 2026-B · 31 learners", course: "Computer Basics", progress: 52, button: "btn btn-primary" },
       { id: "completed-1", status: "completed", tone: "", title: "Library Skills Group", meta: "Cohort 2025-C · 13 learners", course: "Digital Foundations", progress: 100, button: "btn btn-secondary" },
       { id: "upcoming-1", status: "upcoming", tone: "card-yellow", title: "New Centre Intake", meta: "Cohort 2027-A · 18 learners", course: "Digital Safety", progress: 0, button: "btn btn-secondary" },
     ],
-    [],
+    [apiCohorts],
   );
 
   const visibleClasses = filter

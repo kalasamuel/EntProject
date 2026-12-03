@@ -78,6 +78,7 @@ and 36 recognized route URLs when counting that alias.
 | 18 | AI lesson-generation workflow | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 19 | Learner enrolment and course delivery | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 20 | Assessments and competency evaluation | IMPLEMENTED AND VERIFIED — awaiting user approval |
+| 21 | Learning progress, competencies and analytics | IMPLEMENTED AND VERIFIED — awaiting user approval |
 
 ## Verification evidence
 

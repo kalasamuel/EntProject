@@ -29,16 +29,16 @@ async function readResponse(response) {
   if (!response.ok) {
     throw new Error(payload.error || `Request failed (${response.status}).`);
   }
-
-  function csrfHeaders(headers = {}) {
-    const csrfCookie = document.cookie
-      .split("; ")
-      .find((cookie) => cookie.startsWith("edtech_csrf="));
-    return csrfCookie
-      ? { ...headers, "X-CSRF-Token": decodeURIComponent(csrfCookie.split("=")[1]) }
-      : headers;
-  }
   return payload;
+}
+
+function csrfHeaders(headers = {}) {
+  const csrfCookie = document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith("edtech_csrf="));
+  return csrfCookie
+    ? { ...headers, "X-CSRF-Token": decodeURIComponent(csrfCookie.split("=")[1]) }
+    : headers;
 }
 
 function formatDate(value) {

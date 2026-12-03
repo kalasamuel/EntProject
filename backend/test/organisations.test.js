@@ -104,3 +104,16 @@ testOnBackends("plan changes are refused when current usage exceeds the new limi
   });
   assert.equal(forbidden.status, 403);
 });
+
+testOnBackends("the current session lists the user's organisations", async (_t, { startBackend }) => {
+  const { baseUrl } = await startBackend();
+  assert.equal((await fetch(`${baseUrl}/api/v1/auth/session`)).status, 401);
+  const signup = await registerOrganisation(baseUrl, signupBody({ organisationName: "Gulu Learning Hub" }));
+  const session = await (await fetch(`${baseUrl}/api/v1/auth/session`, { headers: signup.headers })).json();
+  assert.equal(session.user.name, "Grace Admin");
+  assert.deepEqual(session.memberships, [{
+    organisationId: signup.payload.organisation.id,
+    organisationName: "Gulu Learning Hub",
+    role: "organisation_admin",
+  }]);
+});

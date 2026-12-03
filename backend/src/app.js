@@ -11,6 +11,7 @@ import { registerInvitationRoutes } from "./routes/invitations.js";
 import { createInvitations } from "./invitations.js";
 import { classInvitationAcceptHook, registerClassRoutes } from "./routes/classes.js";
 import { registerLearnerLessonRoutes } from "./routes/learner-lessons.js";
+import { registerSessionRoutes } from "./routes/session.js";
 import { createQuizAttempts } from "./learner-lessons.js";
 import {
   canTeachLesson,
@@ -187,6 +188,7 @@ export function createApp({ config, db, queue, auth, email }) {
 
   const plans = createPlans(db.pool);
   const billing = createBillingProvider(config);
+  registerSessionRoutes(app, { auth });
   registerOrganisationRoutes(app, { db, auth, plans, billing });
   const invitations = createInvitations({ pool: db.pool, email, config, plans });
   registerInvitationRoutes(app, { db, auth, invitations, acceptHooks: [classInvitationAcceptHook] });

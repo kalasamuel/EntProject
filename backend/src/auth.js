@@ -77,12 +77,13 @@ export function createAuth({ config, pool, email }) {
   async function getMemberships(userId) {
     const result = await pool.query(`
       SELECT om.organisation_id, om.status AS membership_status,
-             r.name AS role
+             r.name AS role, o.name AS organisation_name
       FROM organisation_memberships om
       JOIN roles r ON r.id = om.role_id
+      JOIN organisations o ON o.id = om.organisation_id
       WHERE om.user_id = $1 AND om.status = 'active'
       UNION ALL
-      SELECT NULL::uuid,'active','platform_admin'
+      SELECT NULL::uuid,'active','platform_admin',NULL
       FROM platform_administrators
       WHERE user_id=$1
       ORDER BY role

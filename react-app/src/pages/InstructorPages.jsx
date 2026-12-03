@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import CopyLinkField from "../components/CopyLinkField.jsx";
+import { apiRequest, organisationsWithRole, useSession } from "../lib/api.js";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { InstructorHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
@@ -166,44 +168,62 @@ export function DashboardPage({ currentPath }) {
 }
 
 export function ClassesPage({ currentPath }) {
-  const [filter, setFilter] = useState("");
-  const [apiCohorts, setApiCohorts] = useState([]);
+  const session = useSession();
+  const [filter, setFilter] = useState("active");
+  const [classes, setClasses] = useState([]);
+  const [cohorts, setCohorts] = useState([]);
+  const [version, setVersion] = useState(0);
+  const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
+  const reload = () => setVersion((current) => current + 1);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/v1/classes?includeArchived=true")
+      .then((payload) => active && setClasses(payload.classes || []))
+      .catch((requestError) => active && requestError.status !== 401 && setError(requestError.message));
+    return () => { active = false; };
+  }, [version]);
 
   useEffect(() => {
     let active = true;
     fetch("/api/v1/analytics/instructor/cohorts", { credentials: "include" })
       .then((response) => response.ok ? response.json() : { cohorts: [] })
       .then((payload) => {
-        if (active) setApiCohorts(payload.cohorts || []);
+        if (active) setCohorts(payload.cohorts || []);
       })
       .catch(() => {});
     return () => { active = false; };
   }, []);
 
-  const classes = useMemo(
-    () => apiCohorts.length > 0
-      ? apiCohorts.map((cohort, index) => ({
-        id: cohort.id,
-        status: cohort.status,
-        tone: index % 2 === 0 ? "card-yellow" : "card-blue",
-        title: cohort.title,
-        meta: `${cohort.programme_title || "Programme"} · ${cohort.learner_count || 0} learners`,
-        course: cohort.programme_title || "Assigned programme",
-        progress: Number(cohort.average_progress || 0),
-        button: "btn btn-primary",
-      }))
-      : [
-      { id: "active-1", status: "active", tone: "card-yellow", title: "Kasubi Digital Starters", meta: "Cohort 2026-A · 24 learners", course: "Digital Foundations", progress: 68, button: "btn btn-primary" },
-      { id: "active-2", status: "active", tone: "card-blue", title: "Community Cohort A", meta: "Cohort 2026-B · 31 learners", course: "Computer Basics", progress: 52, button: "btn btn-primary" },
-      { id: "completed-1", status: "completed", tone: "", title: "Library Skills Group", meta: "Cohort 2025-C · 13 learners", course: "Digital Foundations", progress: 100, button: "btn btn-secondary" },
-      { id: "upcoming-1", status: "upcoming", tone: "card-yellow", title: "New Centre Intake", meta: "Cohort 2027-A · 18 learners", course: "Digital Safety", progress: 0, button: "btn btn-secondary" },
-    ],
-    [apiCohorts],
-  );
+  const organisations = organisationsWithRole(session.memberships, ["instructor", "organisation_admin"]);
 
-  const visibleClasses = filter
-    ? classes.filter((item) => item.status === filter)
-    : classes;
+  async function createClass(event) {
+    event.preventDefault();
+    setError("");
+    setCreating(true);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    try {
+      await apiRequest("/api/v1/classes", {
+        method: "POST",
+        body: {
+          title: form.get("title"),
+          description: form.get("description"),
+          organisationId: form.get("organisationId") || undefined,
+        },
+      });
+      formElement.reset();
+      reload();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  const activeClasses = classes.filter((item) => item.status === "active");
+  const visibleClasses = filter ? classes.filter((item) => item.status === filter) : classes;
 
   return (
     <InstructorLayout currentPath={currentPath}>
@@ -214,7 +234,7 @@ export function ClassesPage({ currentPath }) {
             <h1>
               My <span className="text-purple">Classes</span>
             </h1>
-            <p>See the cohorts and courses you are supporting.</p>
+            <p>Create classes, invite students and share lessons with them.</p>
           </div>
           <select
             className="select-control"
@@ -225,166 +245,392 @@ export function ClassesPage({ currentPath }) {
           >
             <option value="">All classes</option>
             <option value="active">Active</option>
-            <option value="completed">Completed</option>
-            <option value="upcoming">Upcoming</option>
+            <option value="archived">Archived</option>
           </select>
         </div>
 
-        <InstructorLessonWorkflow />
+        {session.status === "signed-out" && (
+          <p className="card" role="alert">
+            Please <Link to="/pages/auth/login.html">sign in</Link> to manage your classes.
+          </p>
+        )}
+
+        <section className="card section" aria-labelledby="new-class-heading">
+          <h2 id="new-class-heading">Create a class</h2>
+          <form onSubmit={createClass}>
+            <div className="form-field">
+              <label className="form-label" htmlFor="class-title">Class name</label>
+              <input className="form-control" id="class-title" name="title" minLength="2" maxLength="120" required />
+            </div>
+            <div className="form-field">
+              <label className="form-label" htmlFor="class-description">Description (optional)</label>
+              <textarea className="form-control" id="class-description" name="description" maxLength="2000" />
+            </div>
+            {organisations.length > 1 && (
+              <div className="form-field">
+                <label className="form-label" htmlFor="class-organisation">Organisation</label>
+                <select className="select-control" id="class-organisation" name="organisationId" required>
+                  {organisations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </div>
+            )}
+            {error && <p className="form-status" role="alert">{error}</p>}
+            <button className="btn btn-primary" type="submit" disabled={creating}>
+              {creating ? "Creating..." : "Create class"}
+            </button>
+          </form>
+        </section>
 
         <div className="instructor-grid">
-          {visibleClasses.map((item) => (
+          {visibleClasses.map((item, index) => (
             <article
               key={item.id}
-              className={`card class-card ${item.tone}`}
+              className={`card class-card ${index % 2 === 0 ? "card-yellow" : "card-blue"}`}
               data-class-card
               data-status={item.status}
             >
-              <span className="tag">
-                {item.status === "active"
-                  ? "Active"
-                  : item.status === "completed"
-                    ? "Completed"
-                    : "Upcoming"}
-              </span>
+              <span className="tag">{item.status === "active" ? "Active" : "Archived"}</span>
               <h2>{item.title}</h2>
-              <p>{item.meta}</p>
-              <p>{item.course}</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: `${item.progress}%` }} />
-              </div>
-              <Link className={item.button} to="/pages/instructor/class-detail.html">
+              <p>
+                {item.studentCount} student{item.studentCount === 1 ? "" : "s"}
+                {item.invitedCount > 0 ? `, ${item.invitedCount} invited` : ""}
+              </p>
+              <p>{item.lessonCount} lesson{item.lessonCount === 1 ? "" : "s"} assigned</p>
+              <Link className="btn btn-primary" to={`/pages/instructor/class-detail.html?id=${encodeURIComponent(item.id)}`}>
                 View details
               </Link>
             </article>
           ))}
+          {session.status === "signed-in" && visibleClasses.length === 0 && (
+            <p className="card">No classes here yet. Create one above to start inviting students.</p>
+          )}
         </div>
+
+        <InstructorLessonWorkflow classes={activeClasses} onAssigned={reload} />
+
+        {cohorts.length > 0 && (
+          <section className="section">
+            <div className="section-title">
+              <span className="eyebrow">Programmes</span>
+              <h2>Programme cohorts</h2>
+            </div>
+            <div className="instructor-grid">
+              {cohorts.map((cohort) => (
+                <article key={cohort.id} className="card class-card" data-status={cohort.status}>
+                  <span className="tag">{cohort.status}</span>
+                  <h2>{cohort.title}</h2>
+                  <p>{cohort.programme_title || "Programme"}, {cohort.learner_count || 0} learners</p>
+                  <div className="progress">
+                    <div className="progress-value" style={{ width: `${Number(cohort.average_progress || 0)}%` }} />
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
       </main>
     </InstructorLayout>
   );
 }
 
+function averageScore(students, lessonId) {
+  const scores = students
+    .map((student) => (lessonId ? student.scores[lessonId] : null) ?? null)
+    .filter(Boolean)
+    .map((score) => score.bestPercentage);
+  return scores.length ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length) : null;
+}
+
 export function ClassDetailPage({ currentPath }) {
-  const handleExport = () => {
-    const csv = "Learner,Progress,Assessment\nDemo learner,64%,86%\n";
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
+  const [searchParams] = useSearchParams();
+  const classId = searchParams.get("id");
+  const [detail, setDetail] = useState(null);
+  const [results, setResults] = useState(null);
+  const [lessons, setLessons] = useState([]);
+  const [inviteResults, setInviteResults] = useState([]);
+  const [message, setMessage] = useState({ type: "", text: "" });
+  const [version, setVersion] = useState(0);
+  const [sending, setSending] = useState(false);
+  const reload = () => setVersion((current) => current + 1);
+
+  useEffect(() => {
+    if (!classId) return undefined;
+    let active = true;
+    Promise.all([
+      apiRequest(`/api/v1/classes/${encodeURIComponent(classId)}`),
+      apiRequest(`/api/v1/classes/${encodeURIComponent(classId)}/results`),
+      apiRequest("/api/instructor/lessons"),
+    ]).then(([classPayload, resultPayload, lessonPayload]) => {
+      if (!active) return;
+      setDetail(classPayload.class);
+      setResults(resultPayload);
+      setLessons(lessonPayload.lessons || []);
+    }).catch((requestError) => active && setMessage({ type: "error", text: requestError.message }));
+    return () => { active = false; };
+  }, [classId, version]);
+
+  async function run(action, success) {
+    setMessage({ type: "", text: "" });
+    try {
+      await action();
+      if (success) setMessage({ type: "status", text: success });
+      reload();
+    } catch (requestError) {
+      setMessage({ type: "error", text: requestError.message });
+    }
+  }
+
+  async function addStudents(event) {
+    event.preventDefault();
+    setSending(true);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setMessage({ type: "", text: "" });
+    try {
+      const payload = await apiRequest(`/api/v1/classes/${classId}/students`, {
+        method: "POST",
+        body: { emails: [form.get("emails")] },
+      });
+      setInviteResults(payload.results);
+      formElement.reset();
+    } catch (requestError) {
+      if (requestError.payload?.results) setInviteResults(requestError.payload.results);
+      else setMessage({ type: "error", text: requestError.message });
+    } finally {
+      setSending(false);
+      reload();
+    }
+  }
+
+  function exportResults() {
+    if (!results) return;
+    const escape = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const header = ["Student", "Email", ...results.lessons.map((lesson) => lesson.title)];
+    const rows = results.students.map((student) => [
+      student.name,
+      student.email,
+      ...results.lessons.map((lesson) => {
+        const score = student.scores[lesson.id];
+        return score ? `${score.bestPercentage}%` : "";
+      }),
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(escape).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "edtech-demo-report.csv";
+    link.download = `${detail.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-results.csv`;
     link.click();
     URL.revokeObjectURL(url);
-  };
+  }
+
+  if (!classId) {
+    return (
+      <InstructorLayout currentPath={currentPath}>
+        <main className="page-main">
+          <h1>Class details</h1>
+          <p>Choose a class from <Link to="/pages/instructor/classes.html">My Classes</Link> to see its students and lessons.</p>
+        </main>
+      </InstructorLayout>
+    );
+  }
+
+  const assignedIds = new Set(detail?.lessons.map((lesson) => lesson.id));
+  const assignable = lessons.filter((lesson) =>
+    !assignedIds.has(lesson.id) && ["processing_complete", "published", "unpublished"].includes(lesson.status));
+  const students = results?.students || [];
+  const classAverage = (() => {
+    const values = students.flatMap((student) => Object.values(student.scores).filter(Boolean).map((score) => score.bestPercentage));
+    return values.length ? `${Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)}%` : "No scores yet";
+  })();
 
   return (
     <InstructorLayout currentPath={currentPath}>
       <main className="page-main">
-        <div className="instructor-top">
-          <div>
-            <span className="eyebrow">Cohort 2026-A · 24 learners</span>
-            <h1>
-              Kasubi <span className="text-purple">Digital Starters</span>
-            </h1>
-            <p>Digital Foundations · Instructor view</p>
-          </div>
-          <div className="cluster">
-            <button className="btn btn-secondary" type="button">
-              Assign course
-            </button>
-            <Link className="btn btn-primary" to="/pages/instructor/reports.html">
-              View report
-            </Link>
-          </div>
-        </div>
-
-        <section className="summary-grid">
-          <SummaryCard title="Total learners" value="24" tone="purple" />
-          <SummaryCard title="Active learners" value="19" tone="yellow" />
-          <SummaryCard title="Course completion" value="68%" tone="blue" />
-          <SummaryCard title="Assessment average" value="82%" tone="orange" />
-        </section>
-
-        <section className="section">
-          <div className="table-wrap">
-            <table className="data-table instructor-table">
-              <caption className="sr-only">Learners in Kasubi Digital Starters</caption>
-              <thead>
-                <tr>
-                  <th>Learner</th>
-                  <th>Status</th>
-                  <th>Progress</th>
-                  <th>Assessment</th>
-                  <th>Last activity</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Alex N.</td>
-                  <td><span className="tag">Active</span></td>
-                  <td>72%</td>
-                  <td>86%</td>
-                  <td>Today</td>
-                  <td>
-                    <Link className="btn btn-secondary" to="/pages/instructor/learner-detail.html">
-                      View
-                    </Link>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Demo learner B.</td>
-                  <td><span className="tag">Active</span></td>
-                  <td>48%</td>
-                  <td>Needs review</td>
-                  <td>3 days ago</td>
-                  <td>
-                    <Link className="btn btn-secondary" to="/pages/instructor/learner-detail.html">
-                      View
-                    </Link>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Demo learner C.</td>
-                  <td><span className="tag">Active</span></td>
-                  <td>84%</td>
-                  <td>91%</td>
-                  <td>Yesterday</td>
-                  <td>
-                    <Link className="btn btn-secondary" to="/pages/instructor/learner-detail.html">
-                      View
-                    </Link>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="section two-column">
-          <div>
-            <span className="eyebrow">Class activity</span>
-            <h2>Recent updates</h2>
-            <div className="activity-list">
-              <div className="activity-item">
-                <i className="fas fa-check" aria-hidden="true" />
-                <span>Three learners completed Module 2</span>
+        {message.text && (
+          <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+        )}
+        {!detail ? (
+          !message.text && <p role="status">Loading class...</p>
+        ) : (
+          <>
+            <div className="instructor-top">
+              <div>
+                <span className="eyebrow">{detail.status === "active" ? "Active class" : "Archived class"}</span>
+                <h1>{detail.title}</h1>
+                {detail.description && <p>{detail.description}</p>}
               </div>
-              <div className="activity-item">
-                <i className="fas fa-clipboard-check" aria-hidden="true" />
-                <span>Assessment review available</span>
+              <div className="cluster">
+                <button
+                  className="btn btn-secondary"
+                  type="button"
+                  onClick={() => run(
+                    () => apiRequest(`/api/v1/classes/${classId}`, {
+                      method: "PATCH",
+                      body: { status: detail.status === "active" ? "archived" : "active" },
+                    }),
+                    detail.status === "active" ? "Class archived." : "Class restored.",
+                  )}
+                >
+                  {detail.status === "active" ? "Archive class" : "Restore class"}
+                </button>
+                <button className="btn btn-primary" type="button" onClick={exportResults} disabled={!students.length}>
+                  Export results
+                </button>
               </div>
             </div>
-          </div>
 
-          <div className="card card-blue">
-            <span className="eyebrow">Demo data</span>
-            <h2>Export this class</h2>
-            <p>Download a clearly labelled sample export for review.</p>
-            <button className="btn btn-primary" type="button" onClick={handleExport}>
-              Export demo data
-            </button>
-          </div>
-        </section>
+            <section className="summary-grid">
+              <SummaryCard title="Students" value={String(detail.studentCount)} tone="purple" />
+              <SummaryCard title="Waiting to join" value={String(detail.invitedCount)} tone="yellow" />
+              <SummaryCard title="Lessons" value={String(detail.lessonCount)} tone="blue" />
+              <SummaryCard title="Average best score" value={classAverage} tone="orange" />
+            </section>
+
+            <section className="section two-column">
+              <div className="card" aria-labelledby="add-students-heading">
+                <h2 id="add-students-heading">Add students</h2>
+                <p>Enter email addresses. Students who already belong to your organisation join straight away; everyone else gets an invitation.</p>
+                <form onSubmit={addStudents}>
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="student-emails">Student emails</label>
+                    <textarea
+                      className="form-control"
+                      id="student-emails"
+                      name="emails"
+                      placeholder="amina@example.org, peter@example.org"
+                      required
+                      disabled={detail.status !== "active"}
+                    />
+                  </div>
+                  <button className="btn btn-primary" type="submit" disabled={sending || detail.status !== "active"}>
+                    {sending ? "Adding..." : "Add students"}
+                  </button>
+                </form>
+                {inviteResults.length > 0 && (
+                  <div className="activity-list" aria-label="Student invitation results">
+                    {inviteResults.map((result) => (
+                      <div className="activity-item" key={result.email} style={{ display: "block" }}>
+                        <strong>{result.email}</strong>{" "}
+                        {result.error && <span role="alert">{result.error}</span>}
+                        {result.status === "active" && <span>Added to the class.</span>}
+                        {result.status === "invited" && (
+                          <>
+                            <span>{result.delivery?.sent ? "Invitation emailed." : "Email could not be sent. Share the link instead."}</span>
+                            <CopyLinkField url={result.inviteUrl} label={`Invitation link for ${result.email}`} />
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="card card-blue" aria-labelledby="class-lessons-heading">
+                <h2 id="class-lessons-heading">Lessons</h2>
+                <div className="activity-list">
+                  {detail.lessons.map((lesson) => (
+                    <div className="activity-item" key={lesson.id}>
+                      <span>{lesson.title}</span>
+                      <span className="tag">{lesson.published ? "Visible to students" : "Not published yet"}</span>
+                      <button
+                        className="btn btn-secondary"
+                        type="button"
+                        onClick={() => run(
+                          () => apiRequest(`/api/v1/classes/${classId}/lessons/${lesson.id}`, { method: "DELETE" }),
+                          `"${lesson.title}" removed from the class.`,
+                        )}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  {!detail.lessons.length && <div className="activity-item"><span>No lessons assigned yet.</span></div>}
+                </div>
+                {assignable.length > 0 && detail.status === "active" && (
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="assign-lesson">Assign a lesson</label>
+                    <select
+                      className="select-control"
+                      id="assign-lesson"
+                      value=""
+                      onChange={(event) => event.target.value && run(
+                        () => apiRequest(`/api/v1/classes/${classId}/lessons/${event.target.value}`, { method: "PUT" }),
+                        "Lesson assigned.",
+                      )}
+                    >
+                      <option value="">Choose a lesson</option>
+                      {assignable.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+                    </select>
+                  </div>
+                )}
+                <Link className="btn btn-secondary" to="/pages/instructor/classes.html#lesson-upload">Upload a new lesson</Link>
+              </div>
+            </section>
+
+            <section className="section">
+              <h2>Students and quiz results</h2>
+              <div className="table-wrap">
+                <table className="data-table instructor-table">
+                  <caption className="sr-only">Students in {detail.title}</caption>
+                  <thead>
+                    <tr>
+                      <th>Student</th>
+                      <th>Status</th>
+                      {results?.lessons.map((lesson) => <th key={lesson.id}>{lesson.title}</th>)}
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detail.students.map((student) => {
+                      const row = students.find((item) => item.id === student.userId);
+                      return (
+                        <tr key={student.id}>
+                          <td>{student.name || student.email}<br /><small>{student.email}</small></td>
+                          <td><span className="tag">{student.status === "active" ? "Joined" : "Invited"}</span></td>
+                          {results?.lessons.map((lesson) => {
+                            const score = row?.scores[lesson.id];
+                            return (
+                              <td key={lesson.id}>
+                                {score ? `${score.bestPercentage}% (${score.attempts} attempt${score.attempts === 1 ? "" : "s"})` : "Not taken"}
+                              </td>
+                            );
+                          })}
+                          <td>
+                            <button
+                              className="btn btn-secondary"
+                              type="button"
+                              onClick={() => run(
+                                () => apiRequest(`/api/v1/classes/${classId}/students/${student.id}`, { method: "DELETE" }),
+                                `${student.email} removed from the class.`,
+                              )}
+                            >
+                              Remove
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {!detail.students.length && (
+                      <tr><td colSpan={3 + (results?.lessons.length || 0)}>No students yet. Add some above.</td></tr>
+                    )}
+                  </tbody>
+                  {students.length > 0 && results?.lessons.length > 0 && (
+                    <tfoot>
+                      <tr>
+                        <th scope="row" colSpan={2}>Average best score</th>
+                        {results.lessons.map((lesson) => {
+                          const average = averageScore(students, lesson.id);
+                          return <td key={lesson.id}>{average === null ? "" : `${average}%`}</td>;
+                        })}
+                        <td />
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+            </section>
+          </>
+        )}
       </main>
     </InstructorLayout>
   );

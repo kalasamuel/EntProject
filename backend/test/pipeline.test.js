@@ -54,7 +54,7 @@ function fakeDatabase() {
       completed = args;
       lesson = {
         ...lesson,
-        status: "published",
+        status: "processing_complete",
         content: args[0],
         transcript: args[1],
         subtitles: args[2],
@@ -63,7 +63,7 @@ function fakeDatabase() {
   };
 }
 
-test("publishes only after transcription, lesson generation, and translation finish", async () => {
+test("completes processing only after transcription, lesson generation, and translation finish", async () => {
   const db = fakeDatabase();
   const pipeline = createLessonPipeline({
     db,
@@ -155,7 +155,7 @@ test("retries failed lesson generation without transcribing the video again", as
   assert.equal(transcriptionCalls, 1);
   assert.equal(generationCalls, 2);
   assert.equal(translationCalls, 1);
-  assert.equal(db.lesson.status, "published");
+  assert.equal(db.lesson.status, "processing_complete");
   assert.equal(db.lesson.failed_stage, null);
 });
 
@@ -199,5 +199,5 @@ test("retries translation from saved English content", async () => {
   assert.equal(transcriptionCalls, 1);
   assert.equal(generationCalls, 1);
   assert.equal(translationCalls, 2);
-  assert.equal(db.lesson.status, "published");
+  assert.equal(db.lesson.status, "processing_complete");
 });

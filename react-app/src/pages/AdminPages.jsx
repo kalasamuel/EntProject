@@ -365,27 +365,37 @@ export function LessonEditorPage({ currentPath }) {
     setMessage("");
     const form = new FormData(event.currentTarget);
     try {
-      const courseResponse = await fetch("/api/v1/courses", {
-        method: "POST",
-        credentials: "include",
-        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          title: "Digital Foundations",
-          description: "Platform digital literacy course",
-          learningObjectives: [String(form.get("lesson-objective") || "")],
-          category: "Digital literacy",
-          difficulty: "beginner",
-          targetAudience: "Adult learners",
-          estimatedDuration: "10 weeks",
-          languages: ["en", "lg"],
-          status: "draft",
-        }),
-      });
-      if (!courseResponse.ok) {
-        throw new Error("Unable to create or access the course.");
+      const manageResponse = await fetch("/api/v1/courses/manage", { credentials: "include" });
+      const managePayload = manageResponse.ok ? await manageResponse.json() : { courses: [] };
+      let course = (managePayload.courses || []).find((item) => item.title === "Digital Foundations");
+      if (!course) {
+        const courseResponse = await fetch("/api/v1/courses", {
+          method: "POST",
+          credentials: "include",
+          headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            title: "Digital Foundations",
+            description: "Platform digital literacy course",
+            learningObjectives: [String(form.get("lesson-objective") || "")],
+            category: "Digital literacy",
+            difficulty: "beginner",
+            targetAudience: "Adult learners",
+            estimatedDuration: "10 weeks",
+            languages: ["en", "lg"],
+            status: "draft",
+          }),
+        });
+        if (!courseResponse.ok) {
+          throw new Error("Unable to create or access the course.");
+        }
+        course = (await courseResponse.json()).course;
       }
-      const course = (await courseResponse.json()).course;
-      const moduleResponse = await fetch(`/api/v1/courses/${course.id}/modules`, {
+      const contentResponse = await fetch(`/api/v1/courses/${course.id}/content`, { credentials: "include" });
+      const contentPayload = contentResponse.ok ? await contentResponse.json() : { modules: [] };
+      let moduleRow = (contentPayload.modules || []).find((item) =>
+        item.module_title === "Introduction to Computers");
+      if (!moduleRow) {
+        const moduleResponse = await fetch(`/api/v1/courses/${course.id}/modules`, {
         method: "POST",
         credentials: "include",
         headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
@@ -395,12 +405,14 @@ export function LessonEditorPage({ currentPath }) {
           learningObjectives: [String(form.get("lesson-objective") || "")],
           position: 0,
         }),
-      });
-      if (!moduleResponse.ok) {
-        throw new Error("Unable to create or access the module.");
+        });
+        if (!moduleResponse.ok) {
+          throw new Error("Unable to create or access the module.");
+        }
+        moduleRow = (await moduleResponse.json()).module;
       }
-      const moduleRow = (await moduleResponse.json()).module;
-      const lessonResponse = await fetch(`/api/v1/modules/${moduleRow.id}/lessons`, {
+      const moduleId = moduleRow.id || moduleRow.module_id;
+      const lessonResponse = await fetch(`/api/v1/modules/${moduleId}/lessons`, {
         method: "POST",
         credentials: "include",
         headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
@@ -467,23 +479,23 @@ export function LessonEditorPage({ currentPath }) {
             <form className="editor-form" onSubmit={saveDraft}>
               <div className="form-field">
                 <label className="form-label" htmlFor="lesson-title">Lesson information</label>
-                <input className="form-control" id="lesson-title" defaultValue="Introduction to Computers" />
+                <input className="form-control" id="lesson-title" name="lesson-title" defaultValue="Introduction to Computers" />
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="lesson-objective">Learning objective</label>
-                <textarea className="form-control" id="lesson-objective" defaultValue="Identify what a computer is and describe one everyday use." />
+                <textarea className="form-control" id="lesson-objective" name="lesson-objective" defaultValue="Identify what a computer is and describe one everyday use." />
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="lesson-english">English content</label>
-                <textarea className="form-control" id="lesson-english" defaultValue="A computer is a tool that receives information, works with it and gives us a useful result." />
+                <textarea className="form-control" id="lesson-english" name="lesson-english" defaultValue="A computer is a tool that receives information, works with it and gives us a useful result." />
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="lesson-luganda">Luganda content</label>
-                <textarea className="form-control" id="lesson-luganda" placeholder="Translation pending approval" />
+                <textarea className="form-control" id="lesson-luganda" name="lesson-luganda" placeholder="Translation pending approval" />
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="lesson-exercise">Exercise</label>
-                <textarea className="form-control" id="lesson-exercise" defaultValue="Which part helps you type words?" />
+                <textarea className="form-control" id="lesson-exercise" name="lesson-exercise" defaultValue="Which part helps you type words?" />
               </div>
               <div className="cluster">
                 <button className="btn btn-primary" type="submit" disabled={saving}>Save draft</button>

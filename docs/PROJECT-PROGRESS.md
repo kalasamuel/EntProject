@@ -88,6 +88,7 @@ and 36 recognized route URLs when counting that alias.
 | 28 | PostgreSQL, media relationships and data consistency | IMPLEMENTED — verification pending |
 | 29 | Complete authentication and multi-tenant user management | IMPLEMENTED — verification pending |
 | 30 | Organisation and training-programme management | IMPLEMENTED — verification pending |
+| 31 | Course and educational content management | IMPLEMENTED — verification pending |
 
 ## Verification evidence
 

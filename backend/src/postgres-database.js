@@ -306,9 +306,19 @@ export function createPostgresDatabase(databaseUrl) {
               subtitles_json=EXCLUDED.subtitles_json
         `, [jobId, JSON.stringify(content), JSON.stringify(transcript), JSON.stringify(subtitles)]);
         await client.query(
-          "UPDATE processing_jobs SET lesson_version_id=$2 WHERE id=$1",
+          "UPDATE processing_jobs SET lesson_version_id=$2,model_name='gemini',provider_name='gemini' WHERE id=$1",
           [jobId, versionId],
         );
+        await client.query(`
+          INSERT INTO ai_generation_provenance
+            (job_id,lesson_version_id,source_video_id,transcript_segment_refs,
+             generation_model,generation_timestamp,translation_model,
+             translation_timestamp,glossary_version)
+          SELECT pj.id,$2,pj.source_media_id,$3::jsonb,
+                 pj.model_name,now(),pj.provider_name,now(),'phase32-approved-v1'
+          FROM processing_jobs pj WHERE pj.id=$1
+          ON CONFLICT DO NOTHING
+        `, [jobId, versionId, JSON.stringify(transcript.en || [])]);
         await client.query("COMMIT");
       } catch (error) {
         await client.query("ROLLBACK");

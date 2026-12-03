@@ -177,3 +177,29 @@ test("Phase 31 migration adds module requirements and initial courses", { skip: 
   `);
   assert.equal(initialCourses.rows[0].count, 5);
 });
+
+test("Phase 32 migration adds AI provenance and glossary controls", { skip: !process.env.DATABASE_URL }, async (t) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  t.after(() => pool.end());
+
+  const migration = await pool.query(
+    "SELECT id FROM schema_migrations WHERE id='016_phase32_ai_editorial.sql'",
+  );
+  assert.equal(migration.rows.length, 1);
+
+  const tables = await pool.query(
+    "SELECT to_regclass('approved_translation_glossary') IS NOT NULL AS exists",
+  );
+  assert.equal(tables.rows[0].exists, true);
+
+  const columns = await pool.query(`
+    SELECT table_name,column_name
+    FROM information_schema.columns
+    WHERE table_schema='public'
+      AND (
+        (table_name='processing_jobs' AND column_name IN ('model_name','provider_name','input_metadata_json','output_metadata_json'))
+        OR (table_name='ai_generation_provenance' AND column_name IN ('approved_translation','generation_provider','translation_provider','glossary_version'))
+      )
+  `);
+  assert.equal(columns.rows.length, 8);
+});

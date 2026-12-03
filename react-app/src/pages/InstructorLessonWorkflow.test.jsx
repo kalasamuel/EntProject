@@ -121,8 +121,8 @@ describe("instructor video lesson workflow", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
     expect(await screen.findByText("Unpublished")).toBeInTheDocument();
-    expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ status: "unpublished" });
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/lessons/lesson-2/unpublish");
+    expect(fetchMock.mock.calls[1][1].method).toBe("POST");
   });
 
   it("shows measured Whisper progress while a lesson is transcribing", async () => {

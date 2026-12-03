@@ -180,13 +180,15 @@ export default function InstructorLessonWorkflow() {
   async function changePublishStatus(lesson) {
     setError("");
     setNotice("");
-    const nextStatus = lesson.status === "published" ? "unpublished" : "published";
     try {
-      const response = await fetch(`/api/instructor/lessons/${lesson.id}`, {
-        method: "PATCH",
+      const nextStatus = lesson.status === "published" ? "unpublished" : "published";
+      const endpoint = nextStatus === "published"
+        ? `/api/v1/lessons/${lesson.id}/publish`
+        : `/api/v1/lessons/${lesson.id}/unpublish`;
+      const response = await fetch(endpoint, {
+        method: "POST",
         credentials: "include",
         headers: csrfHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ status: nextStatus }),
       });
       await readResponse(response);
       setNotice(nextStatus === "published" ? "Lesson published." : "Lesson unpublished.");
@@ -244,6 +246,17 @@ export default function InstructorLessonWorkflow() {
               type="text"
               maxLength={200}
               placeholder="Link this lesson to a course"
+            />
+          </label>
+          <label className="form-field">
+            <span className="form-label">Module ID</span>
+            <input
+              className="form-control"
+              name="moduleId"
+              type="text"
+              maxLength={200}
+              required
+              placeholder="Select an authorised module"
             />
           </label>
           <label className="form-field lesson-upload-form__wide">

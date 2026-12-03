@@ -18,6 +18,10 @@ function bearerTokenMatches(header, expected) {
   if (typeof header !== "string" || !header.startsWith("Bearer ")) {
     return false;
   }
+
+  function hashForInvite(value) {
+    return crypto.createHash("sha256").update(value).digest("hex");
+  }
   const supplied = Buffer.from(header.slice(7));
   const actual = Buffer.from(expected);
   return supplied.length === actual.length && crypto.timingSafeEqual(supplied, actual);
@@ -62,7 +66,7 @@ function uploadMiddleware(config) {
   }).single("video");
 }
 
-export function createApp({ config, db, queue }) {
+export function createApp({ config, db, queue, auth }) {
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const app = express();
   const parseUpload = uploadMiddleware(config);
@@ -81,7 +85,37 @@ export function createApp({ config, db, queue }) {
   });
   app.use(express.json({ limit: "1mb" }));
 
-  const requireInstructor = (request, response, next) => {
+  const requireInstructor = async (request, response, next) => {
+    if (auth) {
+      try {
+        if (!auth.csrfSafe(request)) {
+          response.status(403).json({ error: "CSRF validation failed." });
+          return;
+        }
+        const session = await auth.requireMembership(request);
+        if (!session) {
+          response.status(401).json({ error: "Authentication is required." });
+          return;
+        }
+        const authorised = session.memberships.some((membership) =>
+          ["instructor", "organisation_admin", "platform_admin"].includes(membership.role),
+        );
+        if (!authorised) {
+          response.status(403).json({ error: "Instructor access is required." });
+          return;
+        }
+        request.auth = session;
+        next();
+        return;
+      } catch (error) {
+        next(error);
+        return;
+      }
+    }
+    if (config.nodeEnv === "production") {
+      response.status(401).json({ error: "Production authentication is required." });
+      return;
+    }
     if (!bearerTokenMatches(request.headers.authorization, config.instructorApiToken)) {
       response.status(401).json({ error: "Instructor authorization is required." });
       return;
@@ -92,6 +126,200 @@ export function createApp({ config, db, queue }) {
   app.get("/api/health", (_request, response) => {
     response.json({ status: "ok" });
   });
+
+  if (auth) {
+    app.post("/api/v1/auth/register", async (request, response, next) => {
+      try {
+        const user = await auth.register(request.body || {});
+        response.status(201).json({
+          user: {
+            id: user.id,
+            name: user.display_name,
+            email: user.email,
+          },
+        });
+      } catch (error) {
+        if (error.status) {
+          response.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/auth/sessions", async (request, response, next) => {
+      try {
+        const result = await auth.login(
+          request.body?.email,
+          request.body?.password,
+        );
+        auth.setSessionCookies(response, result.session);
+        response.json({
+          user: result.user,
+          memberships: result.memberships,
+        });
+      } catch (error) {
+        if (error.status) {
+          response.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        next(error);
+      }
+    });
+
+    app.delete("/api/v1/auth/sessions/current", async (request, response, next) => {
+      try {
+        if (!auth.csrfSafe(request)) {
+          response.status(403).json({ error: "CSRF validation failed." });
+          return;
+        }
+        await auth.logout(request);
+        response.setHeader("Set-Cookie", [
+          "edtech_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+          "edtech_csrf=; Path=/; SameSite=Lax; Max-Age=0",
+        ]);
+        response.status(204).end();
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/auth/password-reset/request", async (request, response, next) => {
+      try {
+        const result = await auth.requestPasswordReset(request.body?.email);
+        response.status(202).json({
+          message: "If an account exists, password recovery instructions have been queued.",
+          delivery: result.rawToken ? { mode: "development", token: result.rawToken } : { mode: "delivery-adapter" },
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/auth/password-reset/confirm", async (request, response, next) => {
+      try {
+        await auth.confirmPasswordReset(request.body?.token, request.body?.password);
+        response.status(200).json({ message: "Password updated. All sessions have been revoked." });
+      } catch (error) {
+        if (error.status) {
+          response.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/users/me", async (request, response, next) => {
+      try {
+        const session = await auth.requireMembership(request);
+        if (!session) {
+          response.status(401).json({ error: "Authentication is required." });
+          return;
+        }
+        response.json({
+          id: session.user_id,
+          email: session.email,
+          name: session.display_name,
+          emailVerified: Boolean(session.email_verified_at),
+          memberships: session.memberships,
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.patch("/api/v1/users/me", async (request, response, next) => {
+      try {
+        if (!auth.csrfSafe(request)) {
+          response.status(403).json({ error: "CSRF validation failed." });
+          return;
+        }
+        const session = await auth.requireMembership(request);
+        if (!session) {
+          response.status(401).json({ error: "Authentication is required." });
+          return;
+        }
+        const name = typeof request.body?.name === "string" ? request.body.name.trim() : "";
+        if (name.length < 2 || name.length > 100) {
+          response.status(400).json({ error: "Name must contain 2 to 100 characters." });
+          return;
+        }
+        await db.pool.query(
+          "UPDATE users SET display_name=$2, updated_at=now() WHERE id=$1",
+          [session.user_id, name],
+        );
+        response.json({ id: session.user_id, name });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/memberships", async (request, response, next) => {
+      try {
+        if (!auth.csrfSafe(request)) {
+          response.status(403).json({ error: "CSRF validation failed." });
+          return;
+        }
+        const session = await auth.requireMembership(request);
+        if (!session) {
+          response.status(401).json({ error: "Authentication is required." });
+          return;
+        }
+        const organisationId = request.body?.organisationId;
+        const allowed = session.memberships.some((membership) =>
+          membership.organisation_id === organisationId
+          && ["organisation_admin", "platform_admin"].includes(membership.role),
+        );
+        if (!allowed) {
+          await db.pool.query(`
+            INSERT INTO audit_logs
+              (organisation_id, actor_id, action, resource_type, metadata_json)
+            VALUES ($1, $2, 'membership.create.denied', 'organisation_membership', '{}'::jsonb)
+          `, [organisationId || null, session.user_id]);
+          response.status(403).json({ error: "Organisation administrator access is required." });
+          return;
+        }
+        const email = typeof request.body?.email === "string"
+          ? request.body.email.trim().toLowerCase()
+          : "";
+        const roleName = request.body?.role;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          response.status(400).json({ error: "A valid email address is required." });
+          return;
+        }
+        if (!["learner", "instructor", "organisation_admin"].includes(roleName)) {
+          response.status(400).json({ error: "Invalid membership role." });
+          return;
+        }
+        const result = await db.pool.query(`
+          WITH role AS (
+            SELECT id FROM roles WHERE name=$2
+          )
+          INSERT INTO organisation_invitations
+            (organisation_id, email, role_id, token_hash, expires_at)
+          SELECT $1, $3, role.id, $4, now() + interval '7 days'
+          FROM role
+          ON CONFLICT (organisation_id, email) DO UPDATE SET
+            token_hash=EXCLUDED.token_hash,
+            expires_at=EXCLUDED.expires_at
+          RETURNING id, email, expires_at
+        `, [organisationId, roleName, email, hashForInvite(request.body?.token || crypto.randomBytes(32).toString("base64url"))]);
+        await db.pool.query(`
+          INSERT INTO audit_logs
+            (organisation_id, actor_id, action, resource_type, resource_id, metadata_json)
+          VALUES ($1, $2, 'membership.invited', 'organisation_invitation', $3, $4::jsonb)
+        `, [organisationId, session.user_id, result.rows[0].id, JSON.stringify({ email, role: roleName })]);
+        response.status(202).json({
+          invitationId: result.rows[0].id,
+          email: result.rows[0].email,
+          expiresAt: result.rows[0].expires_at,
+          delivery: "Configured email adapter",
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
 
   app.post("/api/instructor/lessons", requireInstructor, (request, response, next) => {
     parseUpload(request, response, async (uploadError) => {

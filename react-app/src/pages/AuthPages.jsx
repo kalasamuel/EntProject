@@ -43,16 +43,39 @@ function handleDemoSubmit(event, setSubmitted) {
 }
 
 export function LoginPage() {
-  const [role, setRole] = useState("learner");
+  const [error, setError] = useState("");
   const navigate = useNavigate();
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    const destination = dashboardRoutes[role];
-    if (!destination) {
-      throw new Error(`Unsupported demo role: ${role}`);
+    setError("");
+    const form = new FormData(event.currentTarget);
+    try {
+      const response = await fetch("/api/v1/auth/sessions", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error || "Login failed.");
+        return;
+      }
+      const hasPlatform = result.memberships?.some((item) => item.role === "platform_admin");
+      const hasOrganisation = result.memberships?.some((item) => item.role === "organisation_admin");
+      const hasInstructor = result.memberships?.some((item) => item.role === "instructor");
+      const destination = hasPlatform
+        ? dashboardRoutes.admin
+        : hasOrganisation
+          ? dashboardRoutes.organisation
+          : hasInstructor
+            ? dashboardRoutes.instructor
+            : dashboardRoutes.learner;
+      navigate(destination);
+    } catch {
+      setError("Unable to contact the authentication service.");
     }
-    navigate(destination);
   }
 
   return (
@@ -71,6 +94,7 @@ export function LoginPage() {
                 className="form-control"
                 id="login-email"
                 type="email"
+                name="email"
                 required
               />
             </div>
@@ -82,6 +106,7 @@ export function LoginPage() {
                 className="form-control"
                 id="login-password"
                 type="password"
+                name="password"
                 required
               />
             </div>
@@ -93,27 +118,7 @@ export function LoginPage() {
                 Forgot password?
               </Link>
             </div>
-            <div className="demo-note">
-              <strong>Prototype demo:</strong> choose a role to preview its
-              dashboard. This is not real authentication.
-            </div>
-            <div className="form-field">
-              <label className="form-label" htmlFor="demo-role">
-                Demo role
-              </label>
-              <select
-                className="select-control"
-                id="demo-role"
-                data-demo-role
-                value={role}
-                onChange={(event) => setRole(event.target.value)}
-              >
-                <option value="learner">Learner</option>
-                <option value="instructor">Instructor</option>
-                <option value="organisation">Organisation Administrator</option>
-                <option value="admin">Platform Administrator</option>
-              </select>
-            </div>
+            {error && <p className="form-status" role="alert">{error}</p>}
             <button className="btn btn-primary" type="submit">
               Login
             </button>
@@ -150,6 +155,39 @@ export function LoginPage() {
 export function RegisterPage() {
   const [learnerSubmitted, setLearnerSubmitted] = useState(false);
   const [organisationSubmitted, setOrganisationSubmitted] = useState(false);
+  const [registerError, setRegisterError] = useState("");
+
+  async function handleLearnerRegistration(event) {
+    event.preventDefault();
+    setRegisterError("");
+    const form = new FormData(event.currentTarget);
+    if (form.get("password") !== form.get("confirmPassword")) {
+      setRegisterError("Passwords do not match.");
+      return;
+    }
+    try {
+      const response = await fetch("/api/v1/auth/register", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.get("name"),
+          email: form.get("email"),
+          password: form.get("password"),
+          termsAccepted: form.get("terms") === "on",
+          privacyAccepted: form.get("privacy") === "on",
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setRegisterError(result.error || "Registration failed.");
+        return;
+      }
+      setLearnerSubmitted(true);
+    } catch {
+      setRegisterError("Unable to contact the registration service.");
+    }
+  }
 
   return (
     <AuthLayout>
@@ -169,16 +207,14 @@ export function RegisterPage() {
             </div>
             <h2>Learner registration</h2>
             <form
-              data-demo-form
-              onSubmit={(event) =>
-                handleDemoSubmit(event, setLearnerSubmitted)
-              }
+              data-registration-form
+              onSubmit={handleLearnerRegistration}
             >
               <div className="form-field">
                 <label className="form-label" htmlFor="learner-name">
                   Full name
                 </label>
-                <input className="form-control" id="learner-name" required />
+                <input className="form-control" id="learner-name" name="name" required />
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="learner-email">
@@ -188,6 +224,7 @@ export function RegisterPage() {
                   className="form-control"
                   id="learner-email"
                   type="email"
+                  name="email"
                   required
                 />
               </div>
@@ -199,6 +236,8 @@ export function RegisterPage() {
                   className="form-control"
                   id="learner-password"
                   type="password"
+                  name="password"
+                  minLength="12"
                   required
                 />
               </div>
@@ -210,6 +249,8 @@ export function RegisterPage() {
                   className="form-control"
                   id="learner-confirm"
                   type="password"
+                  name="confirmPassword"
+                  minLength="12"
                   required
                 />
               </div>
@@ -225,8 +266,15 @@ export function RegisterPage() {
               <button className="btn btn-primary" type="submit">
                 Create learner profile
               </button>
+              <label>
+                <input type="checkbox" name="terms" required /> I accept the terms
+              </label>
+              <label>
+                <input type="checkbox" name="privacy" required /> I accept the privacy notice
+              </label>
+              {registerError && <p className="form-status" role="alert">{registerError}</p>}
               <DemoFormStatus submitted={learnerSubmitted}>
-                Demo registration saved locally. No account was created.
+                Account created. You can now log in.
               </DemoFormStatus>
             </form>
           </section>
@@ -307,6 +355,24 @@ export function RegisterPage() {
 
 export function ForgotPasswordPage() {
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleRecovery(event) {
+    event.preventDefault();
+    setError("");
+    const form = new FormData(event.currentTarget);
+    try {
+      const response = await fetch("/api/v1/auth/password-reset/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: form.get("email") }),
+      });
+      if (!response.ok) throw new Error("Request failed");
+      setSubmitted(true);
+    } catch {
+      setError("Unable to request password recovery.");
+    }
+  }
 
   return (
     <AuthLayout
@@ -320,13 +386,12 @@ export function ForgotPasswordPage() {
           </div>
           <h1>Forgot your password?</h1>
           <p>
-            Enter your email address and we’ll show a demo confirmation. No
-            recovery email will be sent.
+            Enter your email address to request password recovery.
           </p>
           <form
             className="auth-form"
             data-demo-form
-            onSubmit={(event) => handleDemoSubmit(event, setSubmitted)}
+            onSubmit={handleRecovery}
           >
             <div className="form-field">
               <label className="form-label" htmlFor="recovery-email">
@@ -336,14 +401,16 @@ export function ForgotPasswordPage() {
                 className="form-control"
                 id="recovery-email"
                 type="email"
+                name="email"
                 required
               />
             </div>
             <button className="btn btn-primary" type="submit">
               Continue
             </button>
+            {error && <p className="form-status" role="alert">{error}</p>}
             <DemoFormStatus submitted={submitted}>
-              Demo confirmation shown. No real recovery email was sent.
+              If an account exists, recovery instructions have been queued.
             </DemoFormStatus>
           </form>
           <p className="auth-footer">

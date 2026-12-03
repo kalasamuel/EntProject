@@ -10,6 +10,8 @@ import { createGeminiProvider } from "./providers/gemini.js";
 import { createGeminiTranslateProvider } from "./providers/gemini-translate.js";
 import { createGoogleTranslateProvider } from "./providers/google-translate.js";
 import { createTranscriber } from "./providers/transcriber.js";
+import { createAuth } from "./auth.js";
+import { createEmailDelivery } from "./email.js";
 
 export function createBackend(config) {
   fs.mkdirSync(config.dataDir, { recursive: true });
@@ -30,8 +32,12 @@ export function createBackend(config) {
   Promise.resolve(db.requeueInterruptedLessons()).catch((error) => {
     console.error(error);
   });
-  const app = createApp({ config, db, queue });
-  return { app, db, queue };
+  const email = createEmailDelivery(config);
+  const auth = config.databaseUrl
+    ? createAuth({ config, pool: db.pool, email })
+    : null;
+  const app = createApp({ config, db, queue, auth });
+  return { app, db, queue, auth };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

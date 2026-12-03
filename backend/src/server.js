@@ -36,7 +36,7 @@ export function createBackend(config) {
   const auth = config.databaseUrl
     ? createAuth({ config, pool: db.pool, email })
     : null;
-  const app = createApp({ config, db, queue, auth });
+  const app = createApp({ config, db, queue, auth, email });
   return { app, db, queue, auth };
 }
 

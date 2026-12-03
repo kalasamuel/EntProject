@@ -22,7 +22,8 @@ test("PostgreSQL migrations and constraints are usable", { skip: !process.env.DA
         'courses','modules','lessons','lesson_versions','lesson_media',
         'processing_jobs','assessments','assessment_attempts','lesson_progress',
         'certificate_issuances','audit_logs','offline_sync_records',
-        'offline_content_packages','offline_quiz_attempts'
+        'offline_content_packages','offline_quiz_attempts',
+        'notifications','notification_preferences','notification_deliveries'
       )
   `);
   assert.equal(requiredTables.rows.length, 19);

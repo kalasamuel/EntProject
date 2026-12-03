@@ -360,3 +360,13 @@ Significant React migration decisions and source adjustments are recorded here.
 - Added global online/offline status and shared-device local-data cleanup support.
 - Added server endpoints for lesson package download, offline changes, and sync status.
 - Offline quiz submissions remain provisional until server validation.
+
+## Phase 24 — Notifications and communication
+
+- Added migration `011_notifications.sql` for notification records,
+  preferences, delivery attempts, read state, destinations, and dedupe keys.
+- Added authenticated notification list, read, read-all, preference, and
+  authorised send APIs.
+- Added local and SMTP email delivery through the existing email adapter.
+- Added a notification bell and in-page unread/list interface to role headers.
+- SMS is not enabled for the first release.

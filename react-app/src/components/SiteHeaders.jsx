@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import LanguageToggle from "./LanguageToggle.jsx";
 import { LocalizedContent, useLanguage } from "../context/LanguageContext.jsx";
@@ -96,6 +97,61 @@ function HeaderActions({ children }) {
     <LocalizedContent>
       <div className="header-actions">{children}</div>
     </LocalizedContent>
+  );
+}
+
+export function NotificationBell() {
+  const [notifications,setNotifications]=useState([]);
+  const [unreadCount,setUnreadCount]=useState(0);
+  const [open,setOpen]=useState(false);
+
+  useEffect(()=>{
+    let active=true;
+    fetch("/api/v1/notifications",{credentials:"include"})
+      .then((response)=>response.ok?response.json():{notifications:[],unreadCount:0})
+      .then((payload)=>{
+        if(active){
+          setNotifications(payload.notifications||[]);
+          setUnreadCount(payload.unreadCount||0);
+        }
+      })
+      .catch(()=>{});
+    return ()=>{active=false};
+  },[]);
+
+  async function markRead(notification) {
+    if(!notification.read_at) {
+      await fetch(`/api/v1/notifications/${notification.id}/read`,{
+        method:"PATCH",
+        credentials:"include",
+        headers:{"X-CSRF-Token":document.cookie.split("; ").find((item)=>item.startsWith("edtech_csrf="))?.split("=")[1]||""},
+      });
+      setUnreadCount((count)=>Math.max(0,count-1));
+    }
+  }
+
+  return (
+    <div style={{position:"relative"}}>
+      <button className="icon-btn" type="button" aria-label={`${unreadCount} unread notifications`} onClick={()=>setOpen((value)=>!value)}>
+        <i className="fas fa-bell" aria-hidden="true"/>
+        {unreadCount>0 && <span className="tag" style={{position:"absolute",top:"-8px",right:"-8px"}}>{unreadCount}</span>}
+      </button>
+      {open && (
+        <div className="card" style={{position:"absolute",right:0,top:"calc(100% + 8px)",width:"320px",maxHeight:"360px",overflow:"auto",zIndex:100}}>
+          <h2>Notifications</h2>
+          {notifications.length===0 && <p>No notifications.</p>}
+          {notifications.map((notification)=>(
+            <article key={notification.id} style={{padding:"0.75rem 0",borderBottom:"1px solid #ddd"}}>
+              <strong>{notification.title}</strong>
+              <p>{notification.body}</p>
+              {notification.destination && (
+                <Link to={notification.destination} onClick={()=>markRead(notification)}>Open</Link>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -208,6 +264,9 @@ export function LearnerHeader({ currentPath }) {
       <header className="site-header">
         <SiteLogo />
         <LearnerNavigation currentPath={currentPath} />
+        <HeaderActions>
+          <NotificationBell />
+        </HeaderActions>
         {currentPath === "/pages/learner/dashboard.html" && (
           <HeaderActions>
             <Link
@@ -230,6 +289,9 @@ export function InstructorHeader({ currentPath }) {
       <header className="site-header">
         <SiteLogo />
         <InstructorNavigation currentPath={currentPath} />
+        <HeaderActions>
+          <NotificationBell />
+        </HeaderActions>
         {currentPath === "/pages/instructor/dashboard.html" && (
           <HeaderActions>
             <Link
@@ -252,6 +314,9 @@ export function OrganisationHeader({ currentPath }) {
       <header className="site-header">
         <SiteLogo />
         <OrganisationNavigation currentPath={currentPath} />
+        <HeaderActions>
+          <NotificationBell />
+        </HeaderActions>
         {currentPath === "/pages/organisation/dashboard.html" && (
           <HeaderActions>
             <Link
@@ -274,6 +339,9 @@ export function AdminHeader({ currentPath }) {
       <header className="site-header">
         <SiteLogo />
         <AdminNavigation currentPath={currentPath} />
+        <HeaderActions>
+          <NotificationBell />
+        </HeaderActions>
         <LanguageToggle />
       </header>
     </LocalizedContent>

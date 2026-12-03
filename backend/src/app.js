@@ -80,7 +80,7 @@ function uploadMiddleware(config) {
   }).single("video");
 }
 
-export function createApp({ config, db, queue, auth }) {
+export function createApp({ config, db, queue, auth, email }) {
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const app = express();
   const parseUpload = uploadMiddleware(config);
@@ -3329,6 +3329,223 @@ export function createApp({ config, db, queue, auth }) {
             },
           },
         });
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/notifications", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const result=await db.pool.query(`
+          SELECT id,title,body,channel,event_type,destination,status,
+                 read_at,delivered_at,created_at
+          FROM notifications
+          WHERE user_id=$1
+          ORDER BY created_at DESC
+          LIMIT 100
+        `,[session.user_id]);
+        const unread=await db.pool.query(
+          "SELECT count(*)::int AS count FROM notifications WHERE user_id=$1 AND read_at IS NULL",
+          [session.user_id],
+        );
+        response.json({notifications:result.rows,unreadCount:unread.rows[0].count});
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.patch("/api/v1/notifications/:notificationId/read", async (request, response, next) => {
+      try {
+        if(!auth.csrfSafe(request)) {
+          response.status(403).json({error:"CSRF validation failed."});
+          return;
+        }
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const result=await db.pool.query(`
+          UPDATE notifications
+          SET read_at=COALESCE(read_at,now()),updated_at=now()
+          WHERE id=$1 AND user_id=$2
+          RETURNING *
+        `,[request.params.notificationId,session.user_id]);
+        if(!result.rows.length) {
+          response.status(404).json({error:"Notification not found."});
+          return;
+        }
+        response.json({notification:result.rows[0]});
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/notifications/read-all", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        await db.pool.query(
+          "UPDATE notifications SET read_at=COALESCE(read_at,now()),updated_at=now() WHERE user_id=$1",
+          [session.user_id],
+        );
+        response.json({status:"read"});
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/notification-preferences", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const result=await db.pool.query(
+          "SELECT * FROM notification_preferences WHERE user_id=$1",
+          [session.user_id],
+        );
+        if(!result.rows.length) {
+          response.json({
+            preferences:{
+              inAppEnabled:true,emailEnabled:true,smsEnabled:false,preferencesJson:{},
+            },
+          });
+          return;
+        }
+        response.json({preferences:result.rows[0]});
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.put("/api/v1/notification-preferences", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const inAppEnabled=request.body?.inAppEnabled!==false;
+        const emailEnabled=request.body?.emailEnabled!==false;
+        const smsEnabled=request.body?.smsEnabled===true;
+        const result=await db.pool.query(`
+          INSERT INTO notification_preferences
+            (user_id,in_app_enabled,email_enabled,sms_enabled,preferences_json)
+          VALUES ($1,$2,$3,$4,$5::jsonb)
+          ON CONFLICT (user_id) DO UPDATE SET
+            in_app_enabled=EXCLUDED.in_app_enabled,
+            email_enabled=EXCLUDED.email_enabled,
+            sms_enabled=EXCLUDED.sms_enabled,
+            preferences_json=EXCLUDED.preferences_json,
+            updated_at=now()
+          RETURNING *
+        `,[session.user_id,inAppEnabled,emailEnabled,smsEnabled,
+          JSON.stringify(request.body?.eventPreferences||{})]);
+        response.json({preferences:result.rows[0]});
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/notifications", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const platformOrAdmin=session.memberships.some((membership)=>
+          ["organisation_admin","platform_admin","instructor"].includes(membership.role),
+        );
+        if(!platformOrAdmin) {
+          response.status(403).json({error:"Notification sender authority is required."});
+          return;
+        }
+        const userId=request.body?.userId;
+        const title=cleanText(request.body?.title,200);
+        const body=cleanText(request.body?.body,4000);
+        const channel=["in_app","email"].includes(request.body?.channel)?request.body.channel:"in_app";
+        if(!userId||!title||!body) {
+          response.status(400).json({error:"Recipient, title, and body are required."});
+          return;
+        }
+        const recipient=await db.pool.query("SELECT id,email FROM users WHERE id=$1",[userId]);
+        if(!recipient.rows.length) {
+          response.status(404).json({error:"Recipient not found."});
+          return;
+        }
+        const dedupeKey=cleanText(request.body?.dedupeKey,200);
+        if(dedupeKey) {
+          const existing=await db.pool.query(
+            "SELECT id,status FROM notifications WHERE dedupe_key=$1",
+            [dedupeKey],
+          );
+          if(existing.rows.length) {
+            response.status(200).json({notificationId:existing.rows[0].id,duplicate:true});
+            return;
+          }
+        }
+        const organisationId=request.body?.organisationId||null;
+        const result=await db.pool.query(`
+          INSERT INTO notifications
+            (organisation_id,user_id,title,body,channel,status,event_type,destination,dedupe_key)
+          VALUES ($1,$2,$3,$4,$5,'pending',$6,$7,$8)
+          RETURNING *
+        `,[organisationId,userId,title,body,channel,
+          cleanText(request.body?.eventType,100)||"general",
+          cleanText(request.body?.destination,500)||"/",
+          dedupeKey||null]);
+
+        await db.pool.query(`
+          INSERT INTO notification_deliveries
+            (notification_id,channel,status)
+          VALUES ($1,$2,'queued')
+        `,[result.rows[0].id,channel]);
+
+        if(channel==="email") {
+          try {
+            if(!email) {
+              throw new Error("Email delivery adapter is not configured.");
+            }
+            const delivery=await email.send({
+              to:recipient.rows[0].email,
+              subject:title,
+              text:body,
+            });
+            await db.pool.query(`
+              UPDATE notifications
+              SET status='delivered',delivered_at=now(),attempt_count=attempt_count+1,updated_at=now()
+              WHERE id=$1
+            `,[result.rows[0].id]);
+            await db.pool.query(`
+              UPDATE notification_deliveries
+              SET status='delivered',provider_reference=$2,attempted_at=now(),delivered_at=now()
+              WHERE notification_id=$1 AND channel='email'
+            `,[result.rows[0].id,delivery.mode]);
+          } catch(error) {
+            await db.pool.query(`
+              UPDATE notifications
+              SET status='failed',failed_at=now(),error=$2,
+                  attempt_count=attempt_count+1,updated_at=now()
+              WHERE id=$1
+            `,[result.rows[0].id,error.message]);
+            await db.pool.query(`
+              UPDATE notification_deliveries
+              SET status='failed',error=$2,attempted_at=now()
+              WHERE notification_id=$1 AND channel='email'
+            `,[result.rows[0].id,error.message]);
+            response.status(502).json({
+              notificationId:result.rows[0].id,
+              status:"failed",
+              error:"Email delivery failed.",
+            });
+            return;
+          }
+        } else {
+          await db.pool.query(`
+            UPDATE notifications
+            SET status='delivered',delivered_at=now(),attempt_count=attempt_count+1,updated_at=now()
+            WHERE id=$1
+          `,[result.rows[0].id]);
+          await db.pool.query(`
+            UPDATE notification_deliveries
+            SET status='delivered',attempted_at=now(),delivered_at=now()
+            WHERE notification_id=$1 AND channel='in_app'
+          `,[result.rows[0].id]);
+        }
+        response.status(201).json({notification:result.rows[0]});
       } catch(error) {
         next(error);
       }

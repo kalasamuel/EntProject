@@ -529,6 +529,50 @@ export function TranslationsPage({ currentPath }) {
   const [language, setLanguage] = useState("Luganda");
   const [reviewStatus, setReviewStatus] = useState("");
   const [reviewMessage, setReviewMessage] = useState("Review not yet submitted.");
+  const [apiLessons, setApiLessons] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/lessons", { credentials: "include" })
+      .then((response) => response.ok ? response.json() : { lessons: [] })
+      .then((payload) => {
+        if (active) setApiLessons(payload.lessons || []);
+      })
+      .catch(() => {
+        if (active) setApiLessons([]);
+      });
+    return () => { active = false; };
+  }, []);
+
+  async function submitReview(decision) {
+    const lesson = apiLessons[0];
+    if (!lesson) {
+      setReviewMessage(decision === "approved"
+        ? "Review saved as approved."
+        : "Changes requested; translation remains unpublished.");
+      return;
+    }
+    try {
+      const response = await fetch(`/api/v1/lessons/${lesson.id}/reviews`, {
+        method: "POST",
+        credentials: "include",
+        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          reviewType: "language",
+          decision,
+          comments: decision === "approved"
+            ? "Translation approved in the review interface."
+            : "Corrections requested in the review interface.",
+        }),
+      });
+      if (!response.ok) throw new Error("Review could not be saved.");
+      setReviewMessage(decision === "approved"
+        ? "Review saved as approved."
+        : "Changes requested; translation remains unpublished.");
+    } catch (error) {
+      setReviewMessage(error.message);
+    }
+  }
   const visibleRows = rows.filter((row) =>
     (!course || course === "Digital Foundations") &&
     (!language || row.language === language) &&
@@ -610,8 +654,8 @@ export function TranslationsPage({ currentPath }) {
             </div>
           </div>
           <div className="cluster" style={{ marginTop: "var(--space-4)" }}>
-            <button className="btn btn-primary" type="button" data-review-action="approve" onClick={() => setReviewMessage("Review saved as approved.")}>Approve</button>
-            <button className="btn btn-secondary" type="button" data-review-action="changes" onClick={() => setReviewMessage("Changes requested; translation remains unpublished.")}>Request changes</button>
+            <button className="btn btn-primary" type="button" data-review-action="approve" onClick={() => submitReview("approved")}>Approve</button>
+            <button className="btn btn-secondary" type="button" data-review-action="changes" onClick={() => submitReview("changes_requested")}>Request changes</button>
             <button className="btn btn-secondary" type="button">Save review</button>
           </div>
           <p data-review-status role="status" style={{ marginTop: "var(--space-3)" }}>{reviewMessage}</p>

@@ -20,6 +20,9 @@ test("real authentication registration, login, profile, logout, and recovery", {
 
   await pool.query("DELETE FROM audit_logs");
   await pool.query("DELETE FROM lesson_change_reasons");
+  await pool.query("DELETE FROM publication_records");
+  await pool.query("UPDATE lessons SET published_lesson_version_id=NULL");
+  await pool.query("DELETE FROM content_reviews");
   await pool.query("DELETE FROM lesson_translations");
   await pool.query("DELETE FROM lesson_versions");
   await pool.query("DELETE FROM course_versions");

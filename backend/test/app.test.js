@@ -162,6 +162,10 @@ test("supports editing and unpublishing a completed lesson", async (t) => {
     en: "WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.000\nCheck links.\n",
     lg: "WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.000\nKebera enyunzi.\n",
   });
+  db.updateLesson("published", {
+    ...db.getLesson("published"),
+    status: "published",
+  });
 
   const app = createApp({
     config: {
@@ -250,6 +254,10 @@ test("regenerates timed sections from the saved transcript without re-uploading"
   }, {
     en: "WEBVTT",
     lg: "WEBVTT",
+  });
+  db.updateLesson("legacy", {
+    ...db.getLesson("legacy"),
+    status: "published",
   });
 
   const queued = [];

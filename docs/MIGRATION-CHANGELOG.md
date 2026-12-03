@@ -291,3 +291,19 @@ Significant React migration decisions and source adjustments are recorded here.
 - Replaced content-library demo course cards with API-backed course loading.
 - Connected the lesson editor Save draft action to course, module, lesson,
   and Luganda translation APIs.
+
+## Phase 18 — AI-assisted lesson generation and human review
+
+- Added migration `005_ai_review_workflow.sql` for persistent processing-job
+  fields, editorial state, bilingual approvals, provenance, publication
+  authorization, and review decisions.
+- Retained Whisper and Gemini providers and added course/module context to
+  generation prompts.
+- Added video file-signature validation alongside MIME and extension checks.
+- Changed successful AI processing to enter draft/pending-review state instead
+  of automatically publishing.
+- Added English educational review and Luganda language review endpoints.
+- Added publication authorization requiring both approvals.
+- Added lesson review history, processing-job listing, lesson listing, and
+  persisted publication records.
+- Connected the translation review interface to real lesson/review APIs.

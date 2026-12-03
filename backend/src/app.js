@@ -8,10 +8,11 @@ import { validateLessonContent } from "./lesson-content.js";
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".webm"]);
 function hasSupportedVideoSignature(filePath) {
   const bytes = fs.readFileSync(filePath).subarray(0, 64);
+  if (bytes.length < 4) return false;
+  if (bytes.subarray(0, 4).toString("hex") === "1a45dfa3") return true;
   if (bytes.length < 12) return false;
   const mp4OrMov = bytes.subarray(4, 8).toString("ascii") === "ftyp";
-  const webm = bytes.subarray(0, 4).toString("hex") === "1a45dfa3";
-  return mp4OrMov || webm;
+  return mp4OrMov;
 }
 
 function safeLesson(lesson) {
@@ -1613,6 +1614,86 @@ export function createApp({ config, db, queue, auth }) {
         } finally {
           client.release();
         }
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/lessons", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const result = platformAdmin
+          ? await db.pool.query(`
+              SELECT l.id,l.title,l.status,l.editorial_status,l.updated_at,
+                     lv.id AS latest_version_id,lv.version,
+                     lv.editorial_status AS version_editorial_status,
+                     lv.english_approved_at,lv.luganda_approved_at,
+                     c.title AS course_title,m.title AS module_title
+              FROM lessons l
+              LEFT JOIN modules m ON m.id=l.module_id
+              LEFT JOIN courses c ON c.id=m.course_id
+              LEFT JOIN LATERAL (
+                SELECT * FROM lesson_versions
+                WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
+              ) lv ON true
+              ORDER BY l.updated_at DESC
+            `)
+          : await db.pool.query(`
+              SELECT l.id,l.title,l.status,l.editorial_status,l.updated_at,
+                     lv.id AS latest_version_id,lv.version,
+                     lv.editorial_status AS version_editorial_status,
+                     lv.english_approved_at,lv.luganda_approved_at,
+                     c.title AS course_title,m.title AS module_title
+              FROM lessons l
+              JOIN modules m ON m.id=l.module_id
+              JOIN courses c ON c.id=m.course_id
+              JOIN organisation_memberships om
+                ON om.organisation_id=c.organisation_id
+               AND om.user_id=$1 AND om.status='active'
+              LEFT JOIN LATERAL (
+                SELECT * FROM lesson_versions
+                WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
+              ) lv ON true
+              ORDER BY l.updated_at DESC
+            `, [session.user_id]);
+        response.json({ lessons: result.rows });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/ai-jobs/:lessonId", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const result = await db.pool.query(`
+          SELECT pj.*
+          FROM processing_jobs pj
+          JOIN lessons l ON l.id=pj.lesson_id
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE pj.lesson_id=$1
+            AND (
+              EXISTS (
+                SELECT 1 FROM organisation_memberships om
+                JOIN roles r ON r.id=om.role_id
+                WHERE om.user_id=$2 AND r.name='platform_admin'
+              )
+              OR c.organisation_id IN (
+                SELECT organisation_id FROM organisation_memberships
+                WHERE user_id=$2 AND status='active'
+              )
+            )
+          ORDER BY pj.updated_at DESC
+          LIMIT 1
+        `, [request.params.lessonId,session.user_id]);
+        if (!result.rows.length) {
+          response.status(404).json({ error: "Processing job not found or access is not permitted." });
+          return;
+        }
+        response.json({ job: result.rows[0] });
       } catch (error) {
         next(error);
       }

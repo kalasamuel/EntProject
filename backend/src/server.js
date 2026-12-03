@@ -14,8 +14,8 @@ import { createAuth } from "./auth.js";
 import { createEmailDelivery } from "./email.js";
 import { runMigrations } from "./migrations.js";
 
-// Tests pass `db` (a throwaway schema) and `queue` (a recorder) to replace the defaults.
-export async function createBackend(config, { db: existingDb, queue: existingQueue } = {}) {
+// Tests pass `db` (a throwaway schema), `queue` and `email` (recorders) to replace the defaults.
+export async function createBackend(config, { db: existingDb, queue: existingQueue, email: existingEmail } = {}) {
   fs.mkdirSync(config.dataDir, { recursive: true });
   const db = existingDb || (config.databaseUrl
     ? createPostgresDatabase(config.databaseUrl)
@@ -35,7 +35,7 @@ export async function createBackend(config, { db: existingDb, queue: existingQue
   Promise.resolve(db.requeueInterruptedLessons()).catch((error) => {
     console.error(error);
   });
-  const email = createEmailDelivery(config);
+  const email = existingEmail || createEmailDelivery(config);
   const auth = createAuth({ config, pool: db.pool, email });
   const app = createApp({ config, db, queue, auth, email });
   return { app, db, queue, auth };

@@ -354,6 +354,11 @@ export function createAuth({ config, pool, email }) {
     if (request.path === "/api/v1/auth/password-reset/confirm") return true;
     if (request.path === "/api/v1/auth/register") return true;
     if (request.path === "/api/v1/auth/register-organisation") return true;
+    if (request.path === "/api/v1/memberships/invitations/accept") return true;
+    return csrfTokenValid(request);
+  }
+
+  function csrfTokenValid(request) {
     const cookies = parseCookies(request.headers.cookie);
     const supplied = cookies.get(CSRF_COOKIE);
     const header = String(request.headers["x-csrf-token"] || "");
@@ -378,5 +383,6 @@ export function createAuth({ config, pool, email }) {
     confirmPasswordReset,
     requireMembership,
     csrfSafe,
+    csrfTokenValid,
   };
 }

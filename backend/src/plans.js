@@ -64,6 +64,7 @@ export function createPlans(pool) {
         FROM organisation_invitations i
         WHERE i.organisation_id=$1
           AND i.accepted_at IS NULL
+          AND i.revoked_at IS NULL
           AND i.expires_at > now()
           AND NOT EXISTS (
             SELECT 1 FROM organisation_memberships om

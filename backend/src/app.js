@@ -7,6 +7,8 @@ import { validateLessonContent } from "./lesson-content.js";
 import { createPlans } from "./plans.js";
 import { createBillingProvider } from "./billing.js";
 import { registerOrganisationRoutes } from "./routes/organisations.js";
+import { registerInvitationRoutes } from "./routes/invitations.js";
+import { createInvitations } from "./invitations.js";
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".webm"]);
 function hasSupportedVideoSignature(filePath) {
@@ -23,10 +25,6 @@ function safeLesson(lesson) {
   delete publicFields.video_path;
   delete publicFields.course_id;
   return publicFields;
-}
-
-function hashForInvite(value) {
-  return crypto.createHash("sha256").update(value).digest("hex");
 }
 
 function cleanText(value, maxLength) {
@@ -181,6 +179,8 @@ export function createApp({ config, db, queue, auth, email }) {
   const plans = createPlans(db.pool);
   const billing = createBillingProvider(config);
   registerOrganisationRoutes(app, { db, auth, plans, billing });
+  const invitations = createInvitations({ pool: db.pool, email, config, plans });
+  registerInvitationRoutes(app, { db, auth, invitations });
 
   if (auth) {
     app.post("/api/v1/auth/register", async (request, response, next) => {
@@ -193,81 +193,6 @@ export function createApp({ config, db, queue, auth, email }) {
             name: user.display_name,
             email: user.email,
           },
-        });
-      } catch (error) {
-        if (error.status) {
-          response.status(error.status).json({ error: error.message, code: error.code });
-          return;
-        }
-        next(error);
-      }
-    });
-
-    app.post("/api/v1/memberships/invitations/accept", async (request, response, next) => {
-      try {
-        const token = typeof request.body?.token === "string" ? request.body.token : "";
-        if (token.length < 32) {
-          response.status(400).json({ error: "A valid invitation token is required." });
-          return;
-        }
-        const invitation = await db.pool.query(`
-          SELECT i.*,r.name AS role
-          FROM organisation_invitations i
-          JOIN roles r ON r.id=i.role_id
-          WHERE i.token_hash=$1
-            AND i.accepted_at IS NULL
-            AND i.expires_at > now()
-          LIMIT 1
-        `, [hashForInvite(token)]);
-        if (!invitation.rows.length) {
-          response.status(400).json({ error: "Invitation is invalid or expired." });
-          return;
-        }
-        const row = invitation.rows[0];
-        let user = await db.pool.query("SELECT id,email,display_name FROM users WHERE email=$1", [row.email]);
-        if (!user.rows.length) {
-          const created = await auth.register({
-            name: request.body?.name,
-            email: row.email,
-            password: request.body?.password,
-            termsAccepted: request.body?.termsAccepted === true,
-            privacyAccepted: request.body?.privacyAccepted === true,
-          });
-          user = await db.pool.query("SELECT id,email,display_name FROM users WHERE id=$1", [created.id]);
-        }
-        const client = await db.pool.connect();
-        try {
-          await client.query("BEGIN");
-          await client.query(`
-            INSERT INTO organisation_memberships
-              (organisation_id,user_id,role_id,status,invitation_id,activated_at)
-            SELECT $1,$2,$3,'active',$4,now()
-            ON CONFLICT (organisation_id,user_id) DO UPDATE SET
-              role_id=EXCLUDED.role_id,
-              status='active',
-              invitation_id=EXCLUDED.invitation_id,
-              activated_at=COALESCE(organisation_memberships.activated_at,now()),
-              removed_at=NULL,
-              suspended_at=NULL
-          `, [row.organisation_id, user.rows[0].id, row.role_id, row.id]);
-          await client.query(
-            "UPDATE organisation_invitations SET accepted_at=now(),accepted_by=$2 WHERE id=$1",
-            [row.id, user.rows[0].id],
-          );
-          await client.query("COMMIT");
-        } catch (error) {
-          await client.query("ROLLBACK");
-          throw error;
-        } finally {
-          client.release();
-        }
-        await auth.requestEmailVerification(user.rows[0].id);
-        response.status(201).json({
-          membership: {
-            organisationId: row.organisation_id,
-            role: row.role,
-          },
-          user: { id: user.rows[0].id, email: user.rows[0].email, name: user.rows[0].display_name },
         });
       } catch (error) {
         if (error.status) {
@@ -511,82 +436,6 @@ export function createApp({ config, db, queue, auth, email }) {
             updated_at=now()
         `, [session.user_id,JSON.stringify(learningPreferences)]);
         response.json({ id: session.user_id, name, locale, learningPreferences });
-      } catch (error) {
-        next(error);
-      }
-    });
-
-    app.post("/api/v1/memberships", async (request, response, next) => {
-      try {
-        if (!auth.csrfSafe(request)) {
-          response.status(403).json({ error: "CSRF validation failed." });
-          return;
-        }
-        const session = await auth.requireMembership(request);
-        if (!session) {
-          response.status(401).json({ error: "Authentication is required." });
-          return;
-        }
-        const organisationId = request.body?.organisationId;
-        const allowed = session.memberships.some((membership) =>
-          membership.organisation_id === organisationId
-          && ["organisation_admin", "platform_admin"].includes(membership.role),
-        );
-        if (!allowed) {
-          await db.pool.query(`
-            INSERT INTO audit_logs
-              (organisation_id, actor_id, action, resource_type, metadata_json)
-            VALUES ($1, $2, 'membership.create.denied', 'organisation_membership', '{}'::jsonb)
-          `, [organisationId || null, session.user_id]);
-          response.status(403).json({ error: "Organisation administrator access is required." });
-          return;
-        }
-        const email = typeof request.body?.email === "string"
-          ? request.body.email.trim().toLowerCase()
-          : "";
-        const roleName = request.body?.role;
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          response.status(400).json({ error: "A valid email address is required." });
-          return;
-        }
-        if (!["learner", "instructor", "organisation_admin"].includes(roleName)) {
-          response.status(400).json({ error: "Invalid membership role." });
-          return;
-        }
-        const rawInvitationToken = crypto.randomBytes(32).toString("base64url");
-        const result = await db.pool.query(`
-          WITH role AS (
-            SELECT id FROM roles WHERE name=$2
-          )
-          INSERT INTO organisation_invitations
-            (organisation_id, email, role_id, token_hash, expires_at, invited_by)
-          SELECT $1, $3, role.id, $4, now() + interval '7 days', $5
-          FROM role
-          ON CONFLICT (organisation_id, email) DO UPDATE SET
-            token_hash=EXCLUDED.token_hash,
-            expires_at=EXCLUDED.expires_at,
-            invited_by=EXCLUDED.invited_by,
-            resent_at=now()
-          RETURNING id, email, expires_at
-        `, [organisationId, roleName, email, hashForInvite(rawInvitationToken), session.user_id]);
-        await email.send({
-          to: email,
-          subject: "Invitation to join EdTech",
-          text: `Use this organisation invitation token within 7 days: ${rawInvitationToken}`,
-        });
-        await db.pool.query(`
-          INSERT INTO audit_logs
-            (organisation_id, actor_id, action, resource_type, resource_id, metadata_json)
-          VALUES ($1, $2, 'membership.invited', 'organisation_invitation', $3, $4::jsonb)
-        `, [organisationId, session.user_id, result.rows[0].id, JSON.stringify({ email, role: roleName })]);
-        response.status(202).json({
-          invitationId: result.rows[0].id,
-          email: result.rows[0].email,
-          expiresAt: result.rows[0].expires_at,
-          delivery: config.nodeEnv === "production"
-            ? { mode: "delivery-adapter" }
-            : { mode: "development", token: rawInvitationToken },
-        });
       } catch (error) {
         next(error);
       }

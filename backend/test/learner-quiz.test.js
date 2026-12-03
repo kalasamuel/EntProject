@@ -83,3 +83,33 @@ testOnBackends("learners see lessons assigned to their class and get server-scor
   assert.equal((await call(baseUrl, "GET", `/api/learner/lessons/${lessonId}`, learner.headers)).status, 404);
   assert.equal((await call(baseUrl, "GET", `/api/learner/lessons/${lessonId}/subtitles/en.vtt`, learner.headers)).status, 404);
 });
+
+testOnBackends("offline packages carry the published lesson without quiz answers", async (_t, { pool, startBackend }) => {
+  const config = testConfig();
+  const { baseUrl, db } = await startBackend(config, {
+    queue: { enqueue() {}, resumeQueued() {} },
+    email: { async send() { return { accepted: true }; } },
+  });
+  const instructor = await createMember(pool, { role: "instructor" });
+  const student = await createMember(pool, { role: "learner", organisationId: instructor.organisationId });
+  const outsider = await createMember(pool, { role: "learner", organisationId: instructor.organisationId });
+  const teacher = await signIn(baseUrl, instructor.email);
+  const lessonId = await processedLesson({ db, pool, config, organisationId: instructor.organisationId });
+  const classId = (await (await call(baseUrl, "POST", "/api/v1/classes", teacher.headers, { title: "Group B" })).json()).class.id;
+  await call(baseUrl, "POST", `/api/v1/classes/${classId}/students`, teacher.headers, { email: student.email });
+  await call(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`, teacher.headers);
+  await call(baseUrl, "POST", `/api/instructor/lessons/${lessonId}/publish`, teacher.headers);
+  await call(baseUrl, "PATCH", `/api/instructor/lessons/${lessonId}`, teacher.headers, { title: "Unpublished draft title" });
+
+  const learner = await signIn(baseUrl, student.email);
+  const download = await call(baseUrl, "POST", "/api/v1/offline-content/download", learner.headers, { lessonId });
+  assert.equal(download.status, 201);
+  const { package: offline } = await download.json();
+  assert.equal(offline.contentVersion, "1");
+  assert.equal(offline.lesson.content.en.quiz[0].question, "What should you inspect?");
+  assert.equal("correctAnswerIndex" in offline.lesson.content.en.quiz[0], false);
+
+  const other = await signIn(baseUrl, outsider.email);
+  const blocked = await call(baseUrl, "POST", "/api/v1/offline-content/download", other.headers, { lessonId });
+  assert.equal(blocked.status, 404);
+});

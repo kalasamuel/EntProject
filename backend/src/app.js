@@ -12,7 +12,7 @@ import { createInvitations } from "./invitations.js";
 import { classInvitationAcceptHook, registerClassRoutes } from "./routes/classes.js";
 import { registerLearnerLessonRoutes } from "./routes/learner-lessons.js";
 import { registerSessionRoutes } from "./routes/session.js";
-import { createQuizAttempts } from "./learner-lessons.js";
+import { canOpenLesson, createQuizAttempts, hideQuizAnswers } from "./learner-lessons.js";
 import {
   canTeachLesson,
   ensureClassLessonsModule,
@@ -4245,20 +4245,16 @@ export function createApp({ config, db, queue, auth, email }) {
           response.status(400).json({error:"lessonId is required."});
           return;
         }
-        const lesson=await db.pool.query(`
-          SELECT l.*,lv.id AS lesson_version_id,lv.version
-          FROM lessons l
-          LEFT JOIN lesson_versions lv ON lv.id=(
-            SELECT id FROM lesson_versions
-            WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
-          )
-          WHERE l.id=$1 AND l.status='published'
-        `,[lessonId]);
-        if(!lesson.rows.length) {
+        const published=await db.getPublishedLesson(lessonId);
+        if(!published || !await canOpenLesson(db.pool,session,published)) {
           response.status(404).json({error:"Approved published lesson not found."});
           return;
         }
-        const row=lesson.rows[0];
+        const version=await db.pool.query(
+          "SELECT version FROM lesson_versions WHERE id=$1",
+          [published.published_lesson_version_id],
+        );
+        const row={...published,version:version.rows[0]?.version,content:hideQuizAnswers(published.content)};
         const contentVersion=String(row.version||"0");
         const result=await db.pool.query(`
           INSERT INTO offline_content_packages

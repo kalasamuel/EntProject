@@ -2872,6 +2872,284 @@ export function createApp({ config, db, queue, auth }) {
       }
     });
 
+    app.post("/api/v1/certificate-templates", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const organisationId=request.body?.organisationId||null;
+        const platformAdmin=session.memberships.some((membership)=>membership.role==="platform_admin");
+        if(!platformAdmin&&!canManageOrg(session,organisationId)) {
+          response.status(403).json({error:"Certificate template authority is required."});
+          return;
+        }
+        const title=cleanText(request.body?.title,200);
+        if(!title) {
+          response.status(400).json({error:"Certificate template title is required."});
+          return;
+        }
+        const achievementType=["completion","assessed_competency"].includes(request.body?.achievementType)
+          ? request.body.achievementType
+          : "completion";
+        const result=await db.pool.query(`
+          INSERT INTO certificate_templates
+            (organisation_id,title,achievement_type,description,template_json,
+             eligible_rules_json,status)
+          VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,'active')
+          RETURNING *
+        `,[
+          organisationId,
+          title,
+          achievementType,
+          cleanText(request.body?.description,2000)||"",
+          JSON.stringify(request.body?.template||{}),
+          JSON.stringify(request.body?.eligibility||{}),
+        ]);
+        response.status(201).json({template:result.rows[0]});
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/certificates/issuances", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const organisationId=request.body?.organisationId;
+        const courseId=request.body?.courseId;
+        const learnerId=request.body?.learnerId;
+        const achievementType=["completion","assessed_competency"].includes(request.body?.achievementType)
+          ? request.body.achievementType
+          : "completion";
+        const platformAdmin=session.memberships.some((membership)=>membership.role==="platform_admin");
+        if(!platformAdmin&&!canManageOrg(session,organisationId)) {
+          response.status(403).json({error:"Certificate issuance authority is required."});
+          return;
+        }
+        if(!organisationId||!courseId||!learnerId) {
+          response.status(400).json({error:"Organisation, course, and learner are required."});
+          return;
+        }
+
+        const enrolment=await db.pool.query(`
+          SELECT e.*,cp.status AS course_status,cp.progress,cp.completed_at,
+                 c.completion_rules_json
+          FROM enrolments e
+          LEFT JOIN courses c ON c.id=$3
+          LEFT JOIN course_progress cp
+            ON cp.learner_id=e.learner_id AND cp.course_id=$3
+          WHERE e.learner_id=$1 AND e.organisation_id=$2
+            AND e.status='active'
+            AND (e.course_id=$3 OR e.cohort_id IS NOT NULL)
+          LIMIT 1
+        `,[learnerId,organisationId,courseId]);
+        if(!enrolment.rows.length) {
+          response.status(403).json({error:"Learner is not actively enrolled in the course."});
+          return;
+        }
+        const progress=enrolment.rows[0];
+        const eligible=achievementType==="completion"
+          ? progress.course_status==="completed" || Number(progress.progress||0)>=100
+          : Number(progress.progress||0)>=100;
+        if(!eligible) {
+          response.status(409).json({error:"Learner does not meet configured certificate eligibility.",achievementType});
+          return;
+        }
+
+        const verificationCode=crypto.randomBytes(24).toString("base64url");
+        const certificateNumber=`EDT-${new Date().getFullYear()}-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
+        const course=await db.pool.query("SELECT * FROM courses WHERE id=$1",[courseId]);
+        const learner=await db.pool.query("SELECT id,display_name FROM users WHERE id=$1",[learnerId]);
+        const evidence={
+          courseStatus:progress.course_status,
+          courseProgress:Number(progress.progress||0),
+          courseCompletionAt:progress.completed_at,
+          achievementType,
+        };
+        const issuance=await db.pool.query(`
+          INSERT INTO certificate_issuances
+            (organisation_id,template_id,learner_id,course_id,programme_id,issued_by,
+             achievement_type,applicable_content_version,evidence_json,
+             verification_code,certificate_number,status)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,'valid')
+          RETURNING *
+        `,[
+          organisationId,
+          request.body?.templateId||null,
+          learnerId,
+          courseId,
+          request.body?.programmeId||null,
+          session.user_id,
+          achievementType,
+          request.body?.applicableContentVersion||null,
+          JSON.stringify(evidence),
+          verificationCode,
+          certificateNumber,
+        ]);
+        await db.pool.query(`
+          INSERT INTO audit_logs
+            (organisation_id,actor_id,action,resource_type,resource_id,metadata_json)
+          VALUES ($1,$2,'certificate.issued','certificate_issuance',$3,$4::jsonb)
+        `,[
+          organisationId,
+          session.user_id,
+          issuance.rows[0].id,
+          JSON.stringify({certificateNumber,learnerId,courseId,achievementType}),
+        ]);
+        response.status(201).json({
+          certificate:{
+            ...issuance.rows[0],
+            learnerName:learner.rows[0]?.display_name||"",
+            courseTitle:course.rows[0]?.title||"",
+          },
+        });
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.get("/verify-certificate/:verificationCode", async (request, response, next) => {
+      try {
+        const code=cleanText(request.params.verificationCode,100);
+        if(!code) {
+          response.status(404).json({error:"Certificate not found."});
+          return;
+        }
+        const result=await db.pool.query(`
+          SELECT ci.id,ci.verification_code,ci.certificate_number,
+                 ci.achievement_type,ci.issued_at,ci.status,ci.revoked_at,
+                 ci.evidence_json,
+                 o.name AS issuer_name,
+                 c.title AS course_title
+          FROM certificate_issuances ci
+          LEFT JOIN organisations o ON o.id=ci.organisation_id
+          LEFT JOIN courses c ON c.id=ci.course_id
+          WHERE ci.verification_code=$1
+        `,[code]);
+        if(!result.rows.length) {
+          response.status(404).json({error:"Certificate not found."});
+          return;
+        }
+        const row=result.rows[0];
+        await db.pool.query(`
+          INSERT INTO certificate_verification_events
+            (issuance_id,verification_code,outcome)
+          VALUES ($1,$2,$3)
+        `,[row.id,code,row.status==="valid"?"valid":"revoked"]);
+        response.json({
+          certificate:{
+            verificationCode:row.verification_code,
+            certificateNumber:row.certificate_number,
+            issuer:row.issuer_name,
+            course:row.course_title,
+            achievementType:row.achievement_type,
+            issuedAt:row.issued_at,
+            status:row.status==="valid"?"valid":"revoked",
+            revokedAt:row.revoked_at,
+          },
+        });
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/certificates/:certificateId/revoke", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const certificate=await db.pool.query(
+          "SELECT * FROM certificate_issuances WHERE id=$1",
+          [request.params.certificateId],
+        );
+        if(!certificate.rows.length) {
+          response.status(404).json({error:"Certificate not found."});
+          return;
+        }
+        const row=certificate.rows[0];
+        const platformAdmin=session.memberships.some((membership)=>membership.role==="platform_admin");
+        if(!platformAdmin&&!canManageOrg(session,row.organisation_id)) {
+          response.status(403).json({error:"Certificate revocation authority is required."});
+          return;
+        }
+        const reason=cleanText(request.body?.reason,2000);
+        if(!reason) {
+          response.status(400).json({error:"Revocation reason is required."});
+          return;
+        }
+        const result=await db.pool.query(`
+          UPDATE certificate_issuances
+          SET status='revoked',revoked_at=now(),updated_at=now()
+          WHERE id=$1
+          RETURNING *
+        `,[row.id]);
+        await db.pool.query(`
+          INSERT INTO certificate_revocations
+            (issuance_id,reason,revoked_by)
+          VALUES ($1,$2,$3)
+        `,[row.id,reason,session.user_id]);
+        await db.pool.query(`
+          INSERT INTO audit_logs
+            (organisation_id,actor_id,action,resource_type,resource_id,metadata_json)
+          VALUES ($1,$2,'certificate.revoked','certificate_issuance',$3,$4::jsonb)
+        `,[row.organisation_id,session.user_id,row.id,JSON.stringify({reason})]);
+        response.json({certificate:result.rows[0],reason});
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/certificates/me", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const result=await db.pool.query(`
+          SELECT ci.*,c.title AS course_title,o.name AS issuer_name
+          FROM certificate_issuances ci
+          LEFT JOIN courses c ON c.id=ci.course_id
+          LEFT JOIN organisations o ON o.id=ci.organisation_id
+          WHERE ci.learner_id=$1
+          ORDER BY ci.issued_at DESC
+        `,[session.user_id]);
+        response.json({certificates:result.rows});
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/certificates/:certificateId/print", async (request, response, next) => {
+      try {
+        const session=await requireSession(request,response);
+        if(!session) return;
+        const result=await db.pool.query(`
+          SELECT ci.*,u.display_name AS learner_name,c.title AS course_title,o.name AS issuer_name
+          FROM certificate_issuances ci
+          JOIN users u ON u.id=ci.learner_id
+          LEFT JOIN courses c ON c.id=ci.course_id
+          LEFT JOIN organisations o ON o.id=ci.organisation_id
+          WHERE ci.id=$1 AND ci.learner_id=$2
+        `,[request.params.certificateId,session.user_id]);
+        if(!result.rows.length) {
+          response.status(404).json({error:"Certificate not found or access is not permitted."});
+          return;
+        }
+        const row=result.rows[0];
+        const html=`<!doctype html><html><head><meta charset="utf-8"><title>EdTech Certificate</title>
+          <style>@page{size:A4 landscape;margin:18mm}body{font-family:Arial,sans-serif;text-align:center;border:12px solid #4B24C5;margin:0;padding:32mm 20mm}h1{color:#4B24C5;font-size:36px}.id{font-size:12px}.status{color:${row.status==="valid"?"#16803a":"#b42318"}}.disclaimer{font-size:11px;margin-top:24px}</style>
+          </head><body><h1>EdTech Certificate of ${row.achievement_type==="completion"?"Completion":"Assessed Competency"}</h1>
+          <p>This recognises that</p><h2>${row.learner_name}</h2>
+          <p>completed</p><h2>${row.course_title||"EdTech Learning Programme"}</h2>
+          <p>Issued by ${row.issuer_name||"EdTech"} on ${new Date(row.issued_at).toLocaleDateString("en-UG")}</p>
+          <p class="id">Certificate ID: ${row.certificate_number||row.id}<br>Verification: ${row.verification_code}</p>
+          <p class="status">Status: ${row.status==="valid"?"Valid":"Revoked"}</p>
+          <p class="disclaimer">This certificate confirms completion or assessed competency according to EdTech and issuing organisation records. It is not a nationally accredited qualification unless separately authorised.</p>
+          </body></html>`;
+        response.setHeader("Content-Type","text/html; charset=utf-8");
+        response.setHeader("Content-Disposition",`inline; filename="certificate-${row.certificate_number||row.id}.html"`);
+        response.send(html);
+      } catch(error) {
+        next(error);
+      }
+    });
+
   app.post("/api/instructor/lessons", requireInstructor, (request, response, next) => {
     parseUpload(request, response, async (uploadError) => {
       if (uploadError) {

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import Phase2Preview, { getPageVariant } from "./Phase2Preview.jsx";
 import {
@@ -266,6 +266,48 @@ const migratedPages = {
   },
 };
 
+function CertificateVerificationPage() {
+  const { pathname }=useLocation();
+  const code=decodeURIComponent(pathname.split("/").pop()||"");
+  const [result,setResult]=useState(null);
+  const [error,setError]=useState("");
+
+  useEffect(()=>{
+    let active=true;
+    fetch(`/verify-certificate/${encodeURIComponent(code)}`)
+      .then(async (response)=>{
+        const payload=await response.json();
+        if(!response.ok) throw new Error(payload.error||"Certificate not found.");
+        if(active) setResult(payload.certificate);
+      })
+      .catch((requestError)=>{
+        if(active) setError(requestError.message);
+      });
+    return ()=>{active=false};
+  },[code]);
+
+  return (
+    <main className="page-main" style={{minHeight:"60vh",padding:"var(--space-8)"}}>
+      <section className="card" style={{maxWidth:"680px",margin:"0 auto"}}>
+        <span className="eyebrow">EdTech certificate verification</span>
+        <h1>Credential status</h1>
+        {error && <p role="alert">{error}</p>}
+        {result && (
+          <div>
+            <h2>{result.status==="valid"?"Valid certificate":"Revoked certificate"}</h2>
+            <p><strong>Issuer:</strong> {result.issuer||"EdTech"}</p>
+            <p><strong>Course:</strong> {result.course||"Learning programme"}</p>
+            <p><strong>Achievement:</strong> {result.achievementType==="completion"?"Certificate of completion":"Certificate of assessed competency"}</p>
+            <p><strong>Issued:</strong> {new Date(result.issuedAt).toLocaleDateString("en-UG")}</p>
+            <p><strong>Certificate ID:</strong> {result.certificateNumber}</p>
+            {result.status==="revoked" && <p><strong>Revoked:</strong> {result.revokedAt?new Date(result.revokedAt).toLocaleDateString("en-UG"):"Unknown date"}</p>}
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
+
 function FoundationPage() {
   const { pathname, hash } = useLocation();
   const { t } = useLanguage();
@@ -321,6 +363,7 @@ export default function AppRouter() {
     <LanguageProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/verify-certificate/:code" element={<CertificateVerificationPage />} />
           {sourceRoutes.map((path) => (
             <Route key={path} path={path} element={<FoundationPage />} />
           ))}

@@ -958,6 +958,18 @@ export function ProgressPage({ currentPath }) {
 
 export function CertificatesPage({ currentPath }) {
   const [open, setOpen] = useState(false);
+  const [certificates, setCertificates] = useState([]);
+
+  useEffect(()=>{
+    let active=true;
+    fetch("/api/v1/certificates/me",{credentials:"include"})
+      .then((response)=>response.ok?response.json():{certificates:[]})
+      .then((payload)=>{
+        if(active) setCertificates(payload.certificates||[]);
+      })
+      .catch(()=>{});
+    return ()=>{active=false};
+  },[]);
 
   return (
     <LearnerLayout currentPath={currentPath}>

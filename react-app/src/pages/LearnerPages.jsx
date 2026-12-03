@@ -44,7 +44,7 @@ function PublishedLessons() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/learner/lessons")
+    fetch("/api/learner/lessons", { credentials: "include" })
       .then((response) => {
         if (!response.ok) {
           throw new Error(`Could not load published lessons (${response.status}).`);
@@ -102,6 +102,19 @@ function PublishedLessons() {
 }
 
 export function DashboardPage({ currentPath }) {
+  const [dashboard, setDashboard] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/learner/dashboard", { credentials: "include" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (active && payload) setDashboard(payload);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   return (
     <LearnerLayout currentPath={currentPath}>
       <main className="page-main">
@@ -116,10 +129,10 @@ export function DashboardPage({ currentPath }) {
         </div>
 
         <section className="summary-grid">
-          <SummaryItem title="Courses in progress" value="2" tone="purple" icon="fa-book" />
-          <SummaryItem title="Lessons completed" value="14" tone="yellow" icon="fa-list-check" />
-          <SummaryItem title="Learning streak" value="6 days" tone="orange" icon="fa-fire" />
-          <SummaryItem title="Certificates earned" value="1" tone="blue" icon="fa-certificate" />
+          <SummaryItem title="Courses in progress" value={dashboard?.courses?.filter((course) => course.status !== "completed").length ?? 0} tone="purple" icon="fa-book" />
+          <SummaryItem title="Lessons completed" value={dashboard?.lessonsCompleted ?? 0} tone="yellow" icon="fa-list-check" />
+          <SummaryItem title="Recent activities" value={dashboard?.recentActivity?.length ?? 0} tone="orange" icon="fa-fire" />
+          <SummaryItem title="Certificates earned" value={dashboard?.certificatesEarned ?? 0} tone="blue" icon="fa-certificate" />
         </section>
 
         <PublishedLessons />
@@ -211,6 +224,18 @@ export function DashboardPage({ currentPath }) {
 
 export function MyLearningPage({ currentPath }) {
   const [activeTab, setActiveTab] = useState("progress");
+  const [enrolments, setEnrolments] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/learner/enrolments/me", { credentials: "include" })
+      .then((response) => response.ok ? response.json() : { enrolments: [] })
+      .then((payload) => {
+        if (active) setEnrolments(payload.enrolments || []);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   return (
     <LearnerLayout currentPath={currentPath}>
@@ -261,35 +286,33 @@ export function MyLearningPage({ currentPath }) {
 
         <section data-tab-panel="progress" hidden={activeTab !== "progress"}>
           <div className="learner-grid">
-            <article className="card course-progress-card card-yellow">
-              <div className="icon-container icon-container-yellow">
-                <i className="fas fa-laptop" aria-hidden="true" />
-              </div>
-              <h2>Digital Foundations</h2>
-              <p>14 of 22 lessons completed · English + Luganda</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: "64%" }} />
-              </div>
-              <strong>64% complete</strong>
-              <Link className="btn btn-primary" to="/pages/learner/lesson.html">
-                Continue
-              </Link>
-            </article>
-
-            <article className="card course-progress-card card-blue">
-              <div className="icon-container icon-container-blue">
-                <i className="fas fa-folder-open" aria-hidden="true" />
-              </div>
-              <h2>Files and Productivity</h2>
-              <p>3 of 18 lessons completed · English + Luganda</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: "17%" }} />
-              </div>
-              <strong>17% complete</strong>
-              <Link className="btn btn-primary" to="/pages/learner/lesson.html">
-                Continue
-              </Link>
-            </article>
+            {enrolments
+              .filter((enrolment) => enrolment.course_progress_status !== "completed")
+              .map((enrolment, index) => {
+                const progress = Number(enrolment.course_progress || 0);
+                return (
+                  <article
+                    key={enrolment.id}
+                    className={`card course-progress-card${index % 2 === 0 ? " card-yellow" : " card-blue"}`}
+                  >
+                    <div className={`icon-container${index % 2 === 0 ? " icon-container-yellow" : " icon-container-blue"}`}>
+                      <i className="fas fa-book" aria-hidden="true" />
+                    </div>
+                    <h2>{enrolment.course_title || "Assigned course"}</h2>
+                    <p>{enrolment.course_description || "Your enrolled learning course"}</p>
+                    <div className="progress">
+                      <div className="progress-value" style={{ width: `${progress}%` }} />
+                    </div>
+                    <strong>{progress}% complete</strong>
+                    <Link className="btn btn-primary" to="/pages/learner/lesson.html">
+                      Continue
+                    </Link>
+                  </article>
+                );
+              })}
+            {enrolments.filter((enrolment) => enrolment.course_progress_status !== "completed").length === 0 && (
+              <p>No active course enrolments are recorded.</p>
+            )}
           </div>
         </section>
 
@@ -455,7 +478,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
     setError("");
     setLesson(null);
     setQuizAnswers({});
-    fetch(`/api/learner/lessons/${encodeURIComponent(lessonId)}`)
+    fetch(`/api/learner/lessons/${encodeURIComponent(lessonId)}`, { credentials: "include" })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) {
@@ -514,6 +537,28 @@ function PublishedLessonPage({ currentPath, lessonId }) {
       ...current,
       [questionIndex]: current[questionIndex] === optionIndex ? undefined : optionIndex,
     }));
+  }
+
+  async function saveLessonCompletion() {
+    try {
+      const csrf = document.cookie
+        .split("; ")
+        .find((cookie) => cookie.startsWith("edtech_csrf="));
+      await fetch(`/api/v1/learner/progress/lessons/${encodeURIComponent(lessonId)}`, {
+        method: "PUT",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrf ? { "X-CSRF-Token": decodeURIComponent(csrf.split("=")[1]) } : {}),
+        },
+        body: JSON.stringify({
+          progress: 100,
+          exerciseCompleted: answeredCount === content.quiz.length,
+        }),
+      });
+    } catch {
+      // The UI remains usable; the next load may retry server synchronisation.
+    }
   }
 
   return (
@@ -652,6 +697,11 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                   )}
                 </section>
               ))}
+              <div className="lesson-actions">
+                <button className="btn btn-primary" type="button" onClick={saveLessonCompletion}>
+                  Complete lesson
+                </button>
+              </div>
             </article>
           </div>
         )}
@@ -936,6 +986,48 @@ export function CertificatesPage({ currentPath }) {
 }
 
 export function ProfilePage({ currentPath }) {
+  const [profile, setProfile] = useState(null);
+  const [profileMessage, setProfileMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/users/me", { credentials: "include" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (active && payload) setProfile(payload);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    try {
+      const csrf = document.cookie.split("; ").find((cookie) => cookie.startsWith("edtech_csrf="));
+      const response = await fetch("/api/v1/users/me", {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrf ? { "X-CSRF-Token": decodeURIComponent(csrf.split("=")[1]) } : {}),
+        },
+        body: JSON.stringify({
+          name: form.get("name"),
+          locale: form.get("locale") === "Luganda" ? "lg" : "en",
+          learningPreferences: {
+            audioExplanations: form.get("audioExplanations") === "on",
+            reminders: form.get("reminders") === "on",
+          },
+        }),
+      });
+      if (!response.ok) throw new Error("Profile could not be saved.");
+      setProfileMessage("Profile saved.");
+    } catch (error) {
+      setProfileMessage(error.message);
+    }
+  }
+
   return (
     <LearnerLayout currentPath={currentPath}>
       <main className="page-main">
@@ -955,12 +1047,12 @@ export function ProfilePage({ currentPath }) {
               <i className="fas fa-user" aria-hidden="true" />
             </div>
             <h2>Personal information</h2>
-            <form className="stack" style={{ marginTop: "var(--space-5)" }}>
+            <form className="stack" style={{ marginTop: "var(--space-5)" }} onSubmit={saveProfile}>
               <div className="form-field">
                 <label className="form-label" htmlFor="profile-name">
                   Full name
                 </label>
-                <input className="form-control" id="profile-name" defaultValue="Sarah" />
+                <input className="form-control" id="profile-name" name="name" defaultValue={profile?.name || ""} />
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="profile-email">
@@ -969,19 +1061,20 @@ export function ProfilePage({ currentPath }) {
                 <input
                   className="form-control"
                   id="profile-email"
-                  defaultValue="sarah@example.test"
+                  value={profile?.email || ""}
+                  readOnly
                 />
               </div>
               <div className="form-field">
                 <label className="form-label" htmlFor="profile-language">
                   Preferred language
                 </label>
-                <select className="select-control" id="profile-language">
+                <select className="select-control" id="profile-language" name="locale" defaultValue={profile?.locale === "lg" ? "Luganda" : "English"}>
                   <option>English</option>
                   <option>Luganda</option>
                 </select>
               </div>
-              <button className="btn btn-primary" type="button">
+              <button className="btn btn-primary" type="submit">
                 Save changes
               </button>
             </form>
@@ -992,17 +1085,18 @@ export function ProfilePage({ currentPath }) {
             <div className="preference-list" style={{ marginTop: "var(--space-5)" }}>
               <label className="switch-row">
                 Audio explanations
-                <input className="switch" type="checkbox" defaultChecked />
+                <input className="switch" type="checkbox" name="audioExplanations" defaultChecked />
               </label>
               <label className="switch-row">
                 Learning reminders
-                <input className="switch" type="checkbox" defaultChecked />
+                <input className="switch" type="checkbox" name="reminders" defaultChecked />
               </label>
               <label className="switch-row">
                 Download preferences
                 <input className="switch" type="checkbox" />
               </label>
             </div>
+            {profileMessage && <p role="status">{profileMessage}</p>}
             <h2 style={{ marginTop: "var(--space-6)" }}>Offline content</h2>
             <p>Digital Foundations · 320 MB available for demo download.</p>
           </section>

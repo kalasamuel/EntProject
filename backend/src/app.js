@@ -279,11 +279,26 @@ export function createApp({ config, db, queue, auth }) {
           response.status(400).json({ error: "Name must contain 2 to 100 characters." });
           return;
         }
-        await db.pool.query(
-          "UPDATE users SET display_name=$2, updated_at=now() WHERE id=$1",
-          [session.user_id, name],
-        );
-        response.json({ id: session.user_id, name });
+        const locale = ["en", "lg"].includes(request.body?.locale)
+          ? request.body.locale
+          : "en";
+        const learningPreferences = request.body?.learningPreferences
+          && typeof request.body.learningPreferences === "object"
+          ? request.body.learningPreferences
+          : {};
+        await db.pool.query(`
+          UPDATE users
+          SET display_name=$2,locale=$3,updated_at=now()
+          WHERE id=$1
+        `, [session.user_id,name,locale]);
+        await db.pool.query(`
+          INSERT INTO user_profiles (user_id,learning_preferences_json)
+          VALUES ($1,$2::jsonb)
+          ON CONFLICT (user_id) DO UPDATE SET
+            learning_preferences_json=EXCLUDED.learning_preferences_json,
+            updated_at=now()
+        `, [session.user_id,JSON.stringify(learningPreferences)]);
+        response.json({ id: session.user_id, name, locale, learningPreferences });
       } catch (error) {
         next(error);
       }
@@ -558,6 +573,170 @@ export function createApp({ config, db, queue, auth }) {
           VALUES ($1,$2,'membership.updated','organisation_membership',$3,$4::jsonb)
         `, [membership.organisation_id, session.user_id, membership.id, JSON.stringify({ status, role: roleName })]);
         response.json({ membership: result.rows[0] });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/learner/enrolments/me", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const result = await db.pool.query(`
+          SELECT e.*, c.id AS course_id,c.title AS course_title,c.description AS course_description,
+                 c.status AS course_status,c.languages,c.completion_rules_json,
+                 cp.progress AS course_progress,cp.status AS course_progress_status,
+                 cp.completed_at AS course_completed_at
+          FROM enrolments e
+          LEFT JOIN LATERAL (
+            SELECT pc.course_id
+            FROM programme_courses pc
+            WHERE pc.programme_id=e.programme_id
+            ORDER BY pc.position
+            LIMIT 1
+          ) pc ON true
+          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,pc.course_id)
+          LEFT JOIN course_progress cp
+            ON cp.learner_id=e.learner_id AND cp.course_id=c.id
+          WHERE e.learner_id=$1 AND e.status='active'
+          ORDER BY e.created_at DESC
+        `, [session.user_id]);
+        response.json({ enrolments: result.rows });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/learner/dashboard", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const [courses, completedLessons, activities, certificates] = await Promise.all([
+          db.pool.query(`
+            SELECT c.id,c.title,cp.progress,cp.status,cp.completed_at,
+                   count(lp.lesson_id) FILTER (WHERE lp.status='completed')::int AS completed_lesson_count
+            FROM enrolments e
+            LEFT JOIN LATERAL (
+              SELECT pc.course_id FROM programme_courses pc
+              WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
+            ) pc ON true
+            JOIN courses c ON c.id=COALESCE(e.course_id,pc.course_id)
+            LEFT JOIN course_progress cp ON cp.course_id=c.id AND cp.learner_id=$1
+            LEFT JOIN modules m ON m.course_id=c.id
+            LEFT JOIN lesson_progress lp ON lp.lesson_id IN (
+              SELECT l.id FROM lessons l WHERE l.module_id=m.id
+            ) AND lp.learner_id=$1
+            WHERE e.learner_id=$1 AND e.status='active'
+            GROUP BY c.id,c.title,cp.progress,cp.status,cp.completed_at
+            ORDER BY cp.updated_at DESC NULLS LAST,c.title
+          `, [session.user_id]),
+          db.pool.query(
+            "SELECT count(*)::int AS count FROM lesson_progress WHERE learner_id=$1 AND status='completed'",
+            [session.user_id],
+          ),
+          db.pool.query(
+            "SELECT activity_type,activity_json,occurred_at FROM lesson_activity WHERE learner_id=$1 ORDER BY occurred_at DESC LIMIT 10",
+            [session.user_id],
+          ),
+          db.pool.query(
+            "SELECT count(*)::int AS count FROM certificate_issuances WHERE learner_id=$1 AND revoked_at IS NULL",
+            [session.user_id],
+          ),
+        ]);
+        response.json({
+          courses: courses.rows,
+          lessonsCompleted: completedLessons.rows[0].count,
+          recentActivity: activities.rows,
+          certificatesEarned: certificates.rows[0].count,
+        });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.put("/api/v1/learner/progress/lessons/:lessonId", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const progress = Number(request.body?.progress);
+        if (!Number.isFinite(progress) || progress < 0 || progress > 100) {
+          response.status(400).json({ error: "Progress must be between 0 and 100." });
+          return;
+        }
+        const status = progress >= 100
+          ? "completed"
+          : progress > 0
+            ? "in_progress"
+            : "not_started";
+        const lesson = await db.pool.query(`
+          SELECT l.*,lv.status AS version_status,c.id AS course_id,c.completion_rules_json
+          FROM lessons l
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          LEFT JOIN LATERAL (
+            SELECT status FROM lesson_versions
+            WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
+          ) lv ON true
+          WHERE l.id=$1
+        `, [request.params.lessonId]);
+        if (!lesson.rows.length || lesson.rows[0].status !== "published") {
+          response.status(404).json({ error: "Published lesson not found." });
+          return;
+        }
+        const row = lesson.rows[0];
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query(`
+            INSERT INTO lesson_progress
+              (learner_id,lesson_id,progress,status,completed_at,exercise_completed_at,last_activity_at)
+            VALUES (
+              $1,$2,$3,$4,
+              CASE WHEN $4='completed' THEN now() ELSE NULL END,
+              CASE WHEN $5=true THEN now() ELSE NULL END,
+              now()
+            )
+            ON CONFLICT (learner_id,lesson_id) DO UPDATE SET
+              progress=GREATEST(lesson_progress.progress,EXCLUDED.progress),
+              status=CASE WHEN EXCLUDED.status='completed' THEN 'completed' ELSE lesson_progress.status END,
+              completed_at=COALESCE(EXCLUDED.completed_at,lesson_progress.completed_at),
+              exercise_completed_at=COALESCE(EXCLUDED.exercise_completed_at,lesson_progress.exercise_completed_at),
+              last_activity_at=now(),
+              updated_at=now()
+          `, [session.user_id,row.id,progress,status,request.body?.exerciseCompleted === true]);
+          await client.query(`
+            INSERT INTO lesson_activity
+              (learner_id,lesson_id,activity_type,activity_json,occurred_at)
+            VALUES ($1,$2,$3,$4::jsonb,now())
+          `, [
+            session.user_id,
+            row.id,
+            status === "completed" ? "lesson_completed" : "lesson_progress",
+            JSON.stringify({ progress, exerciseCompleted: request.body?.exerciseCompleted === true }),
+          ]);
+          if (row.course_id) {
+            await client.query(`
+              INSERT INTO course_progress
+                (learner_id,course_id,progress,status,completed_at,last_activity_at)
+              VALUES ($1,$2,$3,
+                      CASE WHEN $3>=100 THEN 'completed' ELSE 'in_progress' END,
+                      CASE WHEN $3>=100 THEN now() ELSE NULL END,now())
+              ON CONFLICT (learner_id,course_id) DO UPDATE SET
+                progress=GREATEST(course_progress.progress,EXCLUDED.progress),
+                status=CASE WHEN EXCLUDED.status='completed' THEN 'completed' ELSE course_progress.status END,
+                completed_at=COALESCE(EXCLUDED.completed_at,course_progress.completed_at),
+                last_activity_at=now(),
+                updated_at=now()
+            `, [session.user_id,row.course_id,progress]);
+          }
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+        response.json({ lessonId: row.id, progress, status });
       } catch (error) {
         next(error);
       }
@@ -1878,6 +2057,59 @@ export function createApp({ config, db, queue, auth }) {
       response.status(404).json({ error: "Published lesson not found." });
       return;
     }
+    if (auth) {
+      const session = await auth.requireMembership(request);
+      if (!session) {
+        response.status(401).json({ error: "Authentication is required." });
+        return;
+      }
+      if (db.pool) {
+        const access = await db.pool.query(`
+          SELECT c.id,c.ownership_type,c.organisation_id
+          FROM lessons l
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [lesson.id]);
+        const course = access.rows[0];
+        if (course?.ownership_type === "organisation") {
+          const enrolled = await db.pool.query(`
+            SELECT 1 FROM enrolments
+            WHERE learner_id=$1 AND organisation_id=$2
+              AND status='active'
+              AND (course_id=$3 OR cohort_id IS NOT NULL)
+            LIMIT 1
+          `, [session.user_id,course.organisation_id,course.id]);
+          if (!enrolled.rows.length) {
+            response.status(403).json({ error: "Lesson media is not included in an active enrolment." });
+            return;
+          }
+        }
+      }
+      if (db.pool) {
+        const access = await db.pool.query(`
+          SELECT c.id,c.ownership_type,c.organisation_id
+          FROM lessons l
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [lesson.id]);
+        const course = access.rows[0];
+        if (course?.ownership_type === "organisation") {
+          const enrolled = await db.pool.query(`
+            SELECT 1 FROM enrolments
+            WHERE learner_id=$1 AND organisation_id=$2
+              AND status='active'
+              AND (course_id=$3 OR cohort_id IS NOT NULL)
+            LIMIT 1
+          `, [session.user_id,course.organisation_id,course.id]);
+          if (!enrolled.rows.length) {
+            response.status(403).json({ error: "Lesson is not included in an active enrolment." });
+            return;
+          }
+        }
+      }
+    }
     response.json({
       lesson: {
         id: lesson.id,
@@ -1918,11 +2150,65 @@ export function createApp({ config, db, queue, auth }) {
       response.status(404).json({ error: "Published lesson not found." });
       return;
     }
-    response.sendFile(path.resolve(lesson.video_path), (error) => {
-      if (error && !response.headersSent) {
-        next(error);
+    if (auth) {
+      const session = await auth.requireMembership(request);
+      if (!session) {
+        response.status(401).json({ error: "Authentication is required." });
+        return;
       }
-    });
+      if (db.pool) {
+        const access = await db.pool.query(`
+          SELECT c.id,c.ownership_type,c.organisation_id
+          FROM lessons l
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [lesson.id]);
+        const course = access.rows[0];
+        if (course?.ownership_type === "organisation") {
+          const enrolled = await db.pool.query(`
+            SELECT 1 FROM enrolments
+            WHERE learner_id=$1 AND organisation_id=$2
+              AND status='active'
+              AND (course_id=$3 OR cohort_id IS NOT NULL)
+            LIMIT 1
+          `, [session.user_id,course.organisation_id,course.id]);
+          if (!enrolled.rows.length) {
+            response.status(403).json({ error: "Lesson media is not included in an active enrolment." });
+            return;
+          }
+        }
+      }
+    }
+    const videoPath = path.resolve(lesson.video_path);
+    if (!fs.existsSync(videoPath)) {
+      response.status(404).json({ error: "Published lesson media not found." });
+      return;
+    }
+    const stat = fs.statSync(videoPath);
+    const range = request.headers.range;
+    response.setHeader("Accept-Ranges", "bytes");
+    response.setHeader("Content-Type", "video/mp4");
+    if (!range) {
+      response.setHeader("Content-Length", stat.size);
+      fs.createReadStream(videoPath).pipe(response);
+      return;
+    }
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (!match) {
+      response.status(416).setHeader("Content-Range", `bytes */${stat.size}`).end();
+      return;
+    }
+    const start = match[1] ? Number(match[1]) : 0;
+    const end = match[2] ? Math.min(Number(match[2]), stat.size - 1) : stat.size - 1;
+    if (!Number.isFinite(start) || start > end || start >= stat.size) {
+      response.status(416).setHeader("Content-Range", `bytes */${stat.size}`).end();
+      return;
+    }
+    response.status(206);
+    response.setHeader("Content-Range", `bytes ${start}-${end}/${stat.size}`);
+    response.setHeader("Content-Length", end - start + 1);
+    fs.createReadStream(videoPath, { start, end }).pipe(response);
   });
 
   app.get("/api/learner/lessons/:id/subtitles/:language.vtt", async (request, response, next) => {
@@ -1932,6 +2218,13 @@ export function createApp({ config, db, queue, auth }) {
     if (!lesson || lesson.status !== "published" || !["en", "lg"].includes(language)) {
       response.status(404).json({ error: "Published subtitle track not found." });
       return;
+    }
+    if (auth) {
+      const session = await auth.requireMembership(request);
+      if (!session) {
+        response.status(401).json({ error: "Authentication is required." });
+        return;
+      }
     }
     response.type("text/vtt").send(lesson.subtitles[language]);
     } catch (error) {

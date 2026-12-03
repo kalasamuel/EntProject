@@ -188,4 +188,29 @@ test("platform administrator creates course, module, lesson, translation and ver
   assert.equal(publish.status,200);
   const published=await publish.json();
   assert.equal(published.status,"published");
+
+  const progress=await fetch(`${baseUrl}/api/v1/learner/progress/lessons/${lesson.id}`,{
+    method:"PUT",
+    headers,
+    body:JSON.stringify({progress:100,exerciseCompleted:true}),
+  });
+  assert.equal(progress.status,200);
+
+  const dashboard=await fetch(`${baseUrl}/api/v1/learner/dashboard`,{
+    headers:{Cookie:cookies},
+  });
+  assert.equal(dashboard.status,200);
+  const dashboardBody=await dashboard.json();
+  assert.ok(dashboardBody.lessonsCompleted >= 1);
+
+  const profile=await fetch(`${baseUrl}/api/v1/users/me`,{
+    method:"PATCH",
+    headers,
+    body:JSON.stringify({
+      name:"Phase 17 Learner",
+      locale:"lg",
+      learningPreferences:{audioExplanations:true,reminders:false},
+    }),
+  });
+  assert.equal(profile.status,200);
 });

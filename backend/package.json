@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test",
+    "test": "node --test test/*.test.js",
     "db:migrate": "node src/migrate.js",
     "db:migrate:sqlite": "node src/migrate-sqlite.js",
     "test:postgres": "node --test test/postgres.test.js"

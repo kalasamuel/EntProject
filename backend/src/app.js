@@ -6,6 +6,13 @@ import multer from "multer";
 import { validateLessonContent } from "./lesson-content.js";
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".webm"]);
+function hasSupportedVideoSignature(filePath) {
+  const bytes = fs.readFileSync(filePath).subarray(0, 64);
+  if (bytes.length < 12) return false;
+  const mp4OrMov = bytes.subarray(4, 8).toString("ascii") === "ftyp";
+  const webm = bytes.subarray(0, 4).toString("hex") === "1a45dfa3";
+  return mp4OrMov || webm;
+}
 
 function safeLesson(lesson) {
   const publicFields = { ...lesson, courseId: lesson.course_id };
@@ -36,14 +43,15 @@ function validateMetadata(body) {
   const title = typeof body.title === "string" ? body.title.trim() : "";
   const description = typeof body.description === "string" ? body.description.trim() : "";
   const courseId = typeof body.courseId === "string" ? body.courseId.trim() : "";
+  const moduleId = typeof body.moduleId === "string" ? body.moduleId.trim() : "";
 
   if (!title || title.length > 200) {
     return { error: "Title is required and must be 200 characters or fewer." };
   }
-  if (description.length > 2000 || courseId.length > 200) {
+  if (description.length > 2000 || courseId.length > 200 || moduleId.length > 200) {
     return { error: "Description or course ID exceeds its allowed length." };
   }
-  return { title, description, courseId };
+  return { title, description, courseId, moduleId };
 }
 
 function uploadMiddleware(config) {
@@ -1393,6 +1401,223 @@ export function createApp({ config, db, queue, auth }) {
       }
     });
 
+    app.get("/api/v1/lessons/:lessonId/reviews", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const lesson = await db.pool.query(`
+          SELECT l.id,l.organisation_id,c.ownership_type
+          FROM lessons l
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [request.params.lessonId]);
+        if (!lesson.rows.length) {
+          response.status(404).json({ error: "Lesson not found." });
+          return;
+        }
+        const row = lesson.rows[0];
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+          response.status(403).json({ error: "Review access is required." });
+          return;
+        }
+        const reviews = await db.pool.query(`
+          SELECT cr.*,lv.version,lv.editorial_status
+          FROM content_reviews cr
+          JOIN lesson_versions lv ON lv.id=cr.lesson_version_id
+          JOIN lessons l ON l.id=lv.lesson_id
+          WHERE l.id=$1
+          ORDER BY cr.created_at DESC
+        `, [request.params.lessonId]);
+        response.json({ reviews: reviews.rows });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/lessons/:lessonId/reviews", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const reviewType = request.body?.reviewType;
+        const decision = request.body?.decision;
+        if (!["educational","language"].includes(reviewType)) {
+          response.status(400).json({ error: "Review type must be educational or language." });
+          return;
+        }
+        if (!["approved","changes_requested","rejected"].includes(decision)) {
+          response.status(400).json({ error: "Decision must be approved, changes_requested, or rejected." });
+          return;
+        }
+        const lesson = await db.pool.query(`
+          SELECT l.id,l.organisation_id,c.ownership_type
+          FROM lessons l
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [request.params.lessonId]);
+        if (!lesson.rows.length) {
+          response.status(404).json({ error: "Lesson not found." });
+          return;
+        }
+        const row = lesson.rows[0];
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+          response.status(403).json({ error: "Reviewer access is required." });
+          return;
+        }
+        const versionResult = await db.pool.query(`
+          SELECT * FROM lesson_versions
+          WHERE lesson_id=$1 ORDER BY version DESC LIMIT 1
+        `, [request.params.lessonId]);
+        if (!versionResult.rows.length) {
+          response.status(409).json({ error: "No lesson version is available for review." });
+          return;
+        }
+        const version = versionResult.rows[0];
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          const review = await client.query(`
+            INSERT INTO content_reviews
+              (lesson_version_id,reviewer_id,assigned_reviewer_id,review_type,
+               decision,comments,status,decided_by,decided_at)
+            VALUES ($1,$2,$2,$3,$4,$5,'decided',$2,now())
+            RETURNING *
+          `, [
+            version.id,
+            session.user_id,
+            reviewType,
+            decision,
+            cleanText(request.body?.comments,4000) || "",
+          ]);
+          await client.query(`
+            INSERT INTO review_history
+              (review_id,from_status,to_status,actor_id)
+            VALUES ($1,'submitted',$2,$3)
+          `, [review.rows[0].id,decision,session.user_id]);
+
+          if (decision === "approved") {
+            if (reviewType === "educational") {
+              await client.query(`
+                UPDATE lesson_versions
+                SET english_reviewer_id=$2,english_approved_at=now(),
+                    editorial_status=CASE
+                      WHEN luganda_approved_at IS NULL THEN 'pending_language_review'
+                      ELSE 'approved'
+                    END
+                WHERE id=$1
+              `, [version.id,session.user_id]);
+            } else {
+              await client.query(`
+                UPDATE lesson_versions
+                SET luganda_reviewer_id=$2,luganda_approved_at=now(),
+                    editorial_status=CASE
+                      WHEN english_approved_at IS NULL THEN 'pending_educational_review'
+                      ELSE 'approved'
+                    END
+                WHERE id=$1
+              `, [version.id,session.user_id]);
+            }
+          } else if (decision === "changes_requested") {
+            await client.query(
+              "UPDATE lesson_versions SET editorial_status='changes_requested' WHERE id=$1",
+              [version.id],
+            );
+          } else {
+            await client.query(
+              "UPDATE lesson_versions SET editorial_status='rejected' WHERE id=$1",
+              [version.id],
+            );
+          }
+          await client.query("COMMIT");
+          response.status(201).json({ review: review.rows[0] });
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+      } catch (error) {
+        next(error);
+      }
+    });
+
+    app.post("/api/v1/lessons/:lessonId/publish", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const lesson = await db.pool.query(`
+          SELECT l.*,c.ownership_type,c.organisation_id
+          FROM lessons l
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [request.params.lessonId]);
+        if (!lesson.rows.length) {
+          response.status(404).json({ error: "Lesson not found." });
+          return;
+        }
+        const row = lesson.rows[0];
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+          response.status(403).json({ error: "Publication authority is required." });
+          return;
+        }
+        const version = await db.pool.query(`
+          SELECT * FROM lesson_versions
+          WHERE lesson_id=$1 ORDER BY version DESC LIMIT 1
+        `, [row.id]);
+        if (!version.rows.length) {
+          response.status(409).json({ error: "No lesson version exists." });
+          return;
+        }
+        const current = version.rows[0];
+        if (current.editorial_status !== "approved"
+            || !current.english_approved_at
+            || !current.luganda_approved_at) {
+          response.status(409).json({
+            error: "Publication requires English and Luganda approvals.",
+            required: ["english_approved","luganda_approved"],
+          });
+          return;
+        }
+        const client = await db.pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query(`
+            UPDATE lesson_versions
+            SET status='published',publisher_id=$2,published_at=now()
+            WHERE id=$1
+          `, [current.id,session.user_id]);
+          await client.query(`
+            UPDATE lessons
+            SET status='published',editorial_status='published',
+                published_lesson_version_id=$2,updated_at=now()
+            WHERE id=$1
+          `, [row.id,current.id]);
+          await client.query(`
+            INSERT INTO publication_records
+              (lesson_version_id,published_by,authorised_by,approval_snapshot)
+            VALUES ($1,$2,$2,$3::jsonb)
+          `, [current.id,session.user_id,JSON.stringify({
+            englishApprovedAt:current.english_approved_at,
+            lugandaApprovedAt:current.luganda_approved_at,
+          })]);
+          await client.query("COMMIT");
+          response.json({ lessonId:row.id,version:current.version,status:"published" });
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+      } catch (error) {
+        next(error);
+      }
+    });
+
   app.post("/api/instructor/lessons", requireInstructor, (request, response, next) => {
     parseUpload(request, response, async (uploadError) => {
       if (uploadError) {
@@ -1411,6 +1636,11 @@ export function createApp({ config, db, queue, auth }) {
         response.status(400).json({ error: metadata.error || "A video file is required." });
         return;
       }
+      if (!hasSupportedVideoSignature(request.file.path)) {
+        fs.rmSync(request.file.path, { force: true });
+        response.status(400).json({ error: "The uploaded file signature is not a supported video format." });
+        return;
+      }
 
       try {
         const now = new Date().toISOString();
@@ -1419,6 +1649,7 @@ export function createApp({ config, db, queue, auth }) {
           title: metadata.title,
           description: metadata.description,
           courseId: metadata.courseId,
+          moduleId: metadata.moduleId,
           videoPath: request.file.path,
           status: "queued",
           createdAt: now,

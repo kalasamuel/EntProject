@@ -66,7 +66,14 @@ export function createLessonPipeline({
         if (validateLessonContent(englishLesson)) {
           currentStage = "generating";
           await db.setStatus(lessonId, currentStage);
-          englishLesson = await generator.generateLesson(englishSegments);
+          englishLesson = await generator.generateLesson(englishSegments, {
+            courseTitle: lesson.course_title || "",
+            moduleTitle: lesson.module_title || "",
+            learningObjectives: lesson.course_objectives || lesson.module_objectives || [],
+            learnerLevel: "beginner",
+            technicalVocabulary: [],
+            desiredStructure: "introduction, explanations, demonstrations/examples, key points, quiz",
+          });
           const lessonError = validateLessonContent(englishLesson, englishSegments);
           if (lessonError) {
             throw new Error(`Generated lesson is invalid: ${lessonError}`);

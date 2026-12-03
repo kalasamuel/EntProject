@@ -147,4 +147,45 @@ test("platform administrator creates course, module, lesson, translation and ver
     [lesson.id],
   );
   assert.equal(reasons.rows[0]?.reason,"Correct terminology");
+
+  await pool.query(
+    "UPDATE lessons SET status='processing_complete',editorial_status='pending_educational_review' WHERE id=$1",
+    [lesson.id],
+  );
+  await pool.query(
+    "UPDATE lesson_versions SET editorial_status='pending_educational_review' WHERE lesson_id=$1",
+    [lesson.id],
+  );
+
+  const blockedPublish=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/publish`,{
+    method:"POST",headers,
+  });
+  assert.equal(blockedPublish.status,409);
+
+  const educationalReview=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/reviews`,{
+    method:"POST",headers,
+    body:JSON.stringify({
+      reviewType:"educational",
+      decision:"approved",
+      comments:"Factually accurate.",
+    }),
+  });
+  assert.equal(educationalReview.status,201);
+
+  const languageReview=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/reviews`,{
+    method:"POST",headers,
+    body:JSON.stringify({
+      reviewType:"language",
+      decision:"approved",
+      comments:"Terminology is consistent.",
+    }),
+  });
+  assert.equal(languageReview.status,201);
+
+  const publish=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/publish`,{
+    method:"POST",headers,
+  });
+  assert.equal(publish.status,200);
+  const published=await publish.json();
+  assert.equal(published.status,"published");
 });

@@ -41,7 +41,8 @@ test("protects instructor endpoints and queues valid uploads without exposing pa
 
   const form = new FormData();
   form.set("title", "Digital safety");
-  form.set("video", new Blob(["video bytes"], { type: "video/mp4" }), "lesson.mp4");
+  const webmSignature = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81]);
+  form.set("video", new Blob([webmSignature], { type: "video/webm" }), "lesson.webm");
   const response = await fetch(`${baseUrl}/api/instructor/lessons`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },

@@ -38,6 +38,7 @@ export function createDatabase(databasePath) {
       subtitles_json TEXT,
       error TEXT,
       failed_stage TEXT,
+      editorial_status TEXT NOT NULL DEFAULT 'draft',
       progress INTEGER NOT NULL DEFAULT 0,
       progress_message TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
@@ -55,6 +56,9 @@ export function createDatabase(databasePath) {
   }
   if (!lessonColumns.some((column) => column.name === "failed_stage")) {
     connection.exec("ALTER TABLE lessons ADD COLUMN failed_stage TEXT");
+  }
+  if (!lessonColumns.some((column) => column.name === "editorial_status")) {
+    connection.exec("ALTER TABLE lessons ADD COLUMN editorial_status TEXT NOT NULL DEFAULT 'draft'");
   }
 
   const insert = connection.prepare(`
@@ -87,7 +91,8 @@ export function createDatabase(databasePath) {
   `);
   const complete = connection.prepare(`
     UPDATE lessons
-    SET status = 'published', content_json = ?, transcript_json = ?,
+    SET status = 'processing_complete', editorial_status = 'pending_educational_review',
+        content_json = ?, transcript_json = ?,
         subtitles_json = ?, error = NULL, failed_stage = NULL, progress = 100,
         progress_message = 'Processing complete', updated_at = ?
     WHERE id = ?

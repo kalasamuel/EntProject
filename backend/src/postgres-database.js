@@ -40,17 +40,18 @@ export function createPostgresDatabase(databaseUrl) {
         await client.query("BEGIN");
         const result = await client.query(`
         INSERT INTO lessons
-          (id, organisation_id, course_id, title, description, status, progress,
+          (id, organisation_id, module_id, course_id, title, description, status, progress,
            progress_message, created_at, updated_at)
-        VALUES ($1, NULL, $2, $3, $4, 'queued', 0, 'Queued for processing', $5, $5)
+        VALUES ($1, NULL, NULLIF($2::text,'')::uuid, $3, $4, $5, 'queued', 0, 'Queued for processing', $6, $6)
         ON CONFLICT (id) DO NOTHING
         RETURNING *
-      `, [lesson.id, lesson.courseId || "", lesson.title, lesson.description || "", lesson.createdAt]);
+      `, [lesson.id, lesson.moduleId || "", lesson.courseId || "", lesson.title, lesson.description || "", lesson.createdAt]);
         await client.query(`
           INSERT INTO processing_jobs
-            (lesson_id, status, stage, progress, progress_message)
-          VALUES ($1, 'queued', 'queued', 0, 'Queued for processing')
-        `, [lesson.id]);
+            (lesson_id, status, stage, progress, progress_message, job_type, idempotency_key)
+          VALUES ($1, 'queued', 'queued', 0, 'Queued for processing',
+                  'lesson_generation', $2)
+        `, [lesson.id, `lesson-generation:${lesson.id}`]);
         await client.query("COMMIT");
         return mapLesson(result.rows[0]);
       } catch (error) {
@@ -123,11 +124,26 @@ export function createPostgresDatabase(databaseUrl) {
             progress_message = $5, updated_at = now()
         WHERE id = $1
       `, [id, status, error, failedStage, messages[status] || status]);
+      await pool.query(`
+        UPDATE processing_jobs
+        SET status=$2,stage=$3,progress=CASE WHEN $2='failed' THEN progress ELSE 0 END,
+            progress_message=$4,error=$5,failed_stage=$6,last_error=$5,
+            attempts=attempts+CASE WHEN $2='failed' THEN 1 ELSE 0 END,
+            retry_eligible=CASE WHEN $2='failed' THEN true ELSE retry_eligible END,
+            started_at=COALESCE(started_at,now()),
+            completed_at=CASE WHEN $2 IN ('failed','processing_complete') THEN now() ELSE completed_at END,
+            updated_at=now()
+        WHERE lesson_id=$1
+      `, [id,status,failedStage || status,messages[status] || status,error,failedStage]);
     },
     async setProgress(id, progress, message) {
       await pool.query(
         "UPDATE lessons SET progress=$2, progress_message=$3, updated_at=now() WHERE id=$1",
         [id, progress, message],
+      );
+      await pool.query(
+        "UPDATE processing_jobs SET progress=$2,progress_message=$3,updated_at=now() WHERE lesson_id=$1",
+        [id,progress,message],
       );
     },
     async saveEnglishTranscript(id, segments) {
@@ -149,15 +165,34 @@ export function createPostgresDatabase(databaseUrl) {
       try {
         await client.query("BEGIN");
         await client.query(`
-          INSERT INTO lesson_versions (lesson_id, version, content_json)
-          VALUES ($1, 1, $2::jsonb)
-          ON CONFLICT (lesson_id, version) DO UPDATE SET content_json = EXCLUDED.content_json
-        `, [id, JSON.stringify(content)]);
+          INSERT INTO lesson_versions
+            (lesson_id, version, status, editorial_status, content_json, provenance_json)
+          VALUES ($1, 1, 'draft', 'pending_educational_review', $2::jsonb,
+                  $3::jsonb)
+          ON CONFLICT (lesson_id, version) DO UPDATE SET
+            content_json = EXCLUDED.content_json,
+            editorial_status = 'pending_educational_review',
+            provenance_json = EXCLUDED.provenance_json
+        `, [id, JSON.stringify(content), JSON.stringify({
+          transcript,
+          subtitles,
+          source: "gemini-whisper-pipeline",
+          generatedAt: new Date().toISOString(),
+        })]);
         await client.query(`
           UPDATE lessons
-          SET status='published', error=NULL, failed_stage=NULL, progress=100,
-              progress_message='Processing complete', updated_at=now()
+          SET status='processing_complete', editorial_status='pending_educational_review',
+              error=NULL, failed_stage=NULL, progress=100,
+              progress_message='AI processing complete; pending human review',
+              updated_at=now()
           WHERE id=$1
+        `, [id]);
+        await client.query(`
+          UPDATE processing_jobs
+          SET status='processing_complete',stage='processing_complete',progress=100,
+              progress_message='AI processing complete; pending human review',
+              completed_at=now(),retry_eligible=false,updated_at=now()
+          WHERE lesson_id=$1
         `, [id]);
         await client.query(`
           INSERT INTO generation_versions

@@ -2546,6 +2546,10 @@ export function createApp({ config, db, queue, auth, email }) {
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
+          await client.query(
+            "UPDATE lesson_versions SET status='archived' WHERE lesson_id=$1 AND status='published' AND id<>$2",
+            [row.id, current.id],
+          );
           await client.query(`
             UPDATE lesson_versions
             SET status='published',publisher_id=$2,published_at=now()
@@ -4616,55 +4620,105 @@ export function createApp({ config, db, queue, auth, email }) {
     }
   });
 
-  app.patch("/api/instructor/lessons/:id", requireInstructor, async (request, response, next) => {
-    try {
+  const EDITABLE_STATUSES = ["processing_complete", "published", "unpublished"];
+
+  async function loadTeachableLesson(request, response) {
     const lesson = await db.getLesson(request.params.id);
     if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
-      return;
+      return null;
     }
+    return lesson;
+  }
 
-    const body = request.body || {};
-    const title = body.title === undefined
-      ? lesson.title
-      : typeof body.title === "string" ? body.title.trim() : null;
-    const description = body.description === undefined
-      ? lesson.description
-      : typeof body.description === "string" ? body.description.trim() : null;
-    const content = body.content === undefined ? lesson.content : body.content;
-    const status = body.status === undefined ? lesson.status : body.status;
+  async function publishLesson(lesson, userId) {
+    const contentError = validateBilingualContent(lesson.content);
+    if (contentError) {
+      throw Object.assign(new Error(`The lesson cannot be published yet: ${contentError}`), { status: 409 });
+    }
+    return db.publishLatest(lesson.id, userId);
+  }
 
-    if (typeof title !== "string" || !title || title.length > 200
-        || typeof description !== "string" || description.length > 2000) {
-      response.status(400).json({ error: "Invalid title or description." });
-      return;
-    }
-    if (!["published", "unpublished"].includes(status)) {
-      response.status(400).json({ error: "Status must be published or unpublished." });
-      return;
-    }
-    if (!["published", "unpublished"].includes(lesson.status)) {
-      response.status(409).json({ error: "Lesson content can only be edited after processing completes." });
-      return;
-    }
-    if (body.content !== undefined) {
-      const contentError = validateBilingualContent(content);
-      if (contentError) {
-        response.status(400).json({ error: contentError });
+  app.patch("/api/instructor/lessons/:id", requireInstructor, async (request, response, next) => {
+    try {
+      const lesson = await loadTeachableLesson(request, response);
+      if (!lesson) return;
+      const body = request.body || {};
+      const title = body.title === undefined
+        ? lesson.title
+        : typeof body.title === "string" ? body.title.trim() : null;
+      const description = body.description === undefined
+        ? lesson.description
+        : typeof body.description === "string" ? body.description.trim() : null;
+      if (typeof title !== "string" || !title || title.length > 200
+          || typeof description !== "string" || description.length > 2000) {
+        response.status(400).json({ error: "Invalid title or description." });
         return;
       }
-    }
-    if (status === "published" && !lesson.content) {
-      response.status(409).json({ error: "A lesson cannot be published before processing completes." });
-      return;
-    }
+      if (body.status !== undefined && !["published", "unpublished"].includes(body.status)) {
+        response.status(400).json({ error: "Status must be published or unpublished." });
+        return;
+      }
+      if (!EDITABLE_STATUSES.includes(lesson.status)) {
+        response.status(409).json({ error: "Lesson content can only be edited after processing completes." });
+        return;
+      }
+      if (body.content !== undefined) {
+        const contentError = validateBilingualContent(body.content);
+        if (contentError) {
+          response.status(400).json({ error: contentError });
+          return;
+        }
+      }
 
-    try {
-      const updated = await db.updateLesson(lesson.id, { ...lesson, title, description, content, status });
+      let updated = await db.saveDraft(lesson.id, {
+        title,
+        description,
+        content: body.content,
+        userId: request.auth.user_id,
+      });
+      if (body.status === "published") {
+        updated = await publishLesson(updated, request.auth.user_id);
+      } else if (body.status === "unpublished") {
+        updated = await db.unpublish(lesson.id);
+      }
       response.json({ lesson: safeLesson(updated) });
     } catch (error) {
+      if (error.status) {
+        response.status(error.status).json({ error: error.message });
+        return;
+      }
       next(error);
     }
+  });
+
+  app.post("/api/instructor/lessons/:id/publish", requireInstructor, async (request, response, next) => {
+    try {
+      const lesson = await loadTeachableLesson(request, response);
+      if (!lesson) return;
+      if (!EDITABLE_STATUSES.includes(lesson.status)) {
+        response.status(409).json({ error: "A lesson cannot be published before processing completes." });
+        return;
+      }
+      response.json({ lesson: safeLesson(await publishLesson(lesson, request.auth.user_id)) });
+    } catch (error) {
+      if (error.status) {
+        response.status(error.status).json({ error: error.message });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  app.post("/api/instructor/lessons/:id/unpublish", requireInstructor, async (request, response, next) => {
+    try {
+      const lesson = await loadTeachableLesson(request, response);
+      if (!lesson) return;
+      if (lesson.status !== "published") {
+        response.status(409).json({ error: "Only published lessons can be unpublished." });
+        return;
+      }
+      response.json({ lesson: safeLesson(await db.unpublish(lesson.id)) });
     } catch (error) {
       next(error);
     }
@@ -4986,5 +5040,18 @@ function validateBilingualContent(content) {
   if (!content || typeof content !== "object" || !content.en || !content.lg) {
     return "Content must include English (en) and Luganda (lg) lessons.";
   }
-  return validateLessonContent(content.en) || validateLessonContent(content.lg);
+  const languageError = validateLessonContent(content.en) || validateLessonContent(content.lg);
+  if (languageError) return languageError;
+  if (content.en.sections.length !== content.lg.sections.length) {
+    return "English and Luganda must have the same number of sections.";
+  }
+  if (content.en.quiz.length !== content.lg.quiz.length) {
+    return "English and Luganda must have the same number of quiz questions.";
+  }
+  const mismatch = content.en.quiz.findIndex((question, index) =>
+    question.correctAnswerIndex !== content.lg.quiz[index].correctAnswerIndex
+    || question.options.length !== content.lg.quiz[index].options.length);
+  if (mismatch >= 0) {
+    return `Quiz question ${mismatch + 1} must have the same options and answer in both languages.`;
+  }
 }

@@ -20,6 +20,8 @@ function mapLesson(row) {
     module_title: row.module_title,
     editorial_status: row.editorial_status,
     published_lesson_version_id: row.published_lesson_version_id,
+    has_unpublished_changes: Boolean(row.latest_version_id)
+      && row.latest_version_id !== row.published_lesson_version_id,
     video_path: row.video_path,
     status: row.status,
     content: parseJson(row.content_json),
@@ -132,11 +134,11 @@ export function createLessonStore(pool) {
                  WHERE lv.lesson_id=l.id
                    AND ($2::boolean=false OR lv.id=l.published_lesson_version_id)
                    AND ($2::boolean=false OR lv.status='published')
-                 ORDER BY
-                   CASE WHEN lv.id=l.published_lesson_version_id THEN 0 ELSE 1 END,
-                   lv.version DESC
+                 ORDER BY lv.version DESC
                  LIMIT 1
                ) AS content_json,
+               (SELECT lv.id FROM lesson_versions lv WHERE lv.lesson_id=l.id ORDER BY lv.version DESC LIMIT 1)
+                 AS latest_version_id,
                (SELECT c.title FROM courses c WHERE c.id=l.course_id) AS course_title,
                (SELECT m.title FROM modules m WHERE m.id=l.module_id) AS module_title,
                ${generation("transcript_json")} AS transcript_json,
@@ -337,31 +339,80 @@ export function createLessonStore(pool) {
         client.release();
       }
     },
-    async updateLesson(id, lesson) {
+    // Saves instructor edits. Content changes become a new draft version; the
+    // published version stays live until the lesson is published again.
+    async saveDraft(id, { title, description, content, userId }) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        await client.query(`
-        UPDATE lessons
-        SET title=$2, description=$3,
-            status=CASE WHEN status='published' THEN status ELSE $4 END,
-            updated_at=now()
-        WHERE id=$1
-        `, [id, lesson.title, lesson.description, lesson.status]);
-        await client.query(`
-          INSERT INTO lesson_versions
-            (lesson_id,version,status,editorial_status,content_json)
-          SELECT $1,COALESCE(max(version),0)+1,'draft','draft',$2::jsonb
-          FROM lesson_versions WHERE lesson_id=$1
-        `, [id, JSON.stringify(lesson.content)]);
+        await client.query(
+          "UPDATE lessons SET title=$2, description=$3, updated_at=now() WHERE id=$1",
+          [id, title, description],
+        );
+        if (content !== undefined) {
+          await client.query(`
+            INSERT INTO lesson_versions (lesson_id, version, status, editorial_status, content_json, created_by)
+            SELECT $1, COALESCE(max(version), 0)+1, 'draft', 'draft', $2::jsonb, $3
+            FROM lesson_versions WHERE lesson_id=$1
+          `, [id, JSON.stringify(content), userId]);
+        }
         await client.query("COMMIT");
-        return store.getLesson(id);
       } catch (error) {
         await client.query("ROLLBACK");
         throw error;
       } finally {
         client.release();
       }
+      return store.getLesson(id);
+    },
+    // An instructor publishing their own lesson signs off both languages.
+    async publishLatest(id, userId) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const latest = await client.query(
+          "SELECT id, status, content_json FROM lesson_versions WHERE lesson_id=$1 ORDER BY version DESC LIMIT 1",
+          [id],
+        );
+        const version = latest.rows[0];
+        if (!version) {
+          throw Object.assign(new Error("This lesson has no content to publish yet."), { status: 409 });
+        }
+        if (version.status !== "published") {
+          await client.query(
+            "UPDATE lesson_versions SET status='archived' WHERE lesson_id=$1 AND status='published'",
+            [id],
+          );
+          await client.query(`
+            UPDATE lesson_versions SET
+              status='published', editorial_status='published',
+              english_approved_at=now(), luganda_approved_at=now(),
+              english_reviewer_id=$2, luganda_reviewer_id=$2,
+              publisher_id=$2, published_at=now()
+            WHERE id=$1
+          `, [version.id, userId]);
+          await client.query(`
+            INSERT INTO publication_records (lesson_version_id, published_by, authorised_by, approval_snapshot)
+            VALUES ($1, $2, $2, $3::jsonb)
+          `, [version.id, userId, JSON.stringify({ mode: "instructor", reviewedBy: userId })]);
+        }
+        await client.query(`
+          UPDATE lessons SET status='published', editorial_status='published',
+            published_lesson_version_id=$2, updated_at=now()
+          WHERE id=$1
+        `, [id, version.id]);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      return store.getLesson(id);
+    },
+    async unpublish(id) {
+      await pool.query("UPDATE lessons SET status='unpublished', updated_at=now() WHERE id=$1", [id]);
+      return store.getLesson(id);
     },
     async close() {
       await pool.end();

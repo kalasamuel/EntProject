@@ -79,6 +79,9 @@ and 36 recognized route URLs when counting that alias.
 | 19 | Learner enrolment and course delivery | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 20 | Assessments and competency evaluation | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 21 | Learning progress, competencies and analytics | IMPLEMENTED AND VERIFIED — awaiting user approval |
+| 22 | Certificate generation and verification | APPROVED |
+| 23 | Offline-first PWA | APPROVED |
+| 24 | Notifications and communication | IMPLEMENTED AND VERIFIED — awaiting user approval |
 
 ## Verification evidence
 

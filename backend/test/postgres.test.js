@@ -26,7 +26,7 @@ test("PostgreSQL migrations and constraints are usable", { skip: !process.env.DA
         'notifications','notification_preferences','notification_deliveries'
       )
   `);
-  assert.equal(requiredTables.rows.length, 19);
+  assert.equal(requiredTables.rows.length, 22);
 });
 
 test("PostgreSQL foreign keys reject invalid records", { skip: !process.env.DATABASE_URL }, async (t) => {

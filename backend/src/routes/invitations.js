@@ -17,7 +17,13 @@ function emailList(body) {
 }
 
 // acceptHooks run inside the acceptance transaction as hook(client, invitation, userId).
-export function registerInvitationRoutes(app, { db, auth, invitations, acceptHooks = [] }) {
+export function registerInvitationRoutes(app, {
+  db,
+  auth,
+  invitations,
+  notifications,
+  acceptHooks = [],
+}) {
   const requireSession = createSessionGuard(auth);
 
   async function invite(session, organisationId, address, role) {
@@ -29,6 +35,16 @@ export function registerInvitationRoutes(app, { db, auth, invitations, acceptHoo
         invitedBy: session.user_id,
       });
       const delivery = await created.send();
+      await notifications?.notifyAddress({
+        email: address,
+        organisationId,
+        title: "Organisation invitation",
+        body: `You have been invited to join as ${role.replaceAll("_", " ")}.`,
+        eventType: "organisation_invitation",
+        destination: created.inviteUrl,
+        dedupeKey: `organisation-invitation:${created.invitation.id}:${created.invitation.expiresAt}`,
+        channels: ["in_app"],
+      });
       await writeAudit(db.pool, {
         organisationId,
         actorId: session.user_id,
@@ -243,9 +259,22 @@ export function registerInvitationRoutes(app, { db, auth, invitations, acceptHoo
         client.release();
       }
 
+      let verification = null;
       if (!row.existing_user_id) {
-        await auth.requestEmailVerification(userId);
+        verification = await auth.requestEmailVerification(userId);
         session = (await auth.startSession(userId)).session;
+      }
+      if (row.invited_by) {
+        const invitee = await db.pool.query("SELECT email FROM users WHERE id=$1", [userId]);
+        await notifications?.notifyUser({
+          userId: row.invited_by,
+          organisationId: row.organisation_id,
+          title: "Organisation invitation accepted",
+          body: `${invitee.rows[0]?.email || "An invitee"} accepted the organisation invitation.`,
+          eventType: "invitation_accepted",
+          destination: "/pages/organisation/learners.html",
+          dedupeKey: `invitation-accepted:${row.id}`,
+        });
       }
       if (session) auth.setSessionCookies(response, session);
       const user = await db.pool.query("SELECT id, email, display_name FROM users WHERE id=$1", [userId]);
@@ -254,6 +283,9 @@ export function registerInvitationRoutes(app, { db, auth, invitations, acceptHoo
         organisation: { id: row.organisation_id, name: row.organisation_name },
         user: { id: user.rows[0].id, email: user.rows[0].email, name: user.rows[0].display_name },
         memberships: await auth.getMemberships(userId),
+        verification: verification?.rawToken
+          ? { mode: "development", token: verification.rawToken }
+          : verification ? { mode: "email" } : undefined,
       });
     } catch (error) {
       handleRouteError(error, response, next);

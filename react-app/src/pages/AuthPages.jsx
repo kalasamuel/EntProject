@@ -176,10 +176,12 @@ export function RegisterPage() {
 function JoinPage() {
   const [learnerSubmitted, setLearnerSubmitted] = useState(false);
   const [registerError, setRegisterError] = useState("");
+  const [verificationUrl, setVerificationUrl] = useState("");
 
   async function handleLearnerRegistration(event) {
     event.preventDefault();
     setRegisterError("");
+    setVerificationUrl("");
     const form = new FormData(event.currentTarget);
     if (form.get("password") !== form.get("confirmPassword")) {
       setRegisterError("Passwords do not match.");
@@ -202,6 +204,9 @@ function JoinPage() {
       if (!response.ok) {
         setRegisterError(result.error || "Registration failed.");
         return;
+      }
+      if (result.verification?.token) {
+        setVerificationUrl(`/pages/auth/verify-email.html?token=${encodeURIComponent(result.verification.token)}`);
       }
       setLearnerSubmitted(true);
     } catch {
@@ -294,7 +299,10 @@ function JoinPage() {
               </label>
               {registerError && <p className="form-status" role="alert">{registerError}</p>}
               <DemoFormStatus submitted={learnerSubmitted}>
-                Account created. You can now log in.
+                Account created. Check your email to verify your address.
+                {verificationUrl && (
+                  <> <Link to={verificationUrl}>Verify email</Link></>
+                )}
               </DemoFormStatus>
             </form>
           </section>
@@ -308,21 +316,23 @@ function JoinPage() {
 export function ForgotPasswordPage() {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
+  const [resetUrl, setResetUrl] = useState("");
 
   async function handleRecovery(event) {
     event.preventDefault();
     setError("");
     const form = new FormData(event.currentTarget);
     try {
-      const response = await fetch("/api/v1/auth/password-reset/request", {
+      const result = await apiRequest("/api/v1/auth/password-reset/request", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: form.get("email") }),
+        body: { email: form.get("email") },
       });
-      if (!response.ok) throw new Error("Request failed");
+      if (result.delivery?.token) {
+        setResetUrl(`/pages/auth/reset-password.html?token=${encodeURIComponent(result.delivery.token)}`);
+      }
       setSubmitted(true);
-    } catch {
-      setError("Unable to request password recovery.");
+    } catch (requestError) {
+      setError(requestError.message || "Unable to request password recovery.");
     }
   }
 
@@ -362,12 +372,111 @@ export function ForgotPasswordPage() {
             </button>
             {error && <p className="form-status" role="alert">{error}</p>}
             <DemoFormStatus submitted={submitted}>
-              If an account exists, recovery instructions have been queued.
+              If an account exists, recovery instructions will be sent if email delivery is available.
+              {resetUrl && <> <Link to={resetUrl}>Continue password reset</Link></>}
             </DemoFormStatus>
           </form>
           <p className="auth-footer">
             <Link to="/pages/auth/login.html">Return to login</Link>
           </p>
+        </section>
+      </main>
+    </AuthLayout>
+  );
+}
+
+export function VerifyEmailPage() {
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get("token") || "";
+  const [status, setStatus] = useState(token ? "verifying" : "invalid");
+  const [error, setError] = useState(token ? "" : "The verification link is missing its token.");
+
+  useEffect(() => {
+    if (!token) return undefined;
+    let active = true;
+    apiRequest("/api/v1/auth/email-verification/confirm", {
+      method: "POST",
+      body: { token },
+    })
+      .then(() => active && setStatus("verified"))
+      .catch((requestError) => {
+        if (!active) return;
+        setStatus("invalid");
+        setError(requestError.message || "Email verification failed.");
+      });
+    return () => { active = false; };
+  }, [token]);
+
+  return (
+    <AuthLayout backTo="/pages/auth/login.html" backLabel="Back to login">
+      <main className="auth-shell">
+        <section className="auth-card">
+          <span className="eyebrow">Email verification</span>
+          <h1>{status === "verified" ? "Email verified" : "Verify your email"}</h1>
+          {status === "verifying" && <p role="status">Verifying your email address...</p>}
+          {status === "invalid" && <p role="alert">{error}</p>}
+          {status === "verified" && (
+            <>
+              <p>Your email address is verified. You can now sign in.</p>
+              <Link className="btn btn-primary" to="/pages/auth/login.html">Continue to login</Link>
+            </>
+          )}
+        </section>
+      </main>
+    </AuthLayout>
+  );
+}
+
+export function ResetPasswordPage() {
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get("token") || "";
+  const [error, setError] = useState(token ? "" : "The password reset link is missing its token.");
+  const [complete, setComplete] = useState(false);
+
+  async function handleReset(event) {
+    event.preventDefault();
+    setError("");
+    const form = new FormData(event.currentTarget);
+    if (form.get("password") !== form.get("confirmPassword")) {
+      setError("Passwords do not match.");
+      return;
+    }
+    try {
+      await apiRequest("/api/v1/auth/password-reset/confirm", {
+        method: "POST",
+        body: { token, password: form.get("password") },
+      });
+      setComplete(true);
+    } catch (requestError) {
+      setError(requestError.message || "Password reset failed.");
+    }
+  }
+
+  return (
+    <AuthLayout backTo="/pages/auth/login.html" backLabel="Back to login">
+      <main className="auth-shell">
+        <section className="auth-card">
+          <span className="eyebrow">Password recovery</span>
+          <h1>Choose a new password</h1>
+          {complete ? (
+            <>
+              <p>Your password has been updated and existing sessions were signed out.</p>
+              <Link className="btn btn-primary" to="/pages/auth/login.html">Continue to login</Link>
+            </>
+          ) : (
+            <form className="auth-form" onSubmit={handleReset}>
+              <div className="form-field">
+                <label className="form-label" htmlFor="reset-password">New password</label>
+                <input className="form-control" id="reset-password" name="password" type="password" minLength="12" maxLength="128" required />
+              </div>
+              <div className="form-field">
+                <label className="form-label" htmlFor="reset-confirm-password">Confirm new password</label>
+                <input className="form-control" id="reset-confirm-password" name="confirmPassword" type="password" minLength="12" maxLength="128" required />
+              </div>
+              {error && <p role="alert" className="form-status">{error}</p>}
+              <button className="btn btn-primary" type="submit" disabled={!token}>Update password</button>
+            </form>
+          )}
         </section>
       </main>
     </AuthLayout>
@@ -434,7 +543,7 @@ function OrganisationSignup() {
     }
     setSubmitting(true);
     try {
-      await apiRequest("/api/v1/auth/register-organisation", {
+      const result = await apiRequest("/api/v1/auth/register-organisation", {
         method: "POST",
         body: {
           organisationName: form.get("organisationName"),
@@ -447,7 +556,9 @@ function OrganisationSignup() {
           privacyAccepted: form.get("privacy") === "on",
         },
       });
-      navigate("/pages/organisation/settings.html");
+      navigate(result.verification?.token
+        ? `/pages/auth/verify-email.html?token=${encodeURIComponent(result.verification.token)}`
+        : "/pages/organisation/settings.html");
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -548,7 +659,9 @@ function AcceptInvitationPage({ token }) {
             privacyAccepted: form.get("privacy") === "on",
           },
       });
-      navigate(dashboardFor(result.memberships.map((membership) => ({ role: membership.role }))));
+      navigate(result.verification?.token
+        ? `/pages/auth/verify-email.html?token=${encodeURIComponent(result.verification.token)}`
+        : dashboardFor(result.memberships.map((membership) => ({ role: membership.role }))));
     } catch (requestError) {
       setError(requestError.message);
     } finally {

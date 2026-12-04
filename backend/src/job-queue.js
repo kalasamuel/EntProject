@@ -1,4 +1,4 @@
-export function createJobQueue({ db, pipeline, logger = console }) {
+export function createJobQueue({ db, pipeline, onFailure, logger = console }) {
   const pending = [];
   const scheduled = new Set();
   let processing = false;
@@ -12,8 +12,18 @@ export function createJobQueue({ db, pipeline, logger = console }) {
     const lessonId = pending.shift();
     Promise.resolve()
       .then(() => pipeline.process(lessonId))
-      .catch((error) => {
+      .catch(async (error) => {
         logger.error(`Lesson processing failed for ${lessonId}: ${error.message}`);
+        if (onFailure) {
+          try {
+            await onFailure(lessonId, error);
+          } catch (notificationError) {
+            logger.error("Lesson failure notification could not be persisted.", {
+              lessonId,
+              code: notificationError.code || "NOTIFICATION_FAILED",
+            });
+          }
+        }
       })
       .finally(() => {
         scheduled.delete(lessonId);

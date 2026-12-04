@@ -84,15 +84,18 @@ and 36 recognized route URLs when counting that alias.
 | 24 | Notifications and communication | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 25 | Security, privacy, accessibility and operational readiness | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 26 | Integration, deployment and institutional pilot | IMPLEMENTED AND VERIFIED — pilot execution pending approved environment |
-| 27 | Critical security and data-integrity remediation | SECURITY FINDINGS REVIEWED — awaiting implementation approval |
-| 28 | PostgreSQL, media relationships and data consistency | IMPLEMENTED — verification pending |
-| 29 | Complete authentication and multi-tenant user management | IMPLEMENTED — verification pending |
-| 30 | Organisation and training-programme management | IMPLEMENTED — verification pending |
-| 31 | Course and educational content management | IMPLEMENTED — verification pending |
-| 32 | AI video-to-lesson generation and editorial approval | IMPLEMENTED — verification pending |
-| 33 | Learner enrolment and complete course delivery | IMPLEMENTED — verification pending |
-| 34 | Assessments and practical competency evaluation | IMPLEMENTED — verification pending |
-| 35 | Learning progress and institutional analytics | IMPLEMENTED — verification pending |
+| 27 | Critical security and data-integrity remediation | APPROVED |
+| 28 | PostgreSQL, media relationships and data consistency | APPROVED |
+| 29 | Complete authentication and multi-tenant user management | APPROVED |
+| 30 | Organisation and training-programme management | APPROVED |
+| 31 | Course and educational content management | APPROVED |
+| 32 | AI video-to-lesson generation and editorial approval | APPROVED |
+| 33 | Learner enrolment and complete course delivery | APPROVED |
+| 34 | Assessments and practical competency evaluation | APPROVED |
+| 35 | Learning progress and institutional analytics | APPROVED |
+| 36 | Certificate issuance, eligibility and verification | APPROVED |
+| 37 | Offline-first installable PWA and private offline learning | IMPLEMENTED AND VERIFIED — awaiting user approval |
+| 38 | Notifications, email, account verification and invitations | IMPLEMENTED AND VERIFIED — awaiting user approval |
 
 ## Verification evidence
 
@@ -110,6 +113,14 @@ and 36 recognized route URLs when counting that alias.
   35 routes and same-origin links and in-page anchor targets across all pages.
   Final run results and the final visual matrix are recorded in
   [PHASE-11-VERIFICATION.md](./PHASE-11-VERIFICATION.md).
+- Phase 37 added versioned offline packages, provisional offline quizzes,
+  revisioned/idempotent synchronization, shared-device cleanup, and a versioned
+  service worker. Verification results and remaining environment limitations
+  are recorded in [PHASE-37-VERIFICATION.md](./PHASE-37-VERIFICATION.md).
+- Phase 38 added persisted, preference-aware notifications for platform events,
+  production-safe email delivery, account verification and password recovery
+  screens, and invitation notifications. Test results and environment limits
+  are recorded in [PHASE-38-VERIFICATION.md](./PHASE-38-VERIFICATION.md).
 
 See the [route map](./ROUTE-MAP.md), [component map](./REACT-CONVERSION-MAP.md),
 [functionality register](./FUNCTIONALITY.md), and

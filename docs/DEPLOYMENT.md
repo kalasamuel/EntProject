@@ -31,8 +31,12 @@ Required environment variables:
 - `DATABASE_URL`
 - `FRONTEND_ORIGIN`
 - `GEMINI_API_KEY`
-- `EMAIL_DELIVERY_MODE`
+- `EMAIL_DELIVERY_MODE` (defaults to `smtp` in the production Compose setup)
 - SMTP variables when `EMAIL_DELIVERY_MODE=smtp`
+
+Configure `SMTP_EMAIL_HOST`, `SMTP_EMAIL_PORT`, `SMTP_EMAIL_SECURE`,
+`SMTP_EMAIL_USER`, `SMTP_EMAIL_PASS`, and `EMAIL_FROM` in the deployment
+environment. Production does not permit local email simulation.
 
 The shared instructor bearer token is not a production authentication mechanism.
 

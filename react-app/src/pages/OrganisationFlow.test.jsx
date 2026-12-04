@@ -3,8 +3,9 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { LanguageProvider } from "../context/LanguageContext.jsx";
-import { RegisterPage } from "./AuthPages.jsx";
+import { RegisterPage, ResetPasswordPage, VerifyEmailPage } from "./AuthPages.jsx";
 import { SettingsPage } from "./OrganisationPages.jsx";
+import { NotificationBell } from "../components/SiteHeaders.jsx";
 
 function jsonResponse(payload, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => payload };
@@ -147,5 +148,62 @@ describe("organisation settings", () => {
       .toHaveValue("http://localhost/pages/auth/register.html?invite=abc");
     expect(screen.getByText(/Share the link instead/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("The Free plan allows 2 instructor seats.")).toBeInTheDocument());
+  });
+});
+
+describe("account recovery", () => {
+  it("confirms an email verification token", async () => {
+    vi.stubGlobal("fetch", routeFetch({
+      "POST /api/v1/auth/email-verification/confirm": jsonResponse({ message: "Email address verified." }),
+    }));
+    renderAt("/pages/auth/verify-email.html?token=valid-token", <VerifyEmailPage />);
+
+    expect(await screen.findByText("Your email address is verified. You can now sign in.")).toBeInTheDocument();
+  });
+
+  it("submits a matching password reset and shows completion", async () => {
+    let submitted;
+    vi.stubGlobal("fetch", routeFetch({
+      "POST /api/v1/auth/password-reset/confirm": (options) => {
+        submitted = JSON.parse(options.body);
+        return jsonResponse({ message: "Password updated." });
+      },
+    }));
+    renderAt("/pages/auth/reset-password.html?token=reset-token", <ResetPasswordPage />);
+
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "NewSecurePassword123!" } });
+    fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "NewSecurePassword123!" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Update password" }).closest("form"));
+
+    expect(await screen.findByText("Your password has been updated and existing sessions were signed out.")).toBeInTheDocument();
+    expect(submitted).toEqual({ token: "reset-token", password: "NewSecurePassword123!" });
+  });
+});
+
+describe("notifications", () => {
+  it("loads persisted notifications and marks an item read", async () => {
+    const fetchMock = routeFetch({
+      "GET /api/v1/notifications": jsonResponse({
+        unreadCount: 1,
+        notifications: [{
+          id: "notification-1",
+          title: "Course assigned",
+          body: "A course was assigned to you.",
+          read_at: null,
+          destination: "/pages/learner/my-learning.html",
+        }],
+      }),
+      "PATCH /api/v1/notifications/notification-1/read": jsonResponse({ notification: { id: "notification-1" } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("/", <NotificationBell />);
+
+    fireEvent.click(screen.getByRole("button", { name: "0 unread notifications" }));
+    expect(await screen.findByText("Course assigned")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "1 unread notifications" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Open" }));
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([path]) =>
+      path === "/api/v1/notifications/notification-1/read")).toBe(true));
   });
 });

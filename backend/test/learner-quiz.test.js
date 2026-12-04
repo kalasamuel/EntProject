@@ -42,6 +42,7 @@ testOnBackends("learners see lessons assigned to their class and get server-scor
   assert.equal((await call(baseUrl, "GET", `/api/learner/lessons/${lessonId}`, other.headers)).status, 404);
 
   const detail = await (await call(baseUrl, "GET", `/api/learner/lessons/${lessonId}`, learner.headers)).json();
+  assert.equal(detail.lesson.contentVersion, "1");
   assert.deepEqual(detail.lesson.content.en.quiz[0], {
     question: "What should you inspect?",
     options: ["The link", "Nothing"],

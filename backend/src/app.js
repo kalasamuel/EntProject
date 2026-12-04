@@ -14,6 +14,7 @@ import { registerLearnerLessonRoutes } from "./routes/learner-lessons.js";
 import { registerSessionRoutes } from "./routes/session.js";
 import { registerLessonReviewRoutes } from "./routes/lesson-review.js";
 import { canOpenLesson, createQuizAttempts, hideQuizAnswers } from "./learner-lessons.js";
+import { createNotificationService } from "./notifications.js";
 import {
   canTeachLesson,
   listTeachingModules,
@@ -123,7 +124,7 @@ function uploadMiddleware(config) {
   }).single("video");
 }
 
-export function createApp({ config, db, queue, auth, email }) {
+export function createApp({ config, db, queue, auth, email, notificationService }) {
   if (!auth) {
     throw new Error("createApp requires an auth service.");
   }
@@ -228,13 +229,20 @@ export function createApp({ config, db, queue, auth, email }) {
   });
 
   const plans = createPlans(db.pool);
+  const notifications = notificationService || createNotificationService({ pool: db.pool, email });
   const billing = createBillingProvider(config);
   registerSessionRoutes(app, { auth });
   registerOrganisationRoutes(app, { db, auth, plans, billing });
   const invitations = createInvitations({ pool: db.pool, email, config, plans });
-  registerInvitationRoutes(app, { db, auth, invitations, acceptHooks: [classInvitationAcceptHook] });
+  registerInvitationRoutes(app, {
+    db,
+    auth,
+    invitations,
+    notifications,
+    acceptHooks: [classInvitationAcceptHook],
+  });
   const quizAttempts = createQuizAttempts(db.pool);
-  registerClassRoutes(app, { db, auth, plans, invitations, quizAttempts });
+  registerClassRoutes(app, { db, auth, plans, invitations, notifications, quizAttempts });
   registerLearnerLessonRoutes(app, { db, auth, quizAttempts, uploadsDir: config.uploadsDir });
   registerLessonReviewRoutes(app, { db, auth });
 
@@ -242,13 +250,16 @@ export function createApp({ config, db, queue, auth, email }) {
     app.post("/api/v1/auth/register", async (request, response, next) => {
       try {
         const user = await auth.register(request.body || {});
-        await auth.requestEmailVerification(user.id);
+        const verification = await auth.requestEmailVerification(user.id);
         response.status(201).json({
           user: {
             id: user.id,
             name: user.display_name,
             email: user.email,
           },
+          verification: verification.rawToken
+            ? { mode: "development", token: verification.rawToken }
+            : { mode: "email" },
         });
       } catch (error) {
         if (error.status) {
@@ -410,7 +421,7 @@ export function createApp({ config, db, queue, auth, email }) {
       try {
         const result = await auth.requestPasswordReset(request.body?.email);
         response.status(202).json({
-          message: "If an account exists, password recovery instructions have been queued.",
+          message: "If an account exists, recovery instructions will be sent if email delivery is available.",
           delivery: result.rawToken ? { mode: "development", token: result.rawToken } : { mode: "delivery-adapter" },
         });
       } catch (error) {
@@ -810,7 +821,7 @@ export function createApp({ config, db, queue, auth, email }) {
           return;
         }
         const course = await db.pool.query(`
-          SELECT c.id,c.ownership_type,c.organisation_id
+          SELECT c.id,c.title,c.ownership_type,c.organisation_id
           FROM courses c
           WHERE c.id=$1
             AND (
@@ -867,6 +878,15 @@ export function createApp({ config, db, queue, auth, email }) {
           `course-enrolled:${learnerId}:${organisationId}:${courseId}`,
           JSON.stringify({ scopeType:"course", enrolmentId:result.rows[0].id }),
         ]);
+        await notifications.notifyUser({
+          userId: learnerId,
+          organisationId,
+          title: "Course enrolment confirmed",
+          body: `You are enrolled in ${course.rows[0].title}.`,
+          eventType: "enrolment_created",
+          destination: "/pages/learner/my-learning.html",
+          dedupeKey: `course-enrolment:${result.rows[0].id}`,
+        });
         response.status(201).json({ enrolment: result.rows[0] });
       } catch (error) {
         if (error.code === "23505") {
@@ -1237,6 +1257,12 @@ export function createApp({ config, db, queue, auth, email }) {
         const courseIds = Array.isArray(request.body?.courseIds)
           ? [...new Set(request.body.courseIds.filter((id) => typeof id === "string"))]
           : [];
+        const previousCourses = await db.pool.query(
+          "SELECT course_id FROM cohort_courses WHERE cohort_id=$1",
+          [cohort.rows[0].id],
+        );
+        const previousCourseIds = new Set(previousCourses.rows.map((item) => item.course_id));
+        const newlyAssignedCourseIds = courseIds.filter((id) => !previousCourseIds.has(id));
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
@@ -1488,6 +1514,31 @@ export function createApp({ config, db, queue, auth, email }) {
         } finally {
           client.release();
         }
+        if (newlyAssignedCourseIds.length) {
+          const [courses, learners] = await Promise.all([
+            db.pool.query(
+              `SELECT id,title FROM courses WHERE id IN (${newlyAssignedCourseIds.map((_id, index) => `$${index + 1}`).join(",")})`,
+              newlyAssignedCourseIds,
+            ),
+            db.pool.query(
+              "SELECT learner_id FROM enrolments WHERE cohort_id=$1 AND status='active'",
+              [cohort.rows[0].id],
+            ),
+          ]);
+          for (const learner of learners.rows) {
+            for (const course of courses.rows) {
+              await notifications.notifyUser({
+                userId: learner.learner_id,
+                organisationId: cohort.rows[0].organisation_id,
+                title: "Course assigned",
+                body: `${course.title} has been assigned to your cohort.`,
+                eventType: "course_assigned",
+                destination: "/pages/learner/my-learning.html",
+                dedupeKey: `cohort-course-assigned:${cohort.rows[0].id}:${course.id}`,
+              });
+            }
+          }
+        }
         response.json({ cohortId: cohort.rows[0].id, courseIds });
       } catch (error) {
         if (error.status) {
@@ -1576,6 +1627,15 @@ export function createApp({ config, db, queue, auth, email }) {
         `cohort-enrolled:${learnerId}:${cohort.rows[0].id}`,
         JSON.stringify({ programmeId:cohort.rows[0].programme_id, cohortId:cohort.rows[0].id }),
         ]);
+        await notifications.notifyUser({
+          userId: learnerId,
+          organisationId: cohort.rows[0].organisation_id,
+          title: "Cohort enrolment confirmed",
+          body: `You have joined ${cohort.rows[0].title}.`,
+          eventType: "enrolment_created",
+          destination: "/pages/learner/my-learning.html",
+          dedupeKey: `cohort-enrolment:${result.rows[0].id}`,
+        });
         response.status(201).json({ enrolment: result.rows[0] });
       } catch (error) {
         if (error.code === "23505") {
@@ -2453,7 +2513,7 @@ export function createApp({ config, db, queue, auth, email }) {
           return;
         }
         const lesson = await db.pool.query(`
-          SELECT l.id,l.organisation_id,c.ownership_type
+          SELECT l.id,l.organisation_id,l.created_by,l.title,c.ownership_type
           FROM lessons l
           LEFT JOIN modules m ON m.id=l.module_id
           LEFT JOIN courses c ON c.id=m.course_id
@@ -2479,6 +2539,7 @@ export function createApp({ config, db, queue, auth, email }) {
         }
         const version = versionResult.rows[0];
         const client = await db.pool.connect();
+        let reviewResult;
         try {
           await client.query("BEGIN");
           const review = await client.query(`
@@ -2497,6 +2558,7 @@ export function createApp({ config, db, queue, auth, email }) {
               ? request.body.assignedReviewerId
               : session.user_id,
           ]);
+          reviewResult = review.rows[0];
           await client.query(`
             INSERT INTO review_history
               (review_id,from_status,to_status,actor_id)
@@ -2537,13 +2599,25 @@ export function createApp({ config, db, queue, auth, email }) {
             );
           }
           await client.query("COMMIT");
-          response.status(201).json({ review: review.rows[0] });
         } catch (error) {
           await client.query("ROLLBACK");
           throw error;
         } finally {
           client.release();
         }
+        if (row.created_by) {
+          const comments = cleanText(request.body?.comments,4000);
+          await notifications.notifyUser({
+            userId: row.created_by,
+            organisationId: row.organisation_id || null,
+            title: `Lesson review ${decision.replaceAll("_", " ")}`,
+            body: comments || `Your lesson "${row.title}" received a ${decision.replaceAll("_", " ")} decision.`,
+            eventType: "instructor_feedback",
+            destination: "/pages/instructor/dashboard.html",
+            dedupeKey: `lesson-review:${reviewResult.id}`,
+          });
+        }
+        response.status(201).json({ review: reviewResult });
       } catch (error) {
         next(error);
       }
@@ -3285,9 +3359,10 @@ export function createApp({ config, db, queue, auth, email }) {
         const session = await requireSession(request, response);
         if (!session) return;
         const attempt = await db.pool.query(`
-          SELECT aa.*,av.pass_mark,av.assessment_id
+          SELECT aa.*,av.pass_mark,av.assessment_id,a.title,a.organisation_id,a.course_id
           FROM assessment_attempts aa
           JOIN assessment_versions av ON av.id=aa.assessment_version_id
+          JOIN assessments a ON a.id=av.assessment_id
           WHERE aa.id=$1 AND aa.learner_id=$2
         `, [request.params.attemptId,session.user_id]);
         if (!attempt.rows.length) {
@@ -3436,6 +3511,18 @@ export function createApp({ config, db, queue, auth, email }) {
             row.assessment_version_id,
           ]);
         }
+        const practicalReviewPending = feedback.some((item) => item.status === "pending_practical_review");
+        await notifications.notifyUser({
+          userId: session.user_id,
+          organisationId: row.organisation_id || null,
+          title: "Assessment result ready",
+          body: practicalReviewPending
+            ? `${row.title}: your current score is ${percentage}%. Practical answers are still awaiting review.`
+            : `${row.title}: ${passed ? "passed" : "not passed"} with a score of ${percentage}%.`,
+          eventType: "assessment_result",
+          destination: "/pages/learner/assessment.html",
+          dedupeKey: `assessment-result:${row.id}`,
+        });
         response.json({
           attemptId:row.id,
           score,
@@ -3498,7 +3585,8 @@ export function createApp({ config, db, queue, auth, email }) {
           return;
         }
         const submission = await db.pool.query(
-          `SELECT ps.*,aa.learner_id,av.assessment_id,a.organisation_id,a.course_id
+          `SELECT ps.*,aa.learner_id,av.assessment_id,a.organisation_id,a.course_id,
+                  a.title AS assessment_title
            FROM practical_submissions ps
            JOIN assessment_attempts aa ON aa.id=ps.attempt_id
            JOIN assessment_versions av ON av.id=aa.assessment_version_id
@@ -3569,6 +3657,15 @@ export function createApp({ config, db, queue, auth, email }) {
           `practical-evaluated:${submission.rows[0].id}`,
           JSON.stringify({ submissionId:submission.rows[0].id,score,competenceOutcome:request.body?.competenceOutcome||"partially_achieved" }),
         ]);
+        await notifications.notifyUser({
+          userId: submission.rows[0].learner_id,
+          organisationId: submission.rows[0].organisation_id || null,
+          title: "Instructor feedback is ready",
+          body: `${submission.rows[0].assessment_title}: ${String(result.rows[0].competence_outcome || "reviewed").replaceAll("_", " ")}. Score: ${score}%. ${result.rows[0].comments || ""}`.trim(),
+          eventType: "instructor_feedback",
+          destination: "/pages/learner/assessment.html",
+          dedupeKey: `practical-review:${submission.rows[0].id}:${result.rows[0].id}`,
+        });
         response.json({ review:result.rows[0] });
       } catch (error) {
         next(error);
@@ -4294,6 +4391,15 @@ export function createApp({ config, db, queue, auth, email }) {
           issuance.rows[0].id,
           JSON.stringify({certificateNumber,learnerId,courseId,achievementType}),
         ]);
+        await notifications.notifyUser({
+          userId: learnerId,
+          organisationId,
+          title: "Certificate issued",
+          body: `Your ${achievementType.replaceAll("_", " ")} certificate for ${course.rows[0]?.title || "the course"} is ready.`,
+          eventType: "certificate_issued",
+          destination: "/pages/learner/certificates.html",
+          dedupeKey: `certificate-issued:${issuance.rows[0].id}`,
+        });
         response.status(201).json({
           certificate:{
             ...issuance.rows[0],
@@ -4948,106 +5054,70 @@ export function createApp({ config, db, queue, auth, email }) {
       try {
         const session=await requireSession(request,response);
         if(!session) return;
-        const platformOrAdmin=session.memberships.some((membership)=>
-          ["organisation_admin","platform_admin","instructor"].includes(membership.role),
-        );
-        if(!platformOrAdmin) {
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        const organisationId = request.body?.organisationId || null;
+        if (!platformAdmin && (!organisationId || !canManageOrg(session, organisationId))) {
           response.status(403).json({error:"Notification sender authority is required."});
           return;
         }
         const userId=request.body?.userId;
         const title=cleanText(request.body?.title,200);
         const body=cleanText(request.body?.body,4000);
-        const channel=["in_app","email"].includes(request.body?.channel)?request.body.channel:"in_app";
+        const channel=request.body?.channel || "in_app";
+        const destination=cleanText(request.body?.destination,500) || "/";
+        if (!["in_app","email"].includes(channel)) {
+          response.status(400).json({error:"Notification channel must be in_app or email."});
+          return;
+        }
+        if (!destination.startsWith("/") || destination.startsWith("//")) {
+          response.status(400).json({error:"Notification destination must be a same-site path."});
+          return;
+        }
         if(!userId||!title||!body) {
           response.status(400).json({error:"Recipient, title, and body are required."});
           return;
         }
-        const recipient=await db.pool.query("SELECT id,email FROM users WHERE id=$1",[userId]);
+        const recipient=await db.pool.query(`
+          SELECT u.id FROM users u
+          WHERE u.id=$1 AND u.deleted_at IS NULL AND u.status='active'
+            AND ($2::uuid IS NULL OR EXISTS (
+              SELECT 1 FROM organisation_memberships om
+              WHERE om.user_id=u.id AND om.organisation_id=$2 AND om.status='active'
+            ))
+        `,[userId,organisationId]);
         if(!recipient.rows.length) {
           response.status(404).json({error:"Recipient not found."});
           return;
         }
-        const dedupeKey=cleanText(request.body?.dedupeKey,200);
-        if(dedupeKey) {
-          const existing=await db.pool.query(
-            "SELECT id,status FROM notifications WHERE dedupe_key=$1",
-            [dedupeKey],
-          );
-          if(existing.rows.length) {
-            response.status(200).json({notificationId:existing.rows[0].id,duplicate:true});
-            return;
-          }
+        const result = await notifications.notifyUser({
+          userId,
+          organisationId,
+          title,
+          body,
+          channel,
+          eventType: cleanText(request.body?.eventType,100) || "general",
+          destination,
+          dedupeKey: cleanText(request.body?.dedupeKey,180) || undefined,
+          channels: [channel],
+        });
+        const notification = result.notifications[0];
+        if (!notification) {
+          response.status(202).json({suppressed:true,status:"suppressed"});
+          return;
         }
-        const organisationId=request.body?.organisationId||null;
-        const result=await db.pool.query(`
-          INSERT INTO notifications
-            (organisation_id,user_id,title,body,channel,status,event_type,destination,dedupe_key)
-          VALUES ($1,$2,$3,$4,$5,'pending',$6,$7,$8)
-          RETURNING *
-        `,[organisationId,userId,title,body,channel,
-          cleanText(request.body?.eventType,100)||"general",
-          cleanText(request.body?.destination,500)||"/",
-          dedupeKey||null]);
-
-        await db.pool.query(`
-          INSERT INTO notification_deliveries
-            (notification_id,channel,status)
-          VALUES ($1,$2,'queued')
-        `,[result.rows[0].id,channel]);
-
-        if(channel==="email") {
-          try {
-            if(!email) {
-              throw new Error("Email delivery adapter is not configured.");
-            }
-            const delivery=await email.send({
-              to:recipient.rows[0].email,
-              subject:title,
-              text:body,
-            });
-            await db.pool.query(`
-              UPDATE notifications
-              SET status='delivered',delivered_at=now(),attempt_count=attempt_count+1,updated_at=now()
-              WHERE id=$1
-            `,[result.rows[0].id]);
-            await db.pool.query(`
-              UPDATE notification_deliveries
-              SET status='delivered',provider_reference=$2,attempted_at=now(),delivered_at=now()
-              WHERE notification_id=$1 AND channel='email'
-            `,[result.rows[0].id,delivery.mode]);
-          } catch(error) {
-            await db.pool.query(`
-              UPDATE notifications
-              SET status='failed',failed_at=now(),error=$2,
-                  attempt_count=attempt_count+1,updated_at=now()
-              WHERE id=$1
-            `,[result.rows[0].id,error.message]);
-            await db.pool.query(`
-              UPDATE notification_deliveries
-              SET status='failed',error=$2,attempted_at=now()
-              WHERE notification_id=$1 AND channel='email'
-            `,[result.rows[0].id,error.message]);
-            response.status(502).json({
-              notificationId:result.rows[0].id,
-              status:"failed",
-              error:"Email delivery failed.",
-            });
-            return;
-          }
-        } else {
-          await db.pool.query(`
-            UPDATE notifications
-            SET status='delivered',delivered_at=now(),attempt_count=attempt_count+1,updated_at=now()
-            WHERE id=$1
-          `,[result.rows[0].id]);
-          await db.pool.query(`
-            UPDATE notification_deliveries
-            SET status='delivered',attempted_at=now(),delivered_at=now()
-            WHERE notification_id=$1 AND channel='in_app'
-          `,[result.rows[0].id]);
+        if (notification.duplicate) {
+          response.status(200).json({notificationId:notification.id,duplicate:true});
+          return;
         }
-        response.status(201).json({notification:result.rows[0]});
+        if (notification.status === "failed") {
+          response.status(502).json({
+            notificationId:notification.id,
+            status:"failed",
+            error:"Email delivery failed.",
+          });
+          return;
+        }
+        response.status(201).json({notification});
       } catch(error) {
         next(error);
       }
@@ -5250,7 +5320,24 @@ export function createApp({ config, db, queue, auth, email }) {
         response.status(409).json({ error: `The lesson is not ready for review: ${contentError}` });
         return;
       }
-      response.json({ lesson: safeLesson(await db.submitForReview(lesson.id)) });
+      const submitted = await db.submitForReview(lesson.id);
+      const notification = {
+        title: "Lesson submitted for content review",
+        body: `"${lesson.title}" is ready for editorial review.`,
+        eventType: "content_review_requested",
+        destination: "/pages/admin/lesson-editor.html",
+        dedupeKey: `content-review-request:${lesson.id}:${submitted.updated_at || "latest"}`,
+      };
+      if (lesson.organisation_id) {
+        await notifications.notifyOrganisationRoles({
+          ...notification,
+          organisationId: lesson.organisation_id,
+          roles: ["organisation_admin"],
+        });
+      } else {
+        await notifications.notifyPlatformAdmins(notification);
+      }
+      response.json({ lesson: safeLesson(submitted) });
     } catch (error) {
       if (error.status) {
         response.status(error.status).json({ error: error.message });

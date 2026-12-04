@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { testOnBackends } from "./helpers/backend.js";
+import { createMember, testConfig, testOnBackends } from "./helpers/backend.js";
 
 function cookieHeader(response) {
   const cookies = response.headers.getSetCookie?.() || [];
@@ -66,6 +66,7 @@ testOnBackends("real authentication registration, login, profile, logout, and re
       privacyAccepted: true,
     }),
   });
+
   assert.equal(register.status, 201);
 
   const login = await fetch(`${baseUrl}/api/v1/auth/sessions`, {
@@ -129,6 +130,38 @@ testOnBackends("real authentication registration, login, profile, logout, and re
     },
   });
   assert.equal(logout.status, 204);
+});
+
+testOnBackends("password reset requests do not reveal account existence when email delivery fails", async (_t, { pool, startBackend }) => {
+  const member = await createMember(pool, { role: "learner" });
+  const { baseUrl } = await startBackend(testConfig({
+    nodeEnv: "production",
+    emailDeliveryMode: "smtp",
+  }), {
+    email: {
+      async send() {
+        throw Object.assign(new Error("sensitive provider message"), { code: "ECONNREFUSED" });
+      },
+    },
+  });
+
+  async function requestReset(email) {
+    return fetch(`${baseUrl}/api/v1/auth/password-reset/request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+  }
+
+  const existing = await requestReset(member.email);
+  const unknown = await requestReset("missing@example.test");
+  assert.equal(existing.status, 202);
+  assert.equal(unknown.status, 202);
+  assert.deepEqual(await existing.json(), await unknown.json());
+  assert.equal((await pool.query(
+    "SELECT count(*) AS count FROM password_reset_tokens WHERE user_id=$1",
+    [member.userId],
+  )).rows[0].count, 1);
 });
 
 testOnBackends("organisation membership cannot be used cross-tenant", async (t, { pool, startBackend }) => {

@@ -26,7 +26,13 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       PYTHON_BIN: python3
       DATA_DIR: /app/data
-      EMAIL_DELIVERY_MODE: ${EMAIL_DELIVERY_MODE:-local}
+      EMAIL_DELIVERY_MODE: ${EMAIL_DELIVERY_MODE:-smtp}
+      EMAIL_FROM: ${EMAIL_FROM:-no-reply@localhost}
+      SMTP_EMAIL_HOST: ${SMTP_EMAIL_HOST:-}
+      SMTP_EMAIL_PORT: ${SMTP_EMAIL_PORT:-587}
+      SMTP_EMAIL_SECURE: ${SMTP_EMAIL_SECURE:-false}
+      SMTP_EMAIL_USER: ${SMTP_EMAIL_USER:-}
+      SMTP_EMAIL_PASS: ${SMTP_EMAIL_PASS:-}
     volumes:
       - backend-data:/app/data
     depends_on:

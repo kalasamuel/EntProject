@@ -14,6 +14,7 @@ function positiveInteger(value, name) {
 
 export function loadConfig(env = process.env) {
   const dataDir = path.resolve(backendRoot, env.DATA_DIR || "data");
+  const nodeEnv = env.NODE_ENV || "development";
   return {
     host: env.HOST || "127.0.0.1",
     port: positiveInteger(env.PORT || "3001", "PORT"),
@@ -22,8 +23,8 @@ export function loadConfig(env = process.env) {
     uploadsDir: path.join(dataDir, "uploads"),
     databasePath: path.join(dataDir, "edtech.sqlite"),
     databaseUrl: env.DATABASE_URL || "",
-    nodeEnv: env.NODE_ENV || "development",
-    emailDeliveryMode: env.EMAIL_DELIVERY_MODE || "local",
+    nodeEnv,
+    emailDeliveryMode: env.EMAIL_DELIVERY_MODE || (nodeEnv === "production" ? "smtp" : "local"),
     smtpHost: env.SMTP_EMAIL_HOST || "",
     smtpPort: positiveInteger(env.SMTP_EMAIL_PORT || "587", "SMTP_EMAIL_PORT"),
     smtpSecure: env.SMTP_EMAIL_SECURE === "true",

@@ -12,6 +12,7 @@ import { createGoogleTranslateProvider } from "./providers/google-translate.js";
 import { createTranscriber } from "./providers/transcriber.js";
 import { createAuth } from "./auth.js";
 import { createEmailDelivery } from "./email.js";
+import { createNotificationService } from "./notifications.js";
 import { runMigrations } from "./migrations.js";
 
 // Tests pass `db` (a throwaway schema), `queue` and `email` (recorders) to replace the defaults.
@@ -31,13 +32,44 @@ export async function createBackend(config, { db: existingDb, queue: existingQue
     translator,
     maxProcessingChars: config.maxProcessingChars,
   });
-  const queue = existingQueue || createJobQueue({ db, pipeline });
+  const email = existingEmail || createEmailDelivery(config);
+  const auth = createAuth({ config, pool: db.pool, email });
+  const notifications = createNotificationService({ pool: db.pool, email });
+  const queue = existingQueue || createJobQueue({
+    db,
+    pipeline,
+    onFailure: async (lessonId) => {
+      const lesson = await db.getLesson(lessonId);
+      if (!lesson) throw new Error("Failed lesson was not found for notification.");
+      const notification = {
+        title: "Lesson processing failed",
+        body: `Processing failed for "${lesson.title}". Open the lesson workspace to review the error and retry.`,
+        eventType: "ai_processing_failed",
+        destination: "/pages/instructor/dashboard.html",
+        dedupeKey: `ai-processing-failed:${lesson.id}:${lesson.updated_at || "latest"}`,
+      };
+      if (lesson.created_by) {
+        await notifications.notifyUser({
+          ...notification,
+          userId: lesson.created_by,
+          organisationId: lesson.organisation_id || null,
+        });
+      }
+      if (lesson.organisation_id) {
+        await notifications.notifyOrganisationRoles({
+          ...notification,
+          organisationId: lesson.organisation_id,
+          roles: ["organisation_admin"],
+        });
+      } else {
+        await notifications.notifyPlatformAdmins(notification);
+      }
+    },
+  });
   Promise.resolve(db.requeueInterruptedLessons()).catch((error) => {
     console.error(error);
   });
-  const email = existingEmail || createEmailDelivery(config);
-  const auth = createAuth({ config, pool: db.pool, email });
-  const app = createApp({ config, db, queue, auth, email });
+  const app = createApp({ config, db, queue, auth, email, notificationService: notifications });
   return { app, db, queue, auth };
 }
 

@@ -53,7 +53,14 @@ export function classInvitationAcceptHook(client, invitation, userId) {
   `, [invitation.email, userId, invitation.organisation_id]);
 }
 
-export function registerClassRoutes(app, { db, auth, plans, invitations, quizAttempts }) {
+export function registerClassRoutes(app, {
+  db,
+  auth,
+  plans,
+  invitations,
+  notifications,
+  quizAttempts,
+}) {
   const requireSession = createSessionGuard(auth);
   const pool = db.pool;
 
@@ -256,6 +263,15 @@ export function registerClassRoutes(app, { db, auth, plans, invitations, quizAtt
 
     if (existing) {
       await upsertMember(row.id, address, { learnerId: existing.user_id, status: "active", addedBy: session.user_id });
+      await notifications?.notifyUser({
+        userId: existing.user_id,
+        organisationId: row.organisation_id,
+        title: "Class enrolment confirmed",
+        body: `You have joined ${row.title}.`,
+        eventType: "enrolment_created",
+        destination: "/pages/learner/my-learning.html",
+        dedupeKey: `class-enrolment:${row.id}:${existing.user_id}`,
+      });
       return { email: address, status: "active" };
     }
 
@@ -280,6 +296,16 @@ export function registerClassRoutes(app, { db, auth, plans, invitations, quizAtt
       addedBy: session.user_id,
     });
     const delivery = await invitation.send();
+    await notifications?.notifyAddress({
+      email: address,
+      organisationId: row.organisation_id,
+      title: "Class invitation",
+      body: `You have been invited to join ${row.title} as a learner.`,
+      eventType: "class_invitation",
+      destination: invitation.inviteUrl,
+      dedupeKey: `class-invitation:${row.id}:${invitation.invitation.id}:${invitation.invitation.expiresAt}`,
+      channels: ["in_app"],
+    });
     return { email: address, status: "invited", inviteUrl: invitation.inviteUrl, delivery };
   }
 
@@ -354,10 +380,31 @@ export function registerClassRoutes(app, { db, auth, plans, invitations, quizAtt
         [request.params.lessonId, row.organisation_id],
       );
       if (!lesson.rows.length) throw httpError(404, "Lesson not found in this organisation.", "LESSON_NOT_FOUND");
-      await pool.query(`
+      const assignment = await pool.query(`
         INSERT INTO class_lessons (class_id, lesson_id, assigned_by) VALUES ($1, $2, $3)
         ON CONFLICT (class_id, lesson_id) DO NOTHING
+        RETURNING assigned_at
       `, [row.id, request.params.lessonId, session.user_id]);
+      if (assignment.rows.length) {
+        const [lesson, learners] = await Promise.all([
+          pool.query("SELECT title FROM lessons WHERE id=$1", [request.params.lessonId]),
+          pool.query(
+            "SELECT learner_id FROM class_members WHERE class_id=$1 AND status='active' AND learner_id IS NOT NULL",
+            [row.id],
+          ),
+        ]);
+        for (const learner of learners.rows) {
+          await notifications?.notifyUser({
+            userId: learner.learner_id,
+            organisationId: row.organisation_id,
+            title: "Lesson assigned",
+            body: `${lesson.rows[0]?.title || "A lesson"} has been assigned to ${row.title}.`,
+            eventType: "course_assigned",
+            destination: `/pages/learner/lesson.html?id=${encodeURIComponent(request.params.lessonId)}`,
+            dedupeKey: `class-lesson-assigned:${row.id}:${request.params.lessonId}:${assignment.rows[0].assigned_at}`,
+          });
+        }
+      }
       response.json({ class: await classDetail(await loadClass(session, row.id)) });
     } catch (error) {
       handleRouteError(error, response, next);

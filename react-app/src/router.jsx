@@ -18,6 +18,8 @@ import {
   ForgotPasswordPage,
   LoginPage,
   RegisterPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
 } from "./pages/AuthPages.jsx";
 import {
   AssessmentPage,
@@ -65,6 +67,8 @@ const sourceRoutes = [
   "/pages/auth/login.html",
   "/pages/auth/register.html",
   "/pages/auth/forgot-password.html",
+  "/pages/auth/reset-password.html",
+  "/pages/auth/verify-email.html",
   "/pages/learner/dashboard.html",
   "/pages/learner/my-learning.html",
   "/pages/learner/lesson.html",
@@ -132,6 +136,16 @@ const migratedPages = {
   "/pages/auth/forgot-password.html": {
     Page: ForgotPasswordPage,
     title: "Forgot Password - EdTech",
+    bodyClass: "auth-page",
+  },
+  "/pages/auth/reset-password.html": {
+    Page: ResetPasswordPage,
+    title: "Reset Password - EdTech",
+    bodyClass: "auth-page",
+  },
+  "/pages/auth/verify-email.html": {
+    Page: VerifyEmailPage,
+    title: "Verify Email - EdTech",
     bodyClass: "auth-page",
   },
   "/pages/learner/dashboard.html": {

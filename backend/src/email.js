@@ -1,10 +1,18 @@
 import nodemailer from "nodemailer";
 
-export function createEmailDelivery(config) {
-  if (config.emailDeliveryMode === "local") {
+export function createEmailDelivery(config, { logger = console } = {}) {
+  const mode = config.emailDeliveryMode || "local";
+  if (!["local", "smtp"].includes(mode)) {
+    throw new Error("EMAIL_DELIVERY_MODE must be 'local' or 'smtp'.");
+  }
+
+  if (mode === "local") {
+    if (config.nodeEnv === "production") {
+      throw new Error("Local email simulation is disabled in production; configure SMTP delivery.");
+    }
     return {
-      async send({ to, subject, text }) {
-        console.log(`[local-email] to=${to} subject=${subject} text=${text}`);
+      async send() {
+        logger.info("[local-email] simulated delivery");
         return { accepted: true, mode: "local" };
       },
     };

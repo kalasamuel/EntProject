@@ -34,9 +34,9 @@ runs the PostgreSQL migrations without starting the server.
    (the default is `gemini-3.5-flash-lite`), or set `GOOGLE_TRANSLATE_API_KEY`
    to use Google Cloud Translation instead. Keep all keys on the backend; never
    put them in the React app or commit `.env`.
-4. To send invitation emails, set `EMAIL_DELIVERY_MODE=smtp` and the
-   `SMTP_EMAIL_*` values. Without SMTP the invitation link is still shown in
-   the app so it can be copied and shared.
+4. Local email simulation is available only outside production. For production,
+   configure `EMAIL_DELIVERY_MODE=smtp` and the `SMTP_EMAIL_*` values; the
+   application refuses to start with local delivery in production.
 5. Install Node dependencies with `npm install`.
 6. Install Python dependencies with `python -m pip install -r requirements.txt`.
 7. Run `npm run dev`.

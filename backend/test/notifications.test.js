@@ -51,7 +51,13 @@ testOnBackends("notifications persist, read, deduplicate, and respect preference
     googleTranslateApiKey:"",
     emailDeliveryMode:"local",
   };
-  const { app, db, baseUrl } = await startBackend(config);
+  const { app, db, baseUrl } = await startBackend(config, {
+    email: {
+      async send() {
+        throw Object.assign(new Error("sensitive provider message"), { code: "ECONNREFUSED" });
+      },
+    },
+  });
   const login=await fetch(`${baseUrl}/api/v1/auth/sessions`,{
     method:"POST",
     headers:{"Content-Type":"application/json"},
@@ -78,10 +84,44 @@ testOnBackends("notifications persist, read, deduplicate, and respect preference
   assert.equal(create.status,201);
   const notification=(await create.json()).notification;
 
+  const emailFailure=await fetch(`${baseUrl}/api/v1/notifications`,{
+    method:"POST",headers,
+    body:JSON.stringify({
+      userId:learner.rows[0].id,
+      organisationId:org.rows[0].id,
+      title:"Email notification",
+      body:"Delivery will fail.",
+      channel:"email",
+      eventType:"course_assigned",
+      dedupeKey:`email-failure-${suffix}`,
+    }),
+  });
+  assert.equal(emailFailure.status,502);
+  const failedNotification=(await emailFailure.json()).notificationId;
+  const persistedFailure=await db.pool.query(
+    "SELECT status,error FROM notifications WHERE id=$1",
+    [failedNotification],
+  );
+  assert.equal(persistedFailure.rows[0].status,"failed");
+  assert.equal(persistedFailure.rows[0].error,"ECONNREFUSED");
+
+  const crossTenant=await fetch(`${baseUrl}/api/v1/notifications`,{
+    method:"POST",headers,
+    body:JSON.stringify({
+      userId:learner.rows[0].id,
+      organisationId:crypto.randomUUID(),
+      title:"Cross-tenant attempt",
+      body:"Should not create",
+      dedupeKey:`cross-tenant-${suffix}`,
+    }),
+  });
+  assert.equal(crossTenant.status,403);
+
   const duplicate=await fetch(`${baseUrl}/api/v1/notifications`,{
     method:"POST",headers,
     body:JSON.stringify({
       userId:learner.rows[0].id,
+      organisationId:org.rows[0].id,
       title:"Duplicate",
       body:"Should not create",
       dedupeKey:`phase24-${suffix}`,

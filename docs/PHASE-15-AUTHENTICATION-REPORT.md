@@ -61,7 +61,8 @@ roles after server authentication.
 
 ## 6. Email delivery
 
-`EMAIL_DELIVERY_MODE=local` logs email in development.
+`EMAIL_DELIVERY_MODE=local` simulates delivery in development without logging
+message bodies or reset tokens.
 `EMAIL_DELIVERY_MODE=smtp` uses SMTP host, port, TLS, user, password, and sender
 environment variables:
 
@@ -72,7 +73,8 @@ environment variables:
 - `SMTP_EMAIL_PASS`
 - `EMAIL_FROM`
 
-Production must use SMTP and never local delivery.
+Production defaults to SMTP and refuses local delivery. SMTP credentials must
+be configured before deploying.
 
 ## 7. Files changed
 

@@ -11,6 +11,12 @@ function hash(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
 
+function safeDeliveryErrorCode(error) {
+  return typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(error.code)
+    ? error.code
+    : "DELIVERY_FAILED";
+}
+
 function parseCookies(header) {
   const cookies = new Map();
   for (const part of String(header || "").split(";")) {
@@ -39,7 +45,7 @@ function validateEmail(email) {
     && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-export function createAuth({ config, pool, email }) {
+export function createAuth({ config, pool, email, logger = console }) {
   if (!pool) {
     throw new Error("PostgreSQL pool is required for real authentication.");
   }
@@ -170,6 +176,7 @@ export function createAuth({ config, pool, email }) {
       throw Object.assign(new Error("Account not found."), { status: 404, code: "USER_NOT_FOUND" });
     }
     const rawToken = crypto.randomBytes(32).toString("base64url");
+    const verificationUrl = `${config.frontendOrigin.replace(/\/$/, "")}/pages/auth/verify-email.html?token=${encodeURIComponent(rawToken)}`;
     await pool.query(
       `INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
        VALUES ($1,$2,now() + interval '24 hours')`,
@@ -178,7 +185,7 @@ export function createAuth({ config, pool, email }) {
     await email.send({
       to: result.rows[0].email,
       subject: "Verify your EdTech email",
-      text: `Use this email verification token within 24 hours: ${rawToken}`,
+      text: `Verify your EdTech email within 24 hours:\n${verificationUrl}`,
     });
     return { rawToken: config.nodeEnv === "production" ? undefined : rawToken };
   }
@@ -289,15 +296,22 @@ export function createAuth({ config, pool, email }) {
     if (!result.rows.length) return { delivered: true };
 
     const rawToken = crypto.randomBytes(32).toString("base64url");
+    const resetUrl = `${config.frontendOrigin.replace(/\/$/, "")}/pages/auth/reset-password.html?token=${encodeURIComponent(rawToken)}`;
     await pool.query(`
       INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
       VALUES ($1, $2, now() + interval '30 minutes')
     `, [result.rows[0].id, hash(rawToken)]);
-    await email.send({
-      to: emailAddress,
-      subject: "EdTech password reset",
-      text: `Use this password reset token within 30 minutes: ${rawToken}`,
-    });
+    try {
+      await email.send({
+        to: emailAddress,
+        subject: "EdTech password reset",
+        text: `Reset your EdTech password within 30 minutes:\n${resetUrl}`,
+      });
+    } catch (error) {
+      logger.error("Password reset email delivery failed.", {
+        code: safeDeliveryErrorCode(error),
+      });
+    }
     return { delivered: true, rawToken: config.nodeEnv === "production" ? undefined : rawToken };
   }
 

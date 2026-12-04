@@ -76,6 +76,7 @@ export function registerOrganisationRoutes(app, { db, auth, plans, billing }) {
         client.release();
       }
 
+      const verification = await auth.requestEmailVerification(user.id);
       const { session, memberships } = await auth.startSession(user.id);
       auth.setSessionCookies(response, session);
       response.status(201).json({
@@ -83,6 +84,9 @@ export function registerOrganisationRoutes(app, { db, auth, plans, billing }) {
         organisation,
         subscription: { planId: plan.id, status: subscriptionStatus },
         memberships,
+        verification: verification.rawToken
+          ? { mode: "development", token: verification.rawToken }
+          : { mode: "email" },
       });
     } catch (error) {
       handleRouteError(error, response, next);

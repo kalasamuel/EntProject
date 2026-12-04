@@ -3,7 +3,7 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createMember, signIn, testOnBackends } from "./helpers/backend.js";
+import { createMember, signIn, testConfig, testOnBackends } from "./helpers/backend.js";
 
 testOnBackends("API rejects foreign origin and adds security headers", async (t, { pool, startBackend }) => {
   const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),"edtech-security-"));

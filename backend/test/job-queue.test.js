@@ -36,6 +36,7 @@ test("processes queued lessons serially", async () => {
       setTimeout(() => reject(new Error("Timed out waiting for queued lessons.")), 2000);
     }),
   ]);
+  await new Promise(setImmediate);
 
   assert.equal(maximumRunning, 1);
   assert.deepEqual(completed, ["first", "second", "third"]);

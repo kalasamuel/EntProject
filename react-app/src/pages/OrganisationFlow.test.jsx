@@ -110,7 +110,7 @@ describe("invitation links", () => {
 
   it("explains when a link no longer works", async () => {
     vi.stubGlobal("fetch", routeFetch({
-      "GET /api/v1/invitations/old": jsonResponse({ error: "This invitation is invalid, expired or already used." }, 404),
+      "POST /api/v1/invitations/preview": jsonResponse({ error: "This invitation is invalid, expired or already used." }, 404),
     }));
     renderAt("/pages/auth/register.html?invite=old", <RegisterPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent("expired or already used");

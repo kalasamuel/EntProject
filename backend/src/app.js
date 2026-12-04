@@ -3007,12 +3007,15 @@ export function createApp({ config, db, queue, auth, email }) {
               ? row.eligibility_json.mandatoryLessons
               : [];
           if (mandatoryLessons.length) {
-            const completed = await db.pool.query(`
-              SELECT count(*)::int AS count
-              FROM lesson_progress
-              WHERE learner_id=$1 AND status='completed' AND lesson_id=ANY($2::uuid[])
-            `, [session.user_id,mandatoryLessons]);
-            if (completed.rows[0].count !== mandatoryLessons.length) {
+            let completedCount=0;
+            for (const lessonId of mandatoryLessons) {
+              const completed=await db.pool.query(
+                "SELECT 1 FROM lesson_progress WHERE learner_id=$1 AND status='completed' AND lesson_id=$2",
+                [session.user_id,lessonId],
+              );
+              if(completed.rows.length) completedCount++;
+            }
+            if (completedCount !== mandatoryLessons.length) {
               response.status(409).json({ error:"Required lessons must be completed before this assessment." });
               return;
             }
@@ -3135,12 +3138,15 @@ export function createApp({ config, db, queue, auth, email }) {
           ? row.eligibility_json.mandatoryLessonIds
           : [];
         if (mandatoryLessons.length) {
-          const completed = await db.pool.query(`
-            SELECT count(*)::int AS count
-            FROM lesson_progress
-            WHERE learner_id=$1 AND status='completed' AND lesson_id=ANY($2::uuid[])
-          `, [session.user_id,mandatoryLessons]);
-          if (completed.rows[0].count !== mandatoryLessons.length) {
+          let completedCount=0;
+          for (const lessonId of mandatoryLessons) {
+            const completed=await db.pool.query(
+              "SELECT 1 FROM lesson_progress WHERE learner_id=$1 AND status='completed' AND lesson_id=$2",
+              [session.user_id,lessonId],
+            );
+            if(completed.rows.length) completedCount++;
+          }
+          if (completedCount !== mandatoryLessons.length) {
             response.status(409).json({ error:"Required lessons must be completed before this assessment." });
             return;
           }
@@ -4155,10 +4161,94 @@ export function createApp({ config, db, queue, auth, email }) {
           return;
         }
         const progress=enrolment.rows[0];
+        const template = request.body?.templateId
+          ? await db.pool.query(
+              "SELECT eligible_rules_json,achievement_type FROM certificate_templates WHERE id=$1",
+              [request.body.templateId],
+            )
+          : { rows: [] };
+        const rules = template.rows[0]?.eligible_rules_json
+          && typeof template.rows[0].eligible_rules_json === "object"
+          ? template.rows[0].eligible_rules_json
+          : {};
         const eligible=achievementType==="completion"
           ? progress.course_status==="completed" || Number(progress.progress||0)>=100
           : Number(progress.progress||0)>=100;
-        if(!eligible) {
+        let mandatoryLessonEligible=true;
+        const mandatoryLessons=Array.isArray(rules.mandatoryLessonIds)
+          ? rules.mandatoryLessonIds
+          : [];
+        if(mandatoryLessons.length) {
+          let completedCount=0;
+          for(const lessonId of mandatoryLessons) {
+            const completed=await db.pool.query(
+              "SELECT 1 FROM lesson_progress WHERE learner_id=$1 AND status='completed' AND lesson_id=$2",
+              [learnerId,lessonId],
+            );
+            if(completed.rows.length) completedCount++;
+          }
+          mandatoryLessonEligible=completedCount===mandatoryLessons.length;
+        }
+        let assessmentEligible=true;
+        const assessmentScore=Number(rules.assessmentMinimumScore);
+        if(Number.isFinite(assessmentScore)&&assessmentScore>0) {
+          const assessment=await db.pool.query(`
+            SELECT ar.percentage
+            FROM assessment_results ar
+            JOIN assessment_attempts aa ON aa.id=ar.attempt_id
+            JOIN assessment_versions av ON av.id=aa.assessment_version_id
+            JOIN assessments a ON a.id=av.assessment_id
+            WHERE aa.learner_id=$1 AND a.course_id=$2 AND ar.passed=true
+            ORDER BY ar.percentage DESC
+            LIMIT 1
+          `,[learnerId,courseId]);
+          assessmentEligible=Boolean(assessment.rows[0])
+            && Number(assessment.rows[0].percentage)>=assessmentScore;
+        }
+        let practicalEligible=true;
+        if(rules.requirePracticalExercise===true) {
+          const practical=await db.pool.query(`
+            SELECT 1
+            FROM practical_submissions ps
+            JOIN practical_reviews pr ON pr.submission_id=ps.id
+            JOIN assessment_attempts aa ON aa.id=ps.attempt_id
+            JOIN assessment_versions av ON av.id=aa.assessment_version_id
+            JOIN assessments a ON a.id=av.assessment_id
+            WHERE aa.learner_id=$1
+              AND a.course_id=$2
+              AND pr.competence_outcome='achieved'
+            LIMIT 1
+          `,[learnerId,courseId]);
+          practicalEligible=practical.rows.length>0;
+        }
+        let competencyEligible=true;
+        const requiredCompetencies=Array.isArray(rules.requiredCompetencyIds)
+          ? rules.requiredCompetencyIds
+          : [];
+        if(requiredCompetencies.length) {
+          let demonstratedCount=0;
+          for(const competencyId of requiredCompetencies) {
+            const demonstrated=await db.pool.query(
+              "SELECT 1 FROM learner_competencies WHERE learner_id=$1 AND status='demonstrated' AND competency_id=$2",
+              [learnerId,competencyId],
+            );
+            if(demonstrated.rows.length) demonstratedCount++;
+          }
+          competencyEligible=demonstratedCount===requiredCompetencies.length;
+        }
+        const eligibilitySnapshot={
+          achievementType,
+          courseCompleted:progress.course_status==="completed" || Number(progress.progress||0)>=100,
+          mandatoryLessons,
+          mandatoryLessonEligible,
+          assessmentMinimumScore:Number.isFinite(assessmentScore)?assessmentScore:null,
+          assessmentEligible,
+          requirePracticalExercise:rules.requirePracticalExercise===true,
+          practicalEligible,
+          requiredCompetencyIds:requiredCompetencies,
+          competencyEligible,
+        };
+        if(!eligible||!mandatoryLessonEligible||!assessmentEligible||!practicalEligible||!competencyEligible) {
           response.status(409).json({error:"Learner does not meet configured certificate eligibility.",achievementType});
           return;
         }
@@ -4177,8 +4267,8 @@ export function createApp({ config, db, queue, auth, email }) {
           INSERT INTO certificate_issuances
             (organisation_id,template_id,learner_id,course_id,programme_id,issued_by,
              achievement_type,applicable_content_version,evidence_json,
-             verification_code,certificate_number,status)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,'valid')
+             verification_code,certificate_number,status,eligibility_snapshot_json)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,'valid',$12::jsonb)
           RETURNING *
         `,[
           organisationId,
@@ -4192,6 +4282,7 @@ export function createApp({ config, db, queue, auth, email }) {
           JSON.stringify(evidence),
           verificationCode,
           certificateNumber,
+          JSON.stringify(eligibilitySnapshot),
         ]);
         await db.pool.query(`
           INSERT INTO audit_logs
@@ -4215,7 +4306,7 @@ export function createApp({ config, db, queue, auth, email }) {
       }
     });
 
-    app.get("/verify-certificate/:verificationCode", async (request, response, next) => {
+    app.get("/api/v1/public/certificates/:verificationCode", async (request, response, next) => {
       try {
         const code=cleanText(request.params.verificationCode,100);
         if(!code) {
@@ -4228,6 +4319,49 @@ export function createApp({ config, db, queue, auth, email }) {
                  ci.evidence_json,
                  o.name AS issuer_name,
                  c.title AS course_title
+          FROM certificate_issuances ci
+          LEFT JOIN organisations o ON o.id=ci.organisation_id
+          LEFT JOIN courses c ON c.id=ci.course_id
+          WHERE ci.verification_code=$1
+        `,[code]);
+        if(!result.rows.length) {
+          response.status(404).json({error:"Certificate not found."});
+          return;
+        }
+        const row=result.rows[0];
+        await db.pool.query(`
+          INSERT INTO certificate_verification_events
+            (issuance_id,verification_code,outcome)
+          VALUES ($1,$2,$3)
+        `,[row.id,code,row.status==="valid"?"valid":"revoked"]);
+        response.json({
+          certificate:{
+            verificationCode:row.verification_code,
+            certificateNumber:row.certificate_number,
+            issuer:row.issuer_name,
+            course:row.course_title,
+            achievementType:row.achievement_type,
+            issuedAt:row.issued_at,
+            status:row.status==="valid"?"valid":"revoked",
+            revokedAt:row.revoked_at,
+          },
+        });
+      } catch(error) {
+        next(error);
+      }
+    });
+
+    app.get("/verify-certificate/:verificationCode", async (request, response, next) => {
+      const code=cleanText(request.params.verificationCode,100);
+      if(!code) {
+        response.status(404).json({error:"Certificate not found."});
+        return;
+      }
+      try {
+        const result=await db.pool.query(`
+          SELECT ci.id,ci.verification_code,ci.certificate_number,
+                 ci.achievement_type,ci.issued_at,ci.status,ci.revoked_at,
+                 o.name AS issuer_name,c.title AS course_title
           FROM certificate_issuances ci
           LEFT JOIN organisations o ON o.id=ci.organisation_id
           LEFT JOIN courses c ON c.id=ci.course_id
@@ -4310,10 +4444,11 @@ export function createApp({ config, db, queue, auth, email }) {
         const session=await requireSession(request,response);
         if(!session) return;
         const result=await db.pool.query(`
-          SELECT ci.*,c.title AS course_title,o.name AS issuer_name
+          SELECT ci.*,c.title AS course_title,o.name AS issuer_name,u.display_name AS learner_name
           FROM certificate_issuances ci
           LEFT JOIN courses c ON c.id=ci.course_id
           LEFT JOIN organisations o ON o.id=ci.organisation_id
+          LEFT JOIN users u ON u.id=ci.learner_id
           WHERE ci.learner_id=$1
           ORDER BY ci.issued_at DESC
         `,[session.user_id]);
@@ -4340,19 +4475,25 @@ export function createApp({ config, db, queue, auth, email }) {
           return;
         }
         const row=result.rows[0];
-        const html=`<!doctype html><html><head><meta charset="utf-8"><title>EdTech Certificate</title>
-          <style>@page{size:A4 landscape;margin:18mm}body{font-family:Arial,sans-serif;text-align:center;border:12px solid #4B24C5;margin:0;padding:32mm 20mm}h1{color:#4B24C5;font-size:36px}.id{font-size:12px}.status{color:${row.status==="valid"?"#16803a":"#b42318"}}.disclaimer{font-size:11px;margin-top:24px}</style>
-          </head><body><h1>EdTech Certificate of ${row.achievement_type==="completion"?"Completion":"Assessed Competency"}</h1>
-          <p>This recognises that</p><h2>${row.learner_name}</h2>
-          <p>completed</p><h2>${row.course_title||"EdTech Learning Programme"}</h2>
-          <p>Issued by ${row.issuer_name||"EdTech"} on ${new Date(row.issued_at).toLocaleDateString("en-UG")}</p>
-          <p class="id">Certificate ID: ${row.certificate_number||row.id}<br>Verification: ${row.verification_code}</p>
-          <p class="status">Status: ${row.status==="valid"?"Valid":"Revoked"}</p>
-          <p class="disclaimer">This certificate confirms completion or assessed competency according to EdTech and issuing organisation records. It is not a nationally accredited qualification unless separately authorised.</p>
-          </body></html>`;
-        response.setHeader("Content-Type","text/html; charset=utf-8");
-        response.setHeader("Content-Disposition",`inline; filename="certificate-${row.certificate_number||row.id}.html"`);
-        response.send(html);
+        if(row.status==="revoked") {
+          response.status(409).json({error:"A revoked certificate cannot be downloaded."});
+          return;
+        }
+        const pdf=buildSimplePdf([
+          `EdTech Certificate of ${row.achievement_type==="completion"?"Completion":"Assessed Competency"}`,
+          "This recognises that",
+          row.learner_name,
+          row.achievement_type==="completion"?"completed":"demonstrated assessed competency in",
+          row.course_title||"EdTech Learning Programme",
+          `Issued by ${row.issuer_name||"EdTech"} on ${new Date(row.issued_at).toLocaleDateString("en-UG")}`,
+          `Certificate ID: ${row.certificate_number||row.id}`,
+          `Verification code: ${row.verification_code}`,
+          `Status: Valid`,
+          "Completion or assessed competency record only. Not a nationally accredited qualification unless separately authorised.",
+        ]);
+        response.setHeader("Content-Type","application/pdf");
+        response.setHeader("Content-Disposition",`attachment; filename="certificate-${row.certificate_number||row.id}.pdf"`);
+        response.send(pdf);
       } catch(error) {
         next(error);
       }

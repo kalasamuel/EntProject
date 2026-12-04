@@ -1117,6 +1117,7 @@ export function ProgressPage({ currentPath }) {
 export function CertificatesPage({ currentPath }) {
   const [open, setOpen] = useState(false);
   const [certificates, setCertificates] = useState([]);
+  const [selectedCertificate, setSelectedCertificate] = useState(null);
 
   useEffect(()=>{
     let active=true;
@@ -1155,7 +1156,10 @@ export function CertificatesPage({ currentPath }) {
                 className="btn btn-primary"
                 type="button"
                 data-certificate-open
-                onClick={() => setOpen(true)}
+                onClick={() => {
+                  setSelectedCertificate(certificate);
+                  setOpen(true);
+                }}
               >
                 View certificate
               </button>
@@ -1194,17 +1198,28 @@ export function CertificatesPage({ currentPath }) {
             <i className="fas fa-times" aria-hidden="true" />
           </button>
           <span className="eyebrow">EdTech</span>
-          <h2>Certificate of Completion</h2>
+          <h2>{selectedCertificate?.achievement_type==="completion"
+            ? "Certificate of Completion"
+            : "Certificate of Assessed Competency"}</h2>
           <p>This recognises that</p>
-          <h3>Sarah</h3>
+          <h3>{selectedCertificate?.learner_name || "Verified learner"}</h3>
           <p>
-            completed the <strong>Computer Basics</strong> learning programme.
+            {selectedCertificate?.achievement_type==="completion"
+              ? "completed"
+              : "demonstrated assessed competency in"}{" "}
+            <strong>{selectedCertificate?.course_title || "EdTech Learning Programme"}</strong>.
           </p>
-          <p>Issued by EdTech Learning Programme · 14 November 2026</p>
-          <p>Certificate ID: SKL-DEMO-001</p>
-          <div className="qr-box" aria-label="Demo verification graphic">
-            QR
-          </div>
+          <p>Issued by {selectedCertificate?.issuer_name || "EdTech"} · {selectedCertificate?.issued_at ? new Date(selectedCertificate.issued_at).toLocaleDateString("en-UG") : ""}</p>
+          <p>Certificate ID: {selectedCertificate?.certificate_number || selectedCertificate?.id}</p>
+          {selectedCertificate?.verification_code && (
+            <a
+              className="qr-box"
+              aria-label="Open public certificate verification"
+              href={`/verify-certificate/${selectedCertificate.verification_code}`}
+            >
+              Verify credential
+            </a>
+          )}
           <small>Completion record only; not a claim of national accreditation.</small>
         </div>
       </div>

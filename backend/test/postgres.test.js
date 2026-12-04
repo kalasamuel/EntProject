@@ -224,3 +224,21 @@ test("Phase 35 migration adds analytics snapshots", { skip: !process.env.DATABAS
   );
   assert.equal(table.rows[0].exists, true);
 });
+
+test("Phase 36 migration strengthens certificate integrity", { skip: !process.env.DATABASE_URL }, async (t) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  t.after(() => pool.end());
+
+  const migration = await pool.query(
+    "SELECT id FROM schema_migrations WHERE id='020_phase36_certificate_integrity.sql'",
+  );
+  assert.equal(migration.rows.length, 1);
+
+  const columns = await pool.query(`
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public'
+      AND table_name='certificate_issuances'
+      AND column_name='eligibility_snapshot_json'
+  `);
+  assert.equal(columns.rows.length, 1);
+});

@@ -92,6 +92,69 @@ testOnBackends("certificate issuance, public verification, print, and revocation
   assert.ok(issued.verification_code);
   assert.ok(issued.certificate_number);
 
+  const unrelatedCourse=await pool.query(`
+    INSERT INTO courses
+      (organisation_id,ownership_type,title,description,status)
+    VALUES ($1,'organisation','Unrelated Course','Assessment scope test','published')
+    RETURNING id
+  `,[org.rows[0].id]);
+  const assessment=await pool.query(`
+    INSERT INTO assessments (organisation_id,course_id,title,status)
+    VALUES ($1,$2,'Unrelated assessment','published')
+    RETURNING id
+  `,[org.rows[0].id,unrelatedCourse.rows[0].id]);
+  const assessmentVersion=await pool.query(`
+    INSERT INTO assessment_versions (assessment_id,version,status)
+    VALUES ($1,1,'published')
+    RETURNING id
+  `,[assessment.rows[0].id]);
+  const attempt=await pool.query(`
+    INSERT INTO assessment_attempts
+      (assessment_version_id,learner_id,status,submitted_at)
+    VALUES ($1,$2,'submitted',now())
+    RETURNING id
+  `,[assessmentVersion.rows[0].id,learner.rows[0].id]);
+  await pool.query(`
+    INSERT INTO assessment_results (attempt_id,score,max_score,passed,percentage)
+    VALUES ($1,100,100,true,100)
+  `,[attempt.rows[0].id]);
+  const practicalSubmission=await pool.query(`
+    INSERT INTO practical_submissions (attempt_id,submission_json)
+    VALUES ($1,'{}'::jsonb)
+    RETURNING id
+  `,[attempt.rows[0].id]);
+  await pool.query(`
+    INSERT INTO practical_reviews (submission_id,reviewer_id,competence_outcome)
+    VALUES ($1,$2,'achieved')
+  `,[practicalSubmission.rows[0].id,admin.rows[0].id]);
+  for(const [title,eligibility] of [
+    ["Course-specific assessment eligibility",{assessmentMinimumScore:80}],
+    ["Course-specific practical eligibility",{requirePracticalExercise:true}],
+  ]) {
+    const templateResponse=await fetch(`${baseUrl}/api/v1/certificate-templates`,{
+      method:"POST",headers,
+      body:JSON.stringify({
+        organisationId:org.rows[0].id,
+        title,
+        achievementType:"assessed_competency",
+        eligibility,
+      }),
+    });
+    assert.equal(templateResponse.status,201);
+    const template=(await templateResponse.json()).template;
+    const ineligibleIssue=await fetch(`${baseUrl}/api/v1/certificates/issuances`,{
+      method:"POST",headers,
+      body:JSON.stringify({
+        organisationId:org.rows[0].id,
+        courseId:course.rows[0].id,
+        learnerId:learner.rows[0].id,
+        achievementType:"assessed_competency",
+        templateId:template.id,
+      }),
+    });
+    assert.equal(ineligibleIssue.status,409);
+  }
+
   const publicVerification=await fetch(`${baseUrl}/verify-certificate/${issued.verification_code}`);
   assert.equal(publicVerification.status,200);
   const publicBody=await publicVerification.json();

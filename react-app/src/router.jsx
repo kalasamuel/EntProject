@@ -274,7 +274,7 @@ function CertificateVerificationPage() {
 
   useEffect(()=>{
     let active=true;
-    fetch(`/verify-certificate/${encodeURIComponent(code)}`)
+    fetch(`/api/v1/public/certificates/${encodeURIComponent(code)}`)
       .then(async (response)=>{
         const payload=await response.json();
         if(!response.ok) throw new Error(payload.error||"Certificate not found.");

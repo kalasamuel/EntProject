@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import lessonWorkflowStyles from "../styles/instructor-lesson-workflow.css?inline";
+import LessonContentEditor from "../components/LessonContentEditor.jsx";
+import { apiRequest, csrfHeaders } from "../lib/api.js";
 
 const PROCESSING_STATUSES = new Set([
   "queued",
@@ -13,6 +15,7 @@ const STATUS_LABELS = {
   transcribing: "Transcribing video",
   generating: "Creating lesson and quiz",
   translating: "Translating to Luganda",
+  processing_complete: "Ready to review",
   published: "Published",
   unpublished: "Unpublished",
   failed: "Processing failed",
@@ -32,13 +35,30 @@ async function readResponse(response) {
   return payload;
 }
 
-function csrfHeaders(headers = {}) {
-  const csrfCookie = document.cookie
-    .split("; ")
-    .find((cookie) => cookie.startsWith("edtech_csrf="));
-  return csrfCookie
-    ? { ...headers, "X-CSRF-Token": decodeURIComponent(csrfCookie.split("=")[1]) }
-    : headers;
+const EDITABLE_STATUSES = new Set(["processing_complete", "published", "unpublished"]);
+
+const REVIEW_LABELS = {
+  draft: "Draft",
+  waiting: "Waiting for review",
+  changes: "Changes requested",
+  approved: "Approved, waiting to be published",
+  published: "Published",
+};
+
+// Where the newest version of a processed lesson is in organisation review.
+function reviewState(lesson) {
+  const review = lesson.review;
+  if (!review || !EDITABLE_STATUSES.has(lesson.status)) return null;
+  if (review.live) return "published";
+  if (["changes_requested", "rejected"].includes(review.status)) return "changes";
+  if (review.status === "approved") return "approved";
+  if (review.status.startsWith("pending")) return "waiting";
+  return "draft";
+}
+
+function moduleLabel(module, showOrganisation) {
+  const label = `${module.courseTitle}: ${module.title}`;
+  return showOrganisation && module.organisationName ? `${module.organisationName}, ${label}` : label;
 }
 
 function formatDate(value) {
@@ -55,8 +75,12 @@ function formatOffset(seconds) {
   return `${minutes}:${String(remainder).padStart(2, "0")}`;
 }
 
-export default function InstructorLessonWorkflow() {
+// classes: the instructor's active classes, used to assign lessons.
+export default function InstructorLessonWorkflow({ classes = [], onAssigned = () => {} }) {
   const [lessons, setLessons] = useState([]);
+  const [modules, setModules] = useState([]);
+  const [editing, setEditing] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState("en");
@@ -97,6 +121,22 @@ export default function InstructorLessonWorkflow() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/instructor/modules")
+      .then((payload) => {
+        if (active) setModules(payload.modules || []);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showModuleOrganisation = new Set(modules.map((module) => module.organisationId)).size > 1;
+
   const hasProcessingLessons = lessons.some((lesson) =>
     PROCESSING_STATUSES.has(lesson.status),
   );
@@ -121,6 +161,8 @@ export default function InstructorLessonWorkflow() {
 
     try {
       const formData = new FormData(form);
+      const classId = formData.get("classId");
+      formData.delete("classId");
       const response = await fetch("/api/instructor/lessons", {
         method: "POST",
         credentials: "include",
@@ -128,6 +170,10 @@ export default function InstructorLessonWorkflow() {
         body: formData,
       });
       const payload = await readResponse(response);
+      if (classId) {
+        await apiRequest(`/api/v1/classes/${classId}/lessons/${payload.lesson.id}`, { method: "PUT" });
+        onAssigned();
+      }
       setNotice(`"${payload.lesson.title}" was uploaded and is being processed.`);
       form.reset();
       await refreshLessons();
@@ -177,22 +223,47 @@ export default function InstructorLessonWorkflow() {
     }
   }
 
-  async function changePublishStatus(lesson) {
+  async function submitForReview(lesson) {
     setError("");
     setNotice("");
     try {
-      const nextStatus = lesson.status === "published" ? "unpublished" : "published";
-      const endpoint = nextStatus === "published"
-        ? `/api/v1/lessons/${lesson.id}/publish`
-        : `/api/v1/lessons/${lesson.id}/unpublish`;
-      const response = await fetch(endpoint, {
-        method: "POST",
-        credentials: "include",
-        headers: csrfHeaders({ "Content-Type": "application/json" }),
-      });
-      await readResponse(response);
-      setNotice(nextStatus === "published" ? "Lesson published." : "Lesson unpublished.");
+      await apiRequest(`/api/instructor/lessons/${lesson.id}/submit`, { method: "POST" });
+      setNotice(`"${lesson.title}" was sent for review. An organisation admin will check both languages and publish it.`);
       await refreshLessons();
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  async function saveEdits(lesson, changes) {
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      await apiRequest(`/api/instructor/lessons/${lesson.id}`, { method: "PATCH", body: changes });
+      setEditing(null);
+      setNotice(lesson.status === "published"
+        ? "Changes saved. Submit them for review; students see the published version until they are approved."
+        : "Changes saved. Submit the lesson for review when it is ready.");
+      await refreshLessons();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function assignToClass(lesson, classId) {
+    if (!classId) return;
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest(`/api/v1/classes/${classId}/lessons/${lesson.id}`, { method: "PUT" });
+      const className = classes.find((item) => item.id === classId)?.title || "the class";
+      setNotice(lesson.status === "published"
+        ? `"${lesson.title}" is now assigned to ${className}.`
+        : `"${lesson.title}" is assigned to ${className}. Students will see it once it is published.`);
+      onAssigned();
     } catch (requestError) {
       setError(requestError.message);
     }
@@ -219,8 +290,10 @@ export default function InstructorLessonWorkflow() {
           <h2>Turn a video into a lesson</h2>
           <p>
             Upload an English teaching video. The system transcribes it,
-            creates lesson sections and a quiz, translates the content into
-            Luganda, and publishes when processing succeeds.
+            splits it into lesson sections, writes a quiz and translates
+            everything into Luganda. Check and edit the result, then submit it
+            for review. An organisation admin approves the English and Luganda
+            versions and publishes it to the classes you choose.
           </p>
         </div>
       </div>
@@ -239,33 +312,28 @@ export default function InstructorLessonWorkflow() {
             />
           </label>
           <label className="form-field">
-            <span className="form-label">Course or class ID (optional)</span>
-            <input
-              className="form-control"
-              name="courseId"
-              type="text"
-              maxLength={200}
-              placeholder="Link this lesson to a course"
-            />
+            <span className="form-label">Module</span>
+            <select className="select-control" name="moduleId" defaultValue="" required>
+              <option value="" disabled>Choose a module</option>
+              {modules.map((module) => (
+                <option key={module.id} value={module.id}>{moduleLabel(module, showModuleOrganisation)}</option>
+              ))}
+            </select>
           </label>
           <label className="form-field">
-            <span className="form-label">Module ID</span>
-            <input
-              className="form-control"
-              name="moduleId"
-              type="text"
-              maxLength={200}
-              required
-              placeholder="Select an authorised module"
-            />
+            <span className="form-label">Class (optional)</span>
+            <select className="select-control" name="classId" defaultValue="">
+              <option value="">Assign later</option>
+              {classes.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            </select>
           </label>
           <label className="form-field lesson-upload-form__wide">
-            <span className="form-label">Description (optional)</span>
+            <span className="form-label">What is this video about? (optional)</span>
             <textarea
               className="form-control lesson-upload-form__description"
               name="description"
               maxLength={2000}
-              placeholder="Briefly describe what learners will study"
+              placeholder="For example: show learners how to spot fake links in SMS messages. The AI uses this to shape the lesson."
             />
           </label>
           <div className="form-field lesson-upload-form__wide">
@@ -293,7 +361,7 @@ export default function InstructorLessonWorkflow() {
       {uploading && (
         <div className="lesson-workflow__progress">
           <div className="lesson-workflow__progress-copy">
-            <span role="status">Uploading video to the backend…</span>
+            <span role="status">Uploading video...</span>
           </div>
           <div
             className="lesson-workflow__progress-track lesson-workflow__progress-track--indeterminate"
@@ -310,9 +378,7 @@ export default function InstructorLessonWorkflow() {
       {error && (
         <p className="lesson-workflow__error" role="alert">
           {error}
-          {error.includes("Failed to fetch")
-            ? " Check that the backend is running and the instructor token is configured."
-            : ""}
+          {error.includes("Failed to fetch") ? " Check that the backend is running and that you are signed in." : ""}
         </p>
       )}
 
@@ -322,7 +388,7 @@ export default function InstructorLessonWorkflow() {
       </div>
 
       {loading ? (
-        <p role="status">Loading lessons…</p>
+        <p role="status">Loading lessons...</p>
       ) : lessons.length === 0 ? (
         <p className="lesson-workflow__empty">
           No uploaded lessons yet. Add a video above to get started.
@@ -338,6 +404,7 @@ export default function InstructorLessonWorkflow() {
             const needsTimedSections = lesson.content?.en?.sections?.some((section) =>
               !Number.isFinite(section.startTime) || !Number.isFinite(section.endTime),
             ) ?? false;
+            const review = reviewState(lesson);
             const hasMeasuredProgress = isProcessing
               && lesson.status !== "generating"
               && Number.isFinite(lesson.progress)
@@ -347,7 +414,7 @@ export default function InstructorLessonWorkflow() {
                 <div className="lesson-workflow__item-head">
                   <div>
                     <span className={`lesson-workflow__status lesson-workflow__status--${lesson.status}`}>
-                      {STATUS_LABELS[lesson.status] || lesson.status}
+                      {review ? REVIEW_LABELS[review] : STATUS_LABELS[lesson.status] || lesson.status}
                     </span>
                     <h4>{lesson.title}</h4>
                     {lesson.created_at && (
@@ -376,14 +443,34 @@ export default function InstructorLessonWorkflow() {
                           : "Retry"}
                       </button>
                     )}
-                    {["published", "unpublished"].includes(lesson.status) && (
+                    {EDITABLE_STATUSES.has(lesson.status) && lesson.content && (
                       <button
                         className="btn btn-secondary"
                         type="button"
-                        onClick={() => changePublishStatus(lesson)}
+                        onClick={() => setEditing(editing === lesson.id ? null : lesson.id)}
                       >
-                        {lesson.status === "published" ? "Unpublish" : "Publish"}
+                        {editing === lesson.id ? "Close editor" : "Edit lesson"}
                       </button>
+                    )}
+                    {(review === "draft" || review === "changes") && (
+                      <button
+                        className="btn btn-primary"
+                        type="button"
+                        onClick={() => submitForReview(lesson)}
+                      >
+                        Submit for review
+                      </button>
+                    )}
+                    {EDITABLE_STATUSES.has(lesson.status) && classes.length > 0 && (
+                      <select
+                        className="select-control"
+                        aria-label={`Assign ${lesson.title} to a class`}
+                        value=""
+                        onChange={(event) => assignToClass(lesson, event.target.value)}
+                      >
+                        <option value="">Assign to class</option>
+                        {classes.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                      </select>
                     )}
                     {lesson.content && (
                       <button
@@ -399,6 +486,35 @@ export default function InstructorLessonWorkflow() {
                 </div>
 
                 {lesson.description && <p>{lesson.description}</p>}
+                {lesson.status === "processing_complete" && review === "draft" && (
+                  <p className="lesson-workflow__hint">
+                    The AI draft is ready. Check it, edit anything you want to change, then submit it for review.
+                  </p>
+                )}
+                {review === "changes" && (
+                  <p className="lesson-workflow__hint" role="note">
+                    Changes requested{lesson.review.changesRequested ? `: ${lesson.review.changesRequested}` : "."}
+                    {" "}Edit the lesson, then submit it again.
+                  </p>
+                )}
+                {review === "waiting" && (
+                  <p className="lesson-workflow__hint">
+                    An organisation admin is checking the English and Luganda versions.
+                  </p>
+                )}
+                {lesson.status === "published" && review !== "published" && (
+                  <p className="lesson-workflow__hint">
+                    Students see the published version until your changes are approved and published.
+                  </p>
+                )}
+                {editing === lesson.id && lesson.content && (
+                  <LessonContentEditor
+                    lesson={lesson}
+                    saving={saving}
+                    onCancel={() => setEditing(null)}
+                    onSave={(changes) => saveEdits(lesson, changes)}
+                  />
+                )}
                 {lesson.status === "published" && needsTimedSections && (
                   <p className="lesson-workflow__hint">
                     {lesson.transcript?.en?.length
@@ -468,7 +584,7 @@ export default function InstructorLessonWorkflow() {
                         <h6>
                           {section.heading}
                           {Number.isFinite(section.startTime) && Number.isFinite(section.endTime)
-                            ? ` (${formatOffset(section.startTime)}–${formatOffset(section.endTime)})`
+                            ? ` (${formatOffset(section.startTime)} to ${formatOffset(section.endTime)})`
                             : ""}
                         </h6>
                         <p>{section.content}</p>

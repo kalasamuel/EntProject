@@ -43,7 +43,7 @@
 
 ## Test Cases
 
-### TC-BACKEND-001 — Valid instructor upload — happy-path
+### TC-BACKEND-001: Valid instructor upload (happy-path)
 
 | Field | Value |
 |-------|-------|
@@ -81,7 +81,7 @@ HTTP 202 with JSON status `queued`; body fields include lesson `id`, `title=Digi
 
 - `testdata/inputs/lesson-upload.mp4`
 
-### TC-BACKEND-002 — Missing upload file — boundary
+### TC-BACKEND-002: Missing upload file (boundary)
 
 | Field | Value |
 |-------|-------|
@@ -118,7 +118,7 @@ HTTP 400 with an exact validation error body from the upload validator.
 
 - None.
 
-### TC-BACKEND-003 — Luganda text containing reserved characters — special-input
+### TC-BACKEND-003: Luganda text containing reserved characters (special-input)
 
 | Field | Value |
 |-------|-------|
@@ -156,7 +156,7 @@ HTTP 200; the Luganda title and section text exactly equal `testdata/expectation
 - `testdata/inputs/luganda-edit.json`
 - `testdata/expectations/luganda-edit.json`
 
-### TC-BACKEND-004 — Provider failure marks lesson failed — failure
+### TC-BACKEND-004: Provider failure marks lesson failed (failure)
 
 | Field | Value |
 |-------|-------|

@@ -22,7 +22,6 @@ services:
       HOST: 0.0.0.0
       PORT: 3001
       DATABASE_URL: postgresql://edtech_app:${POSTGRES_PASSWORD}@postgres:5432/edtech
-      INSTRUCTOR_API_TOKEN: ${INSTRUCTOR_API_TOKEN:?set INSTRUCTOR_API_TOKEN}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       PYTHON_BIN: python3

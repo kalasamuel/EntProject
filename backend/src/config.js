@@ -13,20 +13,14 @@ function positiveInteger(value, name) {
 }
 
 export function loadConfig(env = process.env) {
-  if (!env.INSTRUCTOR_API_TOKEN || env.INSTRUCTOR_API_TOKEN.length < 24
-      || env.INSTRUCTOR_API_TOKEN === "replace-with-a-long-random-local-token") {
-    throw new Error("INSTRUCTOR_API_TOKEN must contain at least 24 characters.");
-  }
-
   const dataDir = path.resolve(backendRoot, env.DATA_DIR || "data");
   return {
     host: env.HOST || "127.0.0.1",
     port: positiveInteger(env.PORT || "3001", "PORT"),
     frontendOrigin: env.FRONTEND_ORIGIN || "http://localhost:5173",
-    instructorApiToken: env.INSTRUCTOR_API_TOKEN,
     dataDir,
     uploadsDir: path.join(dataDir, "uploads"),
-    databasePath: path.join(dataDir, "lessons.sqlite"),
+    databasePath: path.join(dataDir, "edtech.sqlite"),
     databaseUrl: env.DATABASE_URL || "",
     nodeEnv: env.NODE_ENV || "development",
     emailDeliveryMode: env.EMAIL_DELIVERY_MODE || "local",

@@ -1,51 +1,36 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import crypto from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { createServer } from "node:net";
-import { createApp } from "../src/app.js";
-import { createDatabase } from "../src/database.js";
+import {
+  createCourseModule,
+  createMember,
+  signIn,
+  testConfig,
+  testOnBackends,
+} from "./helpers/backend.js";
 
-const token = "local-prototype-instructor-token-123";
+const webmSignature = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81]);
 
-test("protects instructor endpoints and queues valid uploads without exposing paths", async (t) => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edtech-backend-test-"));
-  const uploadsDir = path.join(dataDir, "uploads");
-  const db = createDatabase(path.join(dataDir, "lessons.sqlite"));
+testOnBackends("protects instructor endpoints and queues valid uploads without exposing paths", async (_t, { pool, startBackend }) => {
   const queued = [];
-  const config = {
-    uploadsDir,
-    maxVideoBytes: 1024 * 1024,
-    frontendOrigin: "http://localhost:5173",
-    instructorApiToken: token,
-  };
-  const app = createApp({
-    config,
-    db,
-    queue: { enqueue: (id) => queued.push(id) },
+  const { baseUrl, db } = await startBackend(testConfig(), {
+    queue: { enqueue: (id) => queued.push(id), resumeQueued() {} },
   });
-  const server = app.listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  const address = server.address();
-  const baseUrl = `http://127.0.0.1:${address.port}`;
-
-  t.after(async () => {
-    await new Promise((resolve) => server.close(resolve));
-    db.close();
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  });
+  const instructor = await createMember(pool, { role: "instructor" });
+  const { moduleId } = await createCourseModule(pool, { organisationId: instructor.organisationId });
 
   const unauthorized = await fetch(`${baseUrl}/api/instructor/lessons`);
   assert.equal(unauthorized.status, 401);
 
+  const session = await signIn(baseUrl, instructor.email);
   const form = new FormData();
   form.set("title", "Digital safety");
-  const webmSignature = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81]);
+  form.set("moduleId", moduleId);
   form.set("video", new Blob([webmSignature], { type: "video/webm" }), "lesson.webm");
   const response = await fetch(`${baseUrl}/api/instructor/lessons`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: session.headers,
     body: form,
   });
   const result = await response.json();
@@ -54,241 +39,82 @@ test("protects instructor endpoints and queues valid uploads without exposing pa
   assert.equal(result.lesson.status, "queued");
   assert.equal("video_path" in result.lesson, false);
   assert.deepEqual(queued, [result.lesson.id]);
-  assert.equal(db.getLesson(result.lesson.id).title, "Digital safety");
+  assert.equal((await db.getLesson(result.lesson.id)).title, "Digital safety");
 });
 
-test("does not expose unpublished lessons to learners", async (t) => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edtech-backend-test-"));
-  const uploadsDir = path.join(dataDir, "uploads");
-  const db = createDatabase(path.join(dataDir, "lessons.sqlite"));
-  const videoPath = path.join(uploadsDir, "unpublished.mp4");
-  fs.mkdirSync(uploadsDir, { recursive: true });
-  fs.writeFileSync(videoPath, "video");
-  const now = new Date().toISOString();
-  const lesson = db.createLesson({
-    id: "unpublished",
+testOnBackends("does not expose unpublished lessons to learners", async (_t, { pool, startBackend }) => {
+  const config = testConfig();
+  const { baseUrl, db } = await startBackend(config, { queue: { enqueue() {}, resumeQueued() {} } });
+  const learner = await createMember(pool, { role: "learner" });
+  const { moduleId } = await createCourseModule(pool);
+  fs.mkdirSync(config.uploadsDir, { recursive: true });
+  const videoPath = path.join(config.uploadsDir, "unpublished.webm");
+  fs.writeFileSync(videoPath, webmSignature);
+  const lesson = await db.createLesson({
+    id: crypto.randomUUID(),
     title: "Draft",
-    description: "",
-    courseId: "",
+    moduleId,
     videoPath,
-    status: "queued",
-    createdAt: now,
-    updatedAt: now,
+    createdAt: new Date().toISOString(),
   });
   assert.equal(lesson.status, "queued");
 
-  const app = createApp({
-    config: {
-      uploadsDir,
-      maxVideoBytes: 1024,
-      frontendOrigin: "http://localhost:5173",
-      instructorApiToken: token,
-    },
-    db,
-    queue: { enqueue() {} },
-  });
-  const server = app.listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  const address = server.address();
-
-  t.after(async () => {
-    await new Promise((resolve) => server.close(resolve));
-    db.close();
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  });
-
-  const response = await fetch(`http://127.0.0.1:${address.port}/api/learner/lessons/unpublished`);
+  const session = await signIn(baseUrl, learner.email);
+  const response = await fetch(`${baseUrl}/api/learner/lessons/${lesson.id}`, { headers: session.headers });
   assert.equal(response.status, 404);
 });
 
-test("supports editing and unpublishing a completed lesson", async (t) => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edtech-backend-test-"));
-  const uploadsDir = path.join(dataDir, "uploads");
-  const db = createDatabase(path.join(dataDir, "lessons.sqlite"));
-  const videoPath = path.join(uploadsDir, "published.mp4");
-  fs.mkdirSync(uploadsDir, { recursive: true });
-  fs.writeFileSync(videoPath, "video");
-  const now = new Date().toISOString();
-  db.createLesson({
-    id: "published",
-    title: "Original title",
-    description: "",
-    courseId: "course-1",
-    videoPath,
-    status: "queued",
-    createdAt: now,
-    updatedAt: now,
+testOnBackends("instructors upload into a module of their organisation and only see their organisation's lessons", async (_t, { pool, startBackend }) => {
+  const { baseUrl, db } = await startBackend(testConfig(), {
+    queue: { enqueue() {}, resumeQueued() {} },
   });
-  const content = {
-    en: {
-      title: "Safe browsing",
-      objectives: ["Identify suspicious links."],
-      sections: [{
-        heading: "Check links",
-        content: "Inspect links before opening.",
-        startTime: 0,
-        endTime: 2,
-      }],
-      keyPoints: ["Use trusted websites."],
-      quiz: [{
-        question: "What should you inspect?",
-        options: ["The link", "Nothing"],
-        correctAnswerIndex: 0,
-        explanation: "Inspect links before opening them.",
-      }],
-    },
-    lg: {
-      title: "Okwekuuma ku mutimbagano",
-      objectives: ["Manya enyunzi eziteeberezebwa."],
-      sections: [{
-        heading: "Kebera enyunzi",
-        content: "Kebera enyunzi nga tonnagiggulawo.",
-        startTime: 0,
-        endTime: 2,
-      }],
-      keyPoints: ["Kozesa emikutu egyesigika."],
-      quiz: [{
-        question: "Kiki ky'olina okukebera?",
-        options: ["Enyunzi", "Tewali"],
-        correctAnswerIndex: 0,
-        explanation: "Kebera enyunzi nga tonnagiggulawo.",
-      }],
-    },
-  };
-  db.completeLesson("published", content, {
-    en: [{ start: 0, end: 2, text: "Check links." }],
-    lg: [{ start: 0, end: 2, text: "Kebera enyunzi." }],
-  }, {
-    en: "WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.000\nCheck links.\n",
-    lg: "WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.000\nKebera enyunzi.\n",
-  });
-  db.updateLesson("published", {
-    ...db.getLesson("published"),
-    status: "published",
-  });
+  const instructor = await createMember(pool, { role: "instructor" });
+  const outsider = await createMember(pool, { role: "instructor" });
+  const { moduleId: courseModuleId } = await createCourseModule(pool, { organisationId: instructor.organisationId });
+  const session = await signIn(baseUrl, instructor.email);
+  const outsiderSession = await signIn(baseUrl, outsider.email);
 
-  const app = createApp({
-    config: {
-      uploadsDir,
-      maxVideoBytes: 1024,
-      frontendOrigin: "http://localhost:5173",
-      instructorApiToken: token,
-    },
-    db,
-    queue: { enqueue() {} },
-  });
-  const server = app.listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  const address = server.address();
-  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const modules = (await (await fetch(`${baseUrl}/api/instructor/modules`, { headers: session.headers })).json()).modules;
+  assert.deepEqual(modules.map((item) => item.courseTitle).sort(), ["Class lessons", "Test course"]);
+  assert.ok(modules.every((item) => item.organisationId === instructor.organisationId));
+  const classModule = modules.find((item) => item.courseTitle === "Class lessons");
+  const outsiderModules = (await (await fetch(`${baseUrl}/api/instructor/modules`, { headers: outsiderSession.headers })).json()).modules;
+  assert.deepEqual(outsiderModules.map((item) => item.courseTitle), ["Class lessons"]);
+  assert.notEqual(outsiderModules[0].id, classModule.id);
 
-  t.after(async () => {
-    await new Promise((resolve) => server.close(resolve));
-    db.close();
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  });
+  async function upload(title, moduleId) {
+    const form = new FormData();
+    form.set("title", title);
+    form.set("description", "Show learners how to spot fake links.");
+    if (moduleId) form.set("moduleId", moduleId);
+    form.set("video", new Blob([webmSignature], { type: "video/webm" }), "lesson.webm");
+    return fetch(`${baseUrl}/api/instructor/lessons`, { method: "POST", headers: session.headers, body: form });
+  }
 
-  const learnerResponse = await fetch(`${baseUrl}/api/learner/lessons/published`);
-  assert.equal(learnerResponse.status, 200);
-  assert.equal((await learnerResponse.json()).lesson.courseId, "course-1");
+  const missing = await upload("No module");
+  assert.equal(missing.status, 400);
+  assert.match((await missing.json()).error, /module/);
+  const foreign = await upload("Wrong organisation", outsiderModules[0].id);
+  assert.equal(foreign.status, 403);
 
-  const catalogResponse = await fetch(`${baseUrl}/api/learner/lessons`);
-  assert.equal(catalogResponse.status, 200);
-  assert.deepEqual((await catalogResponse.json()).lessons, [{
-    id: "published",
-    title: "Original title",
-    description: "",
-    courseId: "course-1",
-    createdAt: now,
-  }]);
+  const firstResponse = await upload("Fake links", classModule.id);
+  assert.equal(firstResponse.status, 202);
+  const first = (await firstResponse.json()).lesson;
+  const secondResponse = await upload("Strong passwords", courseModuleId);
+  assert.equal(secondResponse.status, 202);
+  const second = (await secondResponse.json()).lesson;
+  const stored = await db.getLesson(first.id);
+  assert.equal(stored.organisation_id, instructor.organisationId);
+  assert.equal(stored.created_by, instructor.userId);
+  assert.equal(stored.description, "Show learners how to spot fake links.");
+  assert.equal(stored.course_title, "Class lessons");
+  assert.equal((await db.getLesson(second.id)).module_id, courseModuleId);
 
-  const patchResponse = await fetch(`${baseUrl}/api/instructor/lessons/published`, {
-    method: "PATCH",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ title: "Updated title", status: "unpublished" }),
-  });
-  assert.equal(patchResponse.status, 200);
-  assert.equal((await patchResponse.json()).lesson.title, "Updated title");
+  const own = await (await fetch(`${baseUrl}/api/instructor/lessons`, { headers: session.headers })).json();
+  assert.deepEqual(own.lessons.map((lesson) => lesson.id).sort(), [first.id, second.id].sort());
 
-  const hiddenResponse = await fetch(`${baseUrl}/api/learner/lessons/published`);
-  assert.equal(hiddenResponse.status, 404);
-});
-
-test("regenerates timed sections from the saved transcript without re-uploading", async (t) => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edtech-backend-test-"));
-  const uploadsDir = path.join(dataDir, "uploads");
-  const db = createDatabase(path.join(dataDir, "lessons.sqlite"));
-  const now = new Date().toISOString();
-  const english = {
-    title: "Safe browsing",
-    objectives: ["Identify suspicious links."],
-    sections: [{ heading: "Check links", content: "Inspect links before opening." }],
-    keyPoints: ["Use trusted websites."],
-    quiz: [{
-      question: "What should you inspect?",
-      options: ["The link", "Nothing"],
-      correctAnswerIndex: 0,
-      explanation: "Inspect the link before opening it.",
-    }],
-  };
-  const transcript = [{ start: 0, end: 4, text: "Check links before opening them." }];
-  db.createLesson({
-    id: "legacy",
-    title: "Safe browsing",
-    description: "",
-    courseId: "",
-    videoPath: path.join(uploadsDir, "legacy.mp4"),
-    status: "queued",
-    createdAt: now,
-    updatedAt: now,
-  });
-  db.completeLesson("legacy", {
-    en: english,
-    lg: { ...english, title: "Okwekuuma ku mutimbagano" },
-  }, {
-    en: transcript,
-    lg: transcript,
-  }, {
-    en: "WEBVTT",
-    lg: "WEBVTT",
-  });
-  db.updateLesson("legacy", {
-    ...db.getLesson("legacy"),
-    status: "published",
-  });
-
-  const queued = [];
-  const app = createApp({
-    config: {
-      uploadsDir,
-      maxVideoBytes: 1024,
-      frontendOrigin: "http://localhost:5173",
-      instructorApiToken: token,
-    },
-    db,
-    queue: { enqueue: (id) => queued.push(id) },
-  });
-  const server = app.listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  const address = server.address();
-
-  t.after(async () => {
-    await new Promise((resolve) => server.close(resolve));
-    db.close();
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  });
-
-  const response = await fetch(`http://127.0.0.1:${address.port}/api/instructor/lessons/legacy/regenerate`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const payload = await response.json();
-
-  assert.equal(response.status, 202);
-  assert.equal(payload.lesson.status, "queued");
-  assert.deepEqual(queued, ["legacy"]);
-  assert.deepEqual(db.getLesson("legacy").transcript.en, transcript);
+  const outsiderList = await (await fetch(`${baseUrl}/api/instructor/lessons`, { headers: outsiderSession.headers })).json();
+  assert.deepEqual(outsiderList.lessons, []);
+  const hidden = await fetch(`${baseUrl}/api/instructor/lessons/${first.id}`, { headers: outsiderSession.headers });
+  assert.equal(hidden.status, 404);
 });

@@ -15,7 +15,7 @@ function emailRecorder({ fail = false } = {}) {
 }
 
 function tokenFrom(url) {
-  return new URL(url).searchParams.get("invite");
+  return new URLSearchParams(new URL(url).hash.slice(1)).get("invite");
 }
 
 async function adminWithPlan(pool, planId = "free") {
@@ -47,7 +47,7 @@ testOnBackends("administrators invite instructors within their plan and can revo
   const { results } = await first.json();
   assert.deepEqual(results.map((result) => result.email), ["one@example.test", "two@example.test"]);
   assert.ok(results.every((result) => result.delivery.sent));
-  assert.match(results[0].inviteUrl, /^http:\/\/127\.0\.0\.1:5173\/pages\/auth\/register\.html\?invite=/);
+  assert.match(results[0].inviteUrl, /^http:\/\/127\.0\.0\.1:5173\/pages\/auth\/register\.html#invite=/);
   assert.equal(email.sent.length, 2);
   assert.ok(email.sent[0].text.includes(results[0].inviteUrl));
 
@@ -100,6 +100,10 @@ testOnBackends("new invitees create an account from the link and are signed in",
   assert.equal(invitation.email, address);
   assert.equal(invitation.role, "instructor");
   assert.equal(invitation.accountExists, false);
+
+  const bodyPreview = await post(baseUrl, "/api/v1/invitations/preview", {}, { token });
+  assert.equal(bodyPreview.status, 200);
+  assert.equal((await bodyPreview.json()).invitation.email, address);
 
   const missingTerms = await post(baseUrl, "/api/v1/memberships/invitations/accept", {}, {
     token, name: "New Teacher", password: TEST_PASSWORD,

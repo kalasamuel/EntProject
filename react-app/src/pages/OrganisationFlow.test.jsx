@@ -80,18 +80,23 @@ describe("organisation signup", () => {
 describe("invitation links", () => {
   it("lets a new instructor create an account from the link", async () => {
     let accepted;
+    let preview;
     vi.stubGlobal("fetch", routeFetch({
-      "GET /api/v1/invitations/token-123": jsonResponse({
+      "POST /api/v1/invitations/preview": (options) => {
+        preview = JSON.parse(options.body);
+        return jsonResponse({
         invitation: { email: "teacher@example.org", role: "instructor", organisationName: "Mukono Youth Centre", accountExists: false },
-      }),
+        });
+      },
       "POST /api/v1/memberships/invitations/accept": (options) => {
         accepted = JSON.parse(options.body);
         return jsonResponse({ memberships: [{ role: "instructor" }] }, 201);
       },
     }));
-    renderAt("/pages/auth/register.html?invite=token-123", <RegisterPage />);
+    renderAt("/pages/auth/register.html#invite=token-123", <RegisterPage />);
 
     expect(await screen.findByRole("heading", { name: "Join Mukono Youth Centre" })).toBeInTheDocument();
+    expect(preview).toEqual({ token: "token-123" });
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Peter" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "CorrectHorseBattery!" } });
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "CorrectHorseBattery!" } });
@@ -126,7 +131,7 @@ describe("organisation settings", () => {
       "GET /api/v1/organisations/org-1/invitations?role=instructor": jsonResponse({ invitations: [] }),
       "POST /api/v1/organisations/org-1/invitations": jsonResponse({
         results: [
-          { email: "a@example.org", inviteUrl: "http://localhost/pages/auth/register.html?invite=abc", delivery: { sent: false } },
+          { email: "a@example.org", inviteUrl: "http://localhost/pages/auth/register.html#invite=abc", delivery: { sent: false } },
           { email: "b@example.org", error: "The Free plan allows 2 instructor seats.", code: "PLAN_LIMIT_EXCEEDED" },
         ],
       }, 201),
@@ -145,7 +150,7 @@ describe("organisation settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send invitations" }));
 
     expect(await screen.findByLabelText("Invitation link for a@example.org"))
-      .toHaveValue("http://localhost/pages/auth/register.html?invite=abc");
+      .toHaveValue("http://localhost/pages/auth/register.html#invite=abc");
     expect(screen.getByText(/Share the link instead/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("The Free plan allows 2 instructor seats.")).toBeInTheDocument());
   });
@@ -156,7 +161,7 @@ describe("account recovery", () => {
     vi.stubGlobal("fetch", routeFetch({
       "POST /api/v1/auth/email-verification/confirm": jsonResponse({ message: "Email address verified." }),
     }));
-    renderAt("/pages/auth/verify-email.html?token=valid-token", <VerifyEmailPage />);
+    renderAt("/pages/auth/verify-email.html#token=valid-token", <VerifyEmailPage />);
 
     expect(await screen.findByText("Your email address is verified. You can now sign in.")).toBeInTheDocument();
   });
@@ -169,7 +174,7 @@ describe("account recovery", () => {
         return jsonResponse({ message: "Password updated." });
       },
     }));
-    renderAt("/pages/auth/reset-password.html?token=reset-token", <ResetPasswordPage />);
+    renderAt("/pages/auth/reset-password.html#token=reset-token", <ResetPasswordPage />);
 
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "NewSecurePassword123!" } });
     fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "NewSecurePassword123!" } });

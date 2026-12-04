@@ -86,7 +86,7 @@ describe("class detail", () => {
         lessons: [{ id: "lesson-2", title: "Strong passwords", status: "processing_complete" }],
       }),
       "POST /api/v1/classes/class-1/students": jsonResponse({
-        results: [{ email: "new@example.org", status: "invited", inviteUrl: "http://localhost/pages/auth/register.html?invite=xyz", delivery: { sent: true } }],
+        results: [{ email: "new@example.org", status: "invited", inviteUrl: "http://localhost/pages/auth/register.html#invite=xyz", delivery: { sent: true } }],
       }, 201),
     }));
     renderPage(<ClassDetailPage currentPath="/pages/instructor/class-detail.html" />, "/pages/instructor/class-detail.html?id=class-1");
@@ -98,6 +98,6 @@ describe("class detail", () => {
     fireEvent.change(screen.getByLabelText("Student emails"), { target: { value: "new@example.org" } });
     fireEvent.click(screen.getByRole("button", { name: "Add students" }));
     expect(await screen.findByLabelText("Invitation link for new@example.org"))
-      .toHaveValue("http://localhost/pages/auth/register.html?invite=xyz");
+      .toHaveValue("http://localhost/pages/auth/register.html#invite=xyz");
   });
 });

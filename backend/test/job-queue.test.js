@@ -39,4 +39,45 @@ test("processes queued lessons serially", async () => {
 
   assert.equal(maximumRunning, 1);
   assert.deepEqual(completed, ["first", "second", "third"]);
+  const metrics = queue.metrics();
+  assert.equal(metrics.pendingCount, 0);
+  assert.equal(metrics.activeCount, 0);
+  assert.equal(metrics.completedCount, 3);
+  assert.equal(metrics.failedCount, 0);
+});
+
+test("keeps background failures measurable without logging their messages", async () => {
+  let logged;
+  const queue = createJobQueue({
+    db: { listQueuedLessons: () => [] },
+    pipeline: {
+      async process() {
+        throw Object.assign(new Error("provider response contains private transcript text"), { code: "PROVIDER_FAILED" });
+      },
+    },
+    logger: { error(...args) { logged = args; } },
+  });
+
+  queue.enqueue("lesson-1");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.ok(logged);
+  assert.equal(JSON.stringify(logged).includes("private transcript text"), false);
+  assert.equal(queue.metrics().failedCount, 1);
+  assert.equal(queue.metrics().pendingCount, 0);
+  assert.equal(queue.metrics().activeCount, 0);
+});
+
+test("does not enqueue jobs while production media processing is disabled", async () => {
+  let listed = false;
+  const queue = createJobQueue({
+    enabled: false,
+    db: { async listQueuedLessons() { listed = true; return []; } },
+    pipeline: { async process() { assert.fail("disabled queue must not process jobs"); } },
+  });
+
+  assert.throws(() => queue.enqueue("lesson-1"), { code: "MEDIA_PROCESSING_DISABLED" });
+  assert.deepEqual(await queue.resumeQueued(), { enabled: false, queued: 0 });
+  assert.equal(listed, false);
+  assert.equal(queue.metrics().enabled, false);
 });

@@ -235,7 +235,7 @@ export function createApp({ config, db, queue, auth, email }) {
   registerInvitationRoutes(app, { db, auth, invitations, acceptHooks: [classInvitationAcceptHook] });
   const quizAttempts = createQuizAttempts(db.pool);
   registerClassRoutes(app, { db, auth, plans, invitations, quizAttempts });
-  registerLearnerLessonRoutes(app, { db, auth, quizAttempts });
+  registerLearnerLessonRoutes(app, { db, auth, quizAttempts, uploadsDir: config.uploadsDir });
   registerLessonReviewRoutes(app, { db, auth });
 
   if (auth) {
@@ -4503,20 +4503,37 @@ export function createApp({ config, db, queue, auth, email }) {
       try {
         const session=await requireSession(request,response);
         if(!session) return;
-        const clientId=cleanText(request.body?.clientId,100);
-        const baseRevision=Number(request.body?.baseRevision||0);
+        const clientId=cleanText(request.body?.deviceId||request.body?.clientId,100);
+        const baseRevision=request.body?.baseRevision;
         const changes=Array.isArray(request.body?.changes)?request.body.changes:[];
-        if(!clientId) {
-          response.status(400).json({error:"clientId is required."});
+        if(!clientId||!Number.isSafeInteger(baseRevision)||baseRevision<0) {
+          response.status(400).json({error:"A device ID and non-negative base revision are required."});
           return;
         }
-        const dedupeKey=`offline:${session.user_id}:${clientId}:${baseRevision}:${changes.map((change)=>change.activityId||change.id||"").join("|")}`;
+        if(changes.length>100) {
+          response.status(400).json({error:"A synchronisation batch cannot exceed 100 changes."});
+          return;
+        }
+        const batchHash=crypto.createHash("sha256")
+          .update(JSON.stringify(changes))
+          .digest("hex");
+        const dedupeKey=`offline:${session.user_id}:${clientId}:${baseRevision}:${batchHash}`;
+        const parseResult=(value) => {
+          if(typeof value!=="string") return value||{};
+          try { return JSON.parse(value); } catch { return {}; }
+        };
         const existing=await db.pool.query(
-          "SELECT id,status,result_json FROM offline_sync_records WHERE dedupe_key=$1",
+          "SELECT result_json FROM offline_sync_records WHERE dedupe_key=$1",
           [dedupeKey],
         );
         if(existing.rows.length) {
-          response.status(200).json({synchronised:true,duplicate:true,result:existing.rows[0].result_json});
+          response.status(200).json({...parseResult(existing.rows[0].result_json),duplicate:true});
+          return;
+        }
+
+        const learner=session.memberships.some((membership)=>membership.role==="learner");
+        if(!learner&&changes.some((change)=>["lesson_progress","quiz_attempt"].includes(change?.type))) {
+          response.status(403).json({error:"Only learners can synchronise learning activity."});
           return;
         }
 
@@ -4525,45 +4542,61 @@ export function createApp({ config, db, queue, auth, email }) {
         const client=await db.pool.connect();
         try {
           await client.query("BEGIN");
+          await client.query(`
+            INSERT INTO offline_sync_devices (user_id,device_id,revision)
+            VALUES ($1,$2,0)
+            ON CONFLICT (user_id,device_id) DO NOTHING
+          `,[session.user_id,clientId]);
+          const currentDevice=await client.query(
+            "SELECT revision FROM offline_sync_devices WHERE user_id=$1 AND device_id=$2",
+            [session.user_id,clientId],
+          );
+          if(Number(currentDevice.rows[0]?.revision||0)!==baseRevision) {
+            await client.query("ROLLBACK");
+            response.status(409).json({
+              error:"This device has newer synchronisation state.",
+              code:"STALE_BASE_REVISION",
+              revision:Number(currentDevice.rows[0]?.revision||0),
+            });
+            return;
+          }
           for(const change of changes) {
-            if(!change?.activityId||!change?.type) {
+            if(typeof change?.activityId!=="string"||!change.activityId.trim()
+                ||change.activityId.length>128||!change?.type) {
               conflicts.push({activityId:change?.activityId||null,code:"INVALID_CHANGE"});
               continue;
             }
             if(change.type==="lesson_progress") {
-              const lessonId=change.lessonId;
+              const lessonId=cleanText(change.lessonId,100);
               if(!lessonId) {
                 conflicts.push({activityId:change.activityId,code:"MISSING_LESSON"});
                 continue;
               }
+              if(!Number.isInteger(change.progress)||change.progress<0||change.progress>100) {
+                conflicts.push({activityId:change.activityId,code:"INVALID_PROGRESS"});
+                continue;
+              }
               const lesson=await client.query(`
-                SELECT l.id,l.status,l.course_id,m.course_id AS module_course_id
+                SELECT l.id,l.status,l.published_lesson_version_id,l.organisation_id,
+                       l.created_by,lv.version
                 FROM lessons l
-                LEFT JOIN modules m ON m.id=l.module_id
+                LEFT JOIN lesson_versions lv ON lv.id=l.published_lesson_version_id
                 WHERE l.id=$1
               `,[lessonId]);
-              if(!lesson.rows.length||lesson.rows[0].status!=="published") {
+              if(!lesson.rows.length||lesson.rows[0].status!=="published"
+                  ||!lesson.rows[0].published_lesson_version_id) {
                 conflicts.push({activityId:change.activityId,code:"CONTENT_REVOKED_OR_UPDATED"});
                 continue;
               }
-              const courseId=lesson.rows[0].module_course_id||lesson.rows[0].course_id;
-              if(courseId) {
-                const entitled=await client.query(`
-                  SELECT 1 FROM enrolments e
-                  WHERE e.learner_id=$1 AND e.status='active'
-                    AND (
-                      e.course_id=$2
-                      OR e.cohort_id IS NOT NULL
-                      OR e.programme_id IS NOT NULL
-                    )
-                  LIMIT 1
-                `,[session.user_id,courseId]);
-                if(!entitled.rows.length) {
-                  conflicts.push({activityId:change.activityId,code:"NOT_ENROLLED"});
-                  continue;
-                }
+              if(String(lesson.rows[0].version)!==String(change.contentVersion||"")) {
+                conflicts.push({activityId:change.activityId,code:"CONTENT_VERSION_UPDATED"});
+                continue;
               }
-              const progress=Math.max(0,Math.min(100,Number(change.progress||0)));
+              if(!await canOpenLesson(client,session,lesson.rows[0])) {
+                conflicts.push({activityId:change.activityId,code:"NOT_ENROLLED"});
+                continue;
+              }
+              const progress=change.progress;
               await client.query(`
                 INSERT INTO lesson_progress
                   (learner_id,lesson_id,progress,status,completed_at,last_activity_at,
@@ -4571,15 +4604,16 @@ export function createApp({ config, db, queue, auth, email }) {
                 VALUES ($1,$2,$3,
                         CASE WHEN $3>=100 THEN 'completed' ELSE 'in_progress' END,
                         CASE WHEN $3>=100 THEN now() ELSE NULL END,now(),
-                        COALESCE(NULLIF($4,'')::timestamptz,now()),$5)
+                        COALESCE(NULLIF($4,''),now()),$5)
                 ON CONFLICT (learner_id,lesson_id) DO UPDATE SET
-                  progress=GREATEST(lesson_progress.progress,EXCLUDED.progress),
+                  progress=CASE WHEN lesson_progress.progress>EXCLUDED.progress
+                    THEN lesson_progress.progress ELSE EXCLUDED.progress END,
                   status=CASE WHEN EXCLUDED.status='completed' THEN 'completed' ELSE lesson_progress.status END,
                   completed_at=COALESCE(EXCLUDED.completed_at,lesson_progress.completed_at),
                   last_activity_at=now(),
                   applicable_content_version=COALESCE(EXCLUDED.applicable_content_version,lesson_progress.applicable_content_version),
                   updated_at=now()
-              `,[session.user_id,lessonId,progress,change.firstAccessAt||"",change.contentVersion||null]);
+              `,[session.user_id,lessonId,progress,change.firstAccessAt||"",String(lesson.rows[0].version)]);
               const offlineEventKey=`offline-activity:${change.activityId}`;
               const eventExisting=await client.query(
                 "SELECT id FROM learning_events WHERE dedupe_key=$1",
@@ -4589,28 +4623,103 @@ export function createApp({ config, db, queue, auth, email }) {
                 INSERT INTO learning_events
                   (learner_id,organisation_id,lesson_id,event_type,dedupe_key,payload_json)
                 VALUES ($1,$2,$3,$4,$5,$6::jsonb)
-              `,[session.user_id,change.organisationId||null,lessonId,
+              `,[session.user_id,lesson.rows[0].organisation_id||null,lessonId,
                 progress>=100?"lesson_completed":"lesson_started",
                 offlineEventKey,
-                JSON.stringify({progress,contentVersion:change.contentVersion||null})]);
+                JSON.stringify({progress,contentVersion:String(lesson.rows[0].version)})]);
               results.push({activityId:change.activityId,status:"synchronised"});
             } else if(change.type==="quiz_attempt") {
-              await client.query(`
+              const lessonId=cleanText(change.lessonId,100);
+              const lesson=lessonId?await client.query(`
+                SELECT l.id,l.status,l.published_lesson_version_id,l.created_by,
+                       lv.version,lv.content_json
+                FROM lessons l
+                LEFT JOIN lesson_versions lv ON lv.id=l.published_lesson_version_id
+                WHERE l.id=$1
+              `,[lessonId]):{rows:[]};
+              if(!lesson.rows.length||lesson.rows[0].status!=="published"
+                  ||!lesson.rows[0].published_lesson_version_id) {
+                conflicts.push({activityId:change.activityId,code:"CONTENT_REVOKED_OR_UPDATED"});
+                continue;
+              }
+              if(String(lesson.rows[0].version)!==String(change.contentVersion||"")) {
+                conflicts.push({activityId:change.activityId,code:"CONTENT_VERSION_UPDATED"});
+                continue;
+              }
+              if(!await canOpenLesson(client,session,lesson.rows[0])) {
+                conflicts.push({activityId:change.activityId,code:"NOT_ENROLLED"});
+                continue;
+              }
+              const responses=change.responses&&typeof change.responses==="object"
+                ? change.responses
+                : {};
+              let lessonContent=lesson.rows[0].content_json;
+              if(typeof lessonContent==="string") {
+                try { lessonContent=JSON.parse(lessonContent); } catch { lessonContent={}; }
+              }
+              const quiz=lessonContent?.[responses.language]?.quiz;
+              if(!Array.isArray(quiz)||!Array.isArray(responses.answers)
+                  ||responses.answers.length!==quiz.length
+                  ||responses.answers.some((answer,index)=>answer!==null
+                    &&(!Number.isInteger(answer)||answer<0||answer>=quiz[index].options.length))) {
+                conflicts.push({activityId:change.activityId,code:"INVALID_RESPONSES"});
+                continue;
+              }
+              const payloadHash=crypto.createHash("sha256")
+                .update(JSON.stringify({lessonId,contentVersion:change.contentVersion,responses}))
+                .digest("hex");
+              const savedAttempt=await client.query(`
                 INSERT INTO offline_quiz_attempts
                   (learner_id,assessment_attempt_id,client_activity_id,
-                   assessment_version_id,responses_json,provisional,sync_status)
-                VALUES ($1,$2,$3,$4,$5::jsonb,true,'pending')
-                ON CONFLICT (learner_id,client_activity_id) DO UPDATE SET
-                  responses_json=EXCLUDED.responses_json,
-                  sync_status='pending'
-              `,[session.user_id,change.assessmentAttemptId||null,change.activityId,
-                change.assessmentVersionId||null,JSON.stringify(change.responses||{})]);
+                   assessment_version_id,responses_json,provisional,sync_status,
+                   lesson_id,content_version,device_id,payload_hash)
+                VALUES ($1,NULL,$2,NULL,$3::jsonb,true,'pending',$4,$5,$6,$7)
+                ON CONFLICT (learner_id,client_activity_id) DO NOTHING
+                RETURNING payload_hash
+              `,[session.user_id,change.activityId,JSON.stringify(responses),lessonId,
+                String(lesson.rows[0].version),clientId,payloadHash]);
+              if(!savedAttempt.rows.length) {
+                const priorAttempt=await client.query(`
+                  SELECT payload_hash FROM offline_quiz_attempts
+                  WHERE learner_id=$1 AND client_activity_id=$2
+                `,[session.user_id,change.activityId]);
+                if(priorAttempt.rows[0]?.payload_hash!==payloadHash) {
+                  conflicts.push({activityId:change.activityId,code:"IDEMPOTENCY_KEY_REUSED"});
+                  continue;
+                }
+              }
               results.push({activityId:change.activityId,status:"provisional_pending_validation"});
             } else {
               conflicts.push({activityId:change.activityId,code:"UNKNOWN_CHANGE_TYPE"});
             }
           }
-          const syncResult={results,conflicts,processedAt:new Date().toISOString()};
+          const revisionUpdate=await client.query(`
+            UPDATE offline_sync_devices
+            SET revision=revision+1,updated_at=now()
+            WHERE user_id=$1 AND device_id=$2 AND revision=$3
+            RETURNING revision
+          `,[session.user_id,clientId,baseRevision]);
+          if(!revisionUpdate.rows.length) {
+            await client.query("ROLLBACK");
+            const latest=await db.pool.query(
+              "SELECT revision FROM offline_sync_devices WHERE user_id=$1 AND device_id=$2",
+              [session.user_id,clientId],
+            );
+            response.status(409).json({
+              error:"This device has newer synchronisation state.",
+              code:"STALE_BASE_REVISION",
+              revision:Number(latest.rows[0]?.revision||0),
+            });
+            return;
+          }
+          const syncResult={
+            synchronised:conflicts.length===0,
+            changes:results.length,
+            results,
+            conflicts,
+            revision:Number(revisionUpdate.rows[0].revision),
+            processedAt:new Date().toISOString(),
+          };
           await client.query(`
             INSERT INTO offline_sync_records
               (user_id,client_id,base_revision,changes_json,conflict_json,
@@ -4619,7 +4728,7 @@ export function createApp({ config, db, queue, auth, email }) {
           `,[session.user_id,clientId,baseRevision,JSON.stringify(changes),
             JSON.stringify(conflicts),dedupeKey,JSON.stringify(syncResult)]);
           await client.query("COMMIT");
-          response.status(200).json({synchronised:true,...syncResult});
+          response.status(200).json(syncResult);
         } catch(error) {
           await client.query("ROLLBACK");
           throw error;
@@ -4666,21 +4775,49 @@ export function createApp({ config, db, queue, auth, email }) {
           "SELECT version FROM lesson_versions WHERE id=$1",
           [published.published_lesson_version_id],
         );
-        const row={...published,version:version.rows[0]?.version,content:hideQuizAnswers(published.content)};
+        const row={
+          ...published,
+          version:version.rows[0]?.version,
+          content:hideQuizAnswers(published.content),
+        };
         const contentVersion=String(row.version||"0");
+        const media=await db.pool.query(`
+          SELECT id,role,language,content_type,size_bytes
+          FROM lesson_media
+          WHERE lesson_id=$1 AND approved_at IS NOT NULL
+            AND role IN ('image','audio','subtitles','download')
+          ORDER BY created_at,id
+        `,[lessonId]);
+        const videoExists=Boolean(row.video_path&&fs.existsSync(row.video_path));
+        const videoBytes=videoExists?fs.statSync(row.video_path).size:0;
+        const packageSize=Buffer.byteLength(JSON.stringify({
+          content:row.content,
+          transcript:row.transcript,
+          subtitles:row.subtitles,
+        }))+(media.rows.reduce((total,asset)=>total+Number(asset.size_bytes||0),0))+videoBytes;
         const result=await db.pool.query(`
           INSERT INTO offline_content_packages
             (lesson_id,learner_id,content_version,status,size_bytes,downloaded_at)
-          VALUES ($1,$2,$3,'available',0,now())
+          VALUES ($1,$2,$3,'available',$4,now())
           ON CONFLICT (learner_id,lesson_id,content_version) DO UPDATE SET
-            status='available',downloaded_at=now(),revoked_at=NULL
+            status='available',size_bytes=EXCLUDED.size_bytes,
+            downloaded_at=now(),revoked_at=NULL
           RETURNING *
-        `,[lessonId,session.user_id,contentVersion]);
+        `,[lessonId,session.user_id,contentVersion,packageSize]);
         response.status(201).json({
           package:{
             id:result.rows[0].id,
             lessonId,
             contentVersion,
+            sizeBytes:packageSize,
+            assets:media.rows.map((asset)=>({
+              id:asset.id,
+              role:asset.role,
+              language:asset.language,
+              contentType:asset.content_type||"application/octet-stream",
+              sizeBytes:Number(asset.size_bytes||0),
+              url:`/api/learner/lessons/${encodeURIComponent(lessonId)}/media/${encodeURIComponent(asset.id)}`,
+            })),
             lesson:{
               id:row.id,
               title:row.title,
@@ -4688,6 +4825,9 @@ export function createApp({ config, db, queue, auth, email }) {
               content:row.content,
               transcript:row.transcript,
               subtitles:row.subtitles,
+              contentVersion,
+              videoUrl:videoExists?`/api/learner/lessons/${encodeURIComponent(lessonId)}/video`:null,
+              videoBytes,
             },
           },
         });

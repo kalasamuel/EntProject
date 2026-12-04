@@ -1,24 +1,33 @@
-const CACHE_NAME = "edtech-shell-v1";
-const APP_SHELL = [
-  "/",
-  "/manifest.webmanifest",
-  "/icons/icon.svg",
-];
+const CACHE_PREFIX = "edtech-shell-";
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const APP_SHELL = ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon.svg"];
+
+async function precacheShell() {
+  const cache = await caches.open(CACHE_NAME);
+  const response = await fetch("/", { cache: "reload" });
+  if (!response.ok) throw new Error(`App shell returned ${response.status}.`);
+  const html = await response.clone().text();
+  await cache.put("/", response);
+
+  const builtAssets = [
+    ...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g),
+  ].map((match) => match[1]);
+  await cache.addAll([...APP_SHELL.slice(1), ...builtAssets]);
+}
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
-  );
-  self.skipWaiting();
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys
+          .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+          .map((key) => caches.delete(key)),
       ))
-      .then(() => self.clients.claim())
+      .then(() => self.clients.claim()),
   );
 });
 
@@ -27,32 +36,29 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
   if (url.pathname.startsWith("/api/")) {
-    event.respondWith(
-      fetch(request).catch(async () => {
-        if (request.mode === "navigate") {
-          const cache = await caches.open(CACHE_NAME);
-          return cache.match("/").then((response) => response || new Response("Offline", {
-            status: 503,
-            headers: { "Content-Type": "text/plain" },
-          }));
-        }
-        return new Response("Offline", {
-          status: 503,
-          headers: { "Content-Type": "text/plain" },
-        });
-      })
-    );
+    event.respondWith(fetch(request).catch(() => new Response(
+      JSON.stringify({ error: "The server is unavailable while offline.", code: "OFFLINE" }),
+      { status: 503, headers: { "Content-Type": "application/json" } },
+    )));
     return;
   }
 
-  event.respondWith(
-    caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-      if (response.ok && url.origin === self.location.origin) {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-      }
-      return response;
-    }))
-  );
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(CACHE_NAME);
+      return await cache.match(request) || await cache.match("/")
+        || await cache.match("/offline.html")
+        || new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain" } });
+    }));
+    return;
+  }
+
+  if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/icons/")
+      || url.pathname === "/manifest.webmanifest" || url.pathname === "/offline.html") {
+    event.respondWith(caches.open(CACHE_NAME).then(async (cache) =>
+      await cache.match(request) || fetch(request)));
+  }
 });

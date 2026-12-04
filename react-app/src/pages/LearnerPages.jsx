@@ -7,6 +7,7 @@ import learnerStyles from "../styles/legacy/pages/learner.css?inline";
 import { apiRequest } from "../lib/api.js";
 import {
   getOfflineLesson,
+  ensureOfflineOwner,
   queueOfflineChange,
   saveOfflineLesson,
   synchronisePendingChanges,
@@ -503,8 +504,42 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [offlineMessage, setOfflineMessage] = useState("");
+  const [completionMessage, setCompletionMessage] = useState("");
+  const [offlineVideoUrl, setOfflineVideoUrl] = useState("");
+  const [offlineSubtitleUrl, setOfflineSubtitleUrl] = useState("");
+  const [offlineAssetUrls, setOfflineAssetUrls] = useState([]);
   const videoRef = useRef(null);
   const pendingSeekRef = useRef(null);
+
+  useEffect(() => {
+    if (!lesson?.videoBlob) {
+      setOfflineVideoUrl("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(lesson.videoBlob);
+    setOfflineVideoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [lesson?.videoBlob]);
+
+  useEffect(() => {
+    if (navigator.onLine || !lesson?.subtitles?.[language]) {
+      setOfflineSubtitleUrl("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(new Blob([lesson.subtitles[language]], { type: "text/vtt" }));
+    setOfflineSubtitleUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [language, lesson?.subtitles]);
+
+  useEffect(() => {
+    const assets = (lesson?.offlineAssets || []).map((asset) => ({
+      ...asset,
+      localUrl: URL.createObjectURL(asset.blob),
+    }));
+    setOfflineAssetUrls(assets);
+    return () => assets.forEach((asset) => URL.revokeObjectURL(asset.localUrl));
+  }, [lesson?.offlineAssets]);
 
   useEffect(() => {
     let active = true;
@@ -527,7 +562,14 @@ function PublishedLessonPage({ currentPath, lessonId }) {
       .catch((requestError) => {
         getOfflineLesson(lessonId)
           .then((download) => {
-            if (active && download?.lesson) setLesson(download.lesson);
+            if (active && download?.lesson) {
+              setLesson({
+                ...download.lesson,
+                videoBlob: download.videoBlob,
+                offlineAssets: download.assets || [],
+                isOffline: true,
+              });
+            }
             else if (active) setError(requestError.message);
           })
           .catch(() => {
@@ -581,17 +623,36 @@ function PublishedLessonPage({ currentPath, lessonId }) {
     event.preventDefault();
     setQuizError("");
     setSubmitting(true);
+    const answers = content.quiz.map((_, index) => quizAnswers[index] ?? null);
+    const offlineChange = {
+      activityId: crypto.randomUUID(),
+      type: "quiz_attempt",
+      lessonId,
+      contentVersion: String(lesson.contentVersion || "0"),
+      responses: { answers, language },
+    };
     try {
-      const answers = content.quiz.map((_, index) => quizAnswers[index] ?? null);
+      if (!navigator.onLine) {
+        await queueOfflineChange(offlineChange);
+        setQuizResult({ provisional: true });
+        return;
+      }
       const result = await apiRequest(`/api/learner/lessons/${encodeURIComponent(lessonId)}/quiz-attempts`, {
         method: "POST",
         body: { answers, language },
       });
       setQuizResult(result);
     } catch (requestError) {
-      setQuizError(requestError.status === 0
-        ? "You need to be online to submit the quiz. Your answers are kept on this page."
-        : requestError.message);
+      if (requestError.status === 0) {
+        try {
+          await queueOfflineChange(offlineChange);
+          setQuizResult({ provisional: true });
+        } catch (storageError) {
+          setQuizError(storageError.message || "The quiz could not be saved on this device.");
+        }
+      } else {
+        setQuizError(requestError.message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -603,59 +664,106 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   }
 
   async function downloadForOffline() {
+    setOfflineMessage("");
     try {
-      const csrf = document.cookie
-        .split("; ")
-        .find((cookie) => cookie.startsWith("edtech_csrf="));
-      const response = await fetch("/api/v1/offline-content/download", {
+      const session = await apiRequest("/api/v1/auth/session");
+      if (!session.user?.id) throw new Error("Sign in before saving a lesson for offline use.");
+      await ensureOfflineOwner(session.user.id);
+      const { package: offlinePackage } = await apiRequest("/api/v1/offline-content/download", {
         method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(csrf ? { "X-CSRF-Token": decodeURIComponent(csrf.split("=")[1]) } : {}),
-        },
-        body: JSON.stringify({ lessonId }),
+        body: { lessonId },
       });
-      if (!response.ok) throw new Error("Lesson could not be prepared for offline use.");
-      const payload = await response.json();
-      await saveOfflineLesson(payload.package.lesson, payload.package.contentVersion);
-    } catch {
-      // OfflineStatus and the lesson UI remain the source of retry feedback.
+      const assets = await Promise.all((offlinePackage.assets || []).map(async (asset) => {
+        const response = await fetch(asset.url, { credentials: "include" });
+        if (!response.ok) {
+          throw new Error(`Approved ${asset.role} media could not be downloaded (${response.status}).`);
+        }
+        return { ...asset, blob: await response.blob() };
+      }));
+      let videoBlob = null;
+      let videoNote = "";
+      const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const videoBytes = Number(offlinePackage.lesson.videoBytes || 0);
+      const saveData = Boolean(connection?.saveData);
+      const slowNetwork = ["slow-2g", "2g"].includes(connection?.effectiveType);
+      const videoLimit = 50 * 1024 * 1024;
+      let hasStorage = false;
+      if (navigator.storage?.estimate) {
+        const estimate = await navigator.storage.estimate();
+        hasStorage = Number(estimate.quota || 0) - Number(estimate.usage || 0) > videoBytes * 1.25;
+      } else {
+        hasStorage = videoBytes > 0 && videoBytes <= 8 * 1024 * 1024;
+      }
+      if (offlinePackage.lesson.videoUrl && videoBytes > 0 && videoBytes <= videoLimit
+          && !saveData && !slowNetwork && hasStorage) {
+        try {
+          const response = await fetch(offlinePackage.lesson.videoUrl, { credentials: "include" });
+          if (!response.ok) throw new Error(`Video download returned ${response.status}.`);
+          videoBlob = await response.blob();
+        } catch (videoError) {
+          videoNote = ` The video was not saved: ${videoError.message}`;
+        }
+      } else {
+        videoNote = " Video was skipped to protect this device's data or storage.";
+      }
+      try {
+        await saveOfflineLesson(
+          offlinePackage.lesson,
+          offlinePackage.contentVersion,
+          assets,
+          videoBlob,
+        );
+      } catch (storageError) {
+        if (!videoBlob) throw storageError;
+        await saveOfflineLesson(
+          offlinePackage.lesson,
+          offlinePackage.contentVersion,
+          assets,
+          null,
+        );
+        videoNote = ` Video was not saved because this device is low on storage.`;
+      }
+      setOfflineMessage(`Lesson package saved for offline study.${videoNote}`);
+    } catch (downloadError) {
+      setOfflineMessage(downloadError.message || "Lesson package could not be saved for offline use.");
     }
   }
 
   async function saveLessonCompletion() {
+    setCompletionMessage("");
+    const change = {
+      activityId: crypto.randomUUID(),
+      type: "lesson_progress",
+      lessonId,
+      progress: 100,
+      exerciseCompleted: answeredCount === content.quiz.length,
+      contentVersion: String(lesson.contentVersion || "0"),
+      firstAccessAt: new Date().toISOString(),
+    };
     try {
-      const change = {
-        activityId: crypto.randomUUID(),
-        type: "lesson_progress",
-        lessonId,
-        progress: 100,
-        exerciseCompleted: answeredCount === content.quiz.length,
-        contentVersion: lesson.contentVersion || "0",
-      };
       if (!navigator.onLine) {
         await queueOfflineChange(change);
+        setCompletionMessage("Completion saved on this device and will synchronise when you reconnect.");
         return;
       }
-      const csrf = document.cookie
-        .split("; ")
-        .find((cookie) => cookie.startsWith("edtech_csrf="));
-      await fetch(`/api/v1/learner/progress/lessons/${encodeURIComponent(lessonId)}`, {
-        method: "PUT",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(csrf ? { "X-CSRF-Token": decodeURIComponent(csrf.split("=")[1]) } : {}),
-        },
-        body: JSON.stringify({
+      try {
+        await apiRequest(`/api/v1/learner/progress/lessons/${encodeURIComponent(lessonId)}`, {
+          method: "PUT",
+          body: {
           progress: 100,
           exerciseCompleted: answeredCount === content.quiz.length,
-        }),
-      });
+          },
+        });
+      } catch (requestError) {
+        if (requestError.status !== 0) throw requestError;
+        await queueOfflineChange(change);
+        setCompletionMessage("The server could not be reached. Completion is saved on this device.");
+        return;
+      }
       await synchronisePendingChanges();
-    } catch {
-      // The UI remains usable; the next load may retry server synchronisation.
+      setCompletionMessage("Lesson completion saved.");
+    } catch (completionError) {
+      setCompletionMessage(completionError.message || "Lesson completion could not be saved.");
     }
   }
 
@@ -715,29 +823,49 @@ function PublishedLessonPage({ currentPath, lessonId }) {
               </div>
               <h1>{content.title}</h1>
               {lesson.description && <p>{lesson.description}</p>}
-              <video
-                ref={videoRef}
-                controls
-                preload="metadata"
-                src={lesson.videoUrl}
-                aria-label={`${content.title} video`}
-                onLoadedMetadata={() => {
-                  if (pendingSeekRef.current !== null && videoRef.current) {
-                    videoRef.current.currentTime = pendingSeekRef.current;
-                    pendingSeekRef.current = null;
-                  }
-                }}
-                onTimeUpdate={updateActiveSection}
-                style={{ display: "block", maxWidth: "100%", margin: "1.5rem 0" }}
-              >
-                <track
-                  kind="subtitles"
-                  src={`/api/learner/lessons/${encodeURIComponent(lessonId)}/subtitles/${language}.vtt`}
-                  srcLang={language}
-                  label={language === "en" ? "English" : "Luganda"}
-                  default
-                />
-              </video>
+              {!navigator.onLine && !offlineVideoUrl ? (
+                <p role="status">Video was not included in this offline package. Lesson text and exercises remain available.</p>
+              ) : (
+                <video
+                  ref={videoRef}
+                  controls
+                  preload="metadata"
+                  src={offlineVideoUrl || lesson.videoUrl}
+                  aria-label={`${content.title} video`}
+                  onLoadedMetadata={() => {
+                    if (pendingSeekRef.current !== null && videoRef.current) {
+                      videoRef.current.currentTime = pendingSeekRef.current;
+                      pendingSeekRef.current = null;
+                    }
+                  }}
+                  onTimeUpdate={updateActiveSection}
+                  style={{ display: "block", maxWidth: "100%", margin: "1.5rem 0" }}
+                >
+                  <track
+                    kind="subtitles"
+                    src={offlineSubtitleUrl || `/api/learner/lessons/${encodeURIComponent(lessonId)}/subtitles/${language}.vtt`}
+                    srcLang={language}
+                    label={language === "en" ? "English" : "Luganda"}
+                    default
+                  />
+                </video>
+              )}
+              {offlineAssetUrls.length > 0 && (
+                <section aria-label="Downloaded lesson resources">
+                  <h2>Downloaded resources</h2>
+                  {offlineAssetUrls.map((asset) => (
+                    <div key={asset.id}>
+                      {asset.role === "image" ? (
+                        <img src={asset.localUrl} alt={`Lesson resource (${asset.language})`} style={{ maxWidth: "100%" }} />
+                      ) : asset.role === "audio" ? (
+                        <audio controls src={asset.localUrl}>Audio playback is not supported.</audio>
+                      ) : (
+                        <a href={asset.localUrl} download>{asset.role === "subtitles" ? "Subtitle resource" : "Approved exercise resource"}</a>
+                      )}
+                    </div>
+                  ))}
+                </section>
+              )}
               <h2>Learning objectives</h2>
               <ul>
                 {content.objectives.map((objective) => <li key={objective}>{objective}</li>)}
@@ -759,7 +887,9 @@ function PublishedLessonPage({ currentPath, lessonId }) {
               </ul>
               <h2>Knowledge check</h2>
               <p role="status" aria-live="polite">
-                {quizResult
+                {quizResult?.provisional
+                  ? "Quiz saved offline. This result is provisional and awaits server validation."
+                  : quizResult
                   ? `Score: ${quizResult.attempt.score} / ${quizResult.attempt.total} (${quizResult.attempt.percentage}%)`
                   : `${answeredCount} of ${content.quiz.length} answered`}
                 {bestScore ? `. Your best score: ${bestScore.percentage}%` : ""}
@@ -813,6 +943,8 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                   </button>
                 )}
               </form>
+              {offlineMessage && <p role="status">{offlineMessage}</p>}
+              {completionMessage && <p role="status">{completionMessage}</p>}
               <div className="lesson-actions">
                 {lesson.previousLesson ? (
                   <Link

@@ -23,9 +23,14 @@ export async function canOpenLesson(pool, session, lesson) {
   if (!row?.id) return false;
   if (row.ownership_type === "platform") return true;
   const enrolled = await pool.query(`
-    SELECT 1 FROM enrolments
-    WHERE learner_id=$1 AND organisation_id=$2 AND status='active'
-      AND (course_id=$3 OR cohort_id IS NOT NULL)
+    SELECT 1
+    FROM enrolments e
+    LEFT JOIN cohort_courses cc
+      ON cc.cohort_id=e.cohort_id AND cc.course_id=$3
+    LEFT JOIN programme_courses pc
+      ON pc.programme_id=e.programme_id AND pc.course_id=$3
+    WHERE e.learner_id=$1 AND e.organisation_id=$2 AND e.status='active'
+      AND (e.course_id=$3 OR cc.course_id IS NOT NULL OR pc.course_id IS NOT NULL)
     LIMIT 1
   `, [session.user_id, row.organisation_id, row.id]);
   return enrolled.rows.length > 0;

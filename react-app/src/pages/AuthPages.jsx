@@ -5,6 +5,12 @@ import { AuthHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import authStyles from "../styles/legacy/pages/auth.css?inline";
 import { apiRequest, dashboardFor } from "../lib/api.js";
+import {
+  clearOfflineData,
+  getOfflineOwnerId,
+  hasUnownedOfflineData,
+  setOfflineOwnerId,
+} from "../offline.js";
 
 function AuthLayout({ backTo = "/", backLabel = "Back to home", children }) {
   return (
@@ -40,6 +46,8 @@ export function LoginPage() {
     setError("");
     const form = new FormData(event.currentTarget);
     try {
+      const previousOfflineOwner = await getOfflineOwnerId();
+      const hasUnownedData = await hasUnownedOfflineData();
       const response = await fetch("/api/v1/auth/sessions", {
         method: "POST",
         credentials: "include",
@@ -51,6 +59,33 @@ export function LoginPage() {
         setError(result.error || "Login failed.");
         return;
       }
+      if ((previousOfflineOwner && previousOfflineOwner !== result.user.id)
+          || (!previousOfflineOwner && hasUnownedData)) {
+        const confirmed = window.confirm(
+          previousOfflineOwner
+            ? "This device has offline learning data from another account. Switching accounts removes those downloads and unsynchronised activities. Continue?"
+            : "This device has offline learning data that cannot be linked to an account. Continuing removes those downloads and unsynchronised activities. Continue?",
+        );
+        if (!confirmed) {
+          try {
+            await apiRequest("/api/v1/auth/sessions/current", { method: "DELETE" });
+          } catch (logoutError) {
+            localStorage.setItem("edtech-local-logout-pending", "true");
+            window.dispatchEvent(new Event("edtech-logout-pending"));
+            throw logoutError;
+          }
+          setError("Account switch cancelled. The previous account's offline data was kept.");
+          return;
+        }
+        try {
+          await clearOfflineData();
+        } catch (clearError) {
+          localStorage.setItem("edtech-local-logout-pending", "true");
+          window.dispatchEvent(new Event("edtech-logout-pending"));
+          throw clearError;
+        }
+      }
+      await setOfflineOwnerId(result.user.id);
       navigate(dashboardFor(result.memberships));
     } catch {
       setError("Unable to contact the authentication service.");

@@ -4,7 +4,7 @@ import { canTeachLesson } from "../class-lessons.js";
 import { canOpenLesson, hideQuizAnswers, scoreQuiz } from "../learner-lessons.js";
 import { createSessionGuard, handleRouteError, httpError } from "./access.js";
 
-export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts }) {
+export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, uploadsDir }) {
   const requireSession = createSessionGuard(auth);
 
   // Sends 401/404 itself and returns null when the learner cannot open the lesson.
@@ -93,6 +93,10 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts }) {
       const { session, lesson } = opened;
       const { best, attempts } = await quizAttempts.summary(lesson.id, session.user_id);
       const { previousLesson, nextLesson } = await neighbours(session, lesson);
+      const version = await db.pool.query(
+        "SELECT version FROM lesson_versions WHERE id=$1",
+        [lesson.published_lesson_version_id],
+      );
       response.json({
         lesson: {
           id: lesson.id,
@@ -102,6 +106,7 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts }) {
           content: hideQuizAnswers(lesson.content),
           transcript: lesson.transcript,
           subtitles: lesson.subtitles,
+          contentVersion: String(version.rows[0]?.version || "0"),
           videoUrl: `/api/learner/lessons/${lesson.id}/video`,
           quiz: { bestScore: best, attemptCount: attempts.length },
           previousLesson,
@@ -201,6 +206,47 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts }) {
       const opened = await openLesson(request, response);
       if (!opened) return;
       response.type("text/vtt").send(opened.lesson.subtitles?.[request.params.language] || "WEBVTT\n");
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
+  app.get("/api/learner/lessons/:id/media/:mediaId", async (request, response, next) => {
+    try {
+      const opened = await openLesson(request, response);
+      if (!opened) return;
+      const result = await db.pool.query(`
+        SELECT id,storage_key,original_path,content_type
+        FROM lesson_media
+        WHERE id=$1 AND lesson_id=$2 AND approved_at IS NOT NULL
+          AND role IN ('image','audio','subtitles','download')
+      `, [request.params.mediaId, opened.lesson.id]);
+      if (!result.rows.length || !uploadsDir) {
+        response.status(404).json({ error: "Approved lesson media not found." });
+        return;
+      }
+      const uploadsRoot = path.resolve(uploadsDir);
+      const sourcePath = result.rows[0].original_path || result.rows[0].storage_key;
+      const mediaPath = path.resolve(
+        path.isAbsolute(sourcePath) ? sourcePath : path.join(uploadsRoot, sourcePath),
+      );
+      if (!fs.existsSync(mediaPath) || !fs.statSync(mediaPath).isFile()) {
+        response.status(404).json({ error: "Approved lesson media not found." });
+        return;
+      }
+      const realUploadsRoot = fs.realpathSync(uploadsRoot);
+      const realMediaPath = fs.realpathSync(mediaPath);
+      const relativePath = path.relative(realUploadsRoot, realMediaPath);
+      if (!relativePath || relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
+        response.status(404).json({ error: "Approved lesson media not found." });
+        return;
+      }
+      response.setHeader("X-Content-Type-Options", "nosniff");
+      response.setHeader("Content-Disposition", `attachment; filename="${result.rows[0].id}"`);
+      response.type(result.rows[0].content_type || "application/octet-stream");
+      response.sendFile(realMediaPath, (error) => {
+        if (error && !response.headersSent) next(error);
+      });
     } catch (error) {
       handleRouteError(error, response, next);
     }

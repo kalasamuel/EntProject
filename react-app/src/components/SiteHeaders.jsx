@@ -100,6 +100,28 @@ function HeaderActions({ children }) {
   );
 }
 
+function SignOutButton() {
+  const { t } = useLanguage();
+
+  function signOut() {
+    if (!window.confirm("Signing out removes downloaded lessons and unsynchronised activity from this device. Continue?")) {
+      return;
+    }
+    try {
+      localStorage.setItem("edtech-local-logout-pending", "true");
+      window.dispatchEvent(new Event("edtech-logout-pending"));
+    } catch {
+      window.alert("Secure sign out could not start because browser storage is unavailable.");
+    }
+  }
+
+  return (
+    <button className="btn btn-secondary" type="button" onClick={signOut}>
+      {t("Sign out")}
+    </button>
+  );
+}
+
 export function NotificationBell() {
   const [notifications,setNotifications]=useState([]);
   const [unreadCount,setUnreadCount]=useState(0);
@@ -266,6 +288,7 @@ export function LearnerHeader({ currentPath }) {
         <LearnerNavigation currentPath={currentPath} />
         <HeaderActions>
           <NotificationBell />
+          <SignOutButton />
         </HeaderActions>
         {currentPath === "/pages/learner/dashboard.html" && (
           <HeaderActions>
@@ -291,6 +314,7 @@ export function InstructorHeader({ currentPath }) {
         <InstructorNavigation currentPath={currentPath} />
         <HeaderActions>
           <NotificationBell />
+          <SignOutButton />
         </HeaderActions>
         {currentPath === "/pages/instructor/dashboard.html" && (
           <HeaderActions>
@@ -316,6 +340,7 @@ export function OrganisationHeader({ currentPath }) {
         <OrganisationNavigation currentPath={currentPath} />
         <HeaderActions>
           <NotificationBell />
+          <SignOutButton />
         </HeaderActions>
         {currentPath === "/pages/organisation/dashboard.html" && (
           <HeaderActions>
@@ -341,6 +366,7 @@ export function AdminHeader({ currentPath }) {
         <AdminNavigation currentPath={currentPath} />
         <HeaderActions>
           <NotificationBell />
+          <SignOutButton />
         </HeaderActions>
         <LanguageToggle />
       </header>

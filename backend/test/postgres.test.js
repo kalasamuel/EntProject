@@ -242,3 +242,30 @@ test("Phase 36 migration strengthens certificate integrity", { skip: !process.en
   `);
   assert.equal(columns.rows.length, 1);
 });
+
+test("Phase 37 migration adds device revisions and provisional lesson context", { skip: !process.env.DATABASE_URL }, async (t) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  t.after(() => pool.end());
+
+  const migration = await pool.query(
+    "SELECT id FROM schema_migrations WHERE id='025_phase37_offline_pwa.sql'",
+  );
+  assert.equal(migration.rows.length, 1);
+
+  const deviceTable = await pool.query(
+    "SELECT to_regclass('offline_sync_devices') IS NOT NULL AS exists",
+  );
+  assert.equal(deviceTable.rows[0].exists, true);
+
+  const columns = await pool.query(`
+    SELECT column_name FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='offline_quiz_attempts'
+      AND column_name IN ('lesson_id','content_version','device_id','payload_hash')
+  `);
+  assert.deepEqual(columns.rows.map((row) => row.column_name).sort(), [
+    "content_version",
+    "device_id",
+    "lesson_id",
+    "payload_hash",
+  ]);
+});

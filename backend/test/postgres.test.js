@@ -247,3 +247,18 @@ test("Phase 34 migration strengthens assessment integrity", { skip: !process.env
   `);
   assert.equal(indexes.rows.length, 2);
 });
+
+test("Phase 35 migration adds analytics snapshots", { skip: !process.env.DATABASE_URL }, async (t) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  t.after(() => pool.end());
+
+  const migration = await pool.query(
+    "SELECT id FROM schema_migrations WHERE id='019_phase35_analytics_integrity.sql'",
+  );
+  assert.equal(migration.rows.length, 1);
+
+  const table = await pool.query(
+    "SELECT to_regclass('analytics_metric_snapshots') IS NOT NULL AS exists",
+  );
+  assert.equal(table.rows[0].exists, true);
+});

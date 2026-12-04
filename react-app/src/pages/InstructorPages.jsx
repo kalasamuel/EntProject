@@ -187,7 +187,7 @@ export function ClassesPage({ currentPath }) {
         status: cohort.status,
         tone: index % 2 === 0 ? "card-yellow" : "card-blue",
         title: cohort.title,
-        meta: `${cohort.programme_title || "Programme"} · ${cohort.learner_count || 0} learners`,
+        meta: `${cohort.programme_title || "Programme"} · ${cohort.learner_count || 0} learners · ${cohort.learners_with_incomplete_lessons || 0} incomplete · ${cohort.practical_submissions_pending || 0} practical pending`,
         course: cohort.programme_title || "Assigned programme",
         progress: Number(cohort.average_progress || 0),
         button: "btn btn-primary",

@@ -40,6 +40,46 @@ function cleanText(value, maxLength) {
   return text.length <= maxLength ? text : null;
 }
 
+function buildSimplePdf(lines) {
+  const escapePdfText = (value) => String(value ?? "")
+    .replaceAll("\\", "\\\\")
+    .replaceAll("(", "\\(")
+    .replaceAll(")", "\\)")
+    .replace(/[^\x20-\x7E]/g, "?");
+  const streamLines = [
+    "BT",
+    "/F1 10 Tf",
+    "50 780 Td",
+    ...lines.flatMap((line, index) => [
+      index === 0 ? "" : "0 -14 Td",
+      `(${escapePdfText(line).slice(0, 220)}) Tj`,
+    ]),
+    "ET",
+  ];
+  const stream = streamLines.join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(pdf));
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xrefOffset = Buffer.byteLength(pdf);
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += "0000000000 65535 f \n";
+  offsets.slice(1).forEach((offset) => {
+    pdf += `${String(offset).padStart(10,"0")} 00000 n \n`;
+  });
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return Buffer.from(pdf, "binary");
+}
+
 function validateMetadata(body) {
   const title = typeof body.title === "string" ? body.title.trim() : "";
   const description = typeof body.description === "string" ? body.description.trim() : "";
@@ -970,6 +1010,18 @@ export function createApp({ config, db, queue, auth, email }) {
           request.body?.startsAt || null,
           request.body?.endsAt || null,
         ]);
+        await db.pool.query(`
+          INSERT INTO learning_events
+            (learner_id,organisation_id,course_id,event_type,dedupe_key,payload_json)
+          VALUES ($1,$2,$3,'course_enrolled',$4,$5::jsonb)
+          ON CONFLICT (dedupe_key) DO NOTHING
+        `, [
+          learnerId,
+          organisationId,
+          courseId,
+          `course-enrolled:${learnerId}:${organisationId}:${courseId}`,
+          JSON.stringify({ scopeType:"course", enrolmentId:result.rows[0].id }),
+        ]);
         response.status(201).json({ enrolment: result.rows[0] });
       } catch (error) {
         if (error.code === "23505") {
@@ -1114,6 +1166,20 @@ export function createApp({ config, db, queue, auth, email }) {
             status === "completed" ? "lesson_completed" : "lesson_progress",
             JSON.stringify({ progress, exerciseCompleted: request.body?.exerciseCompleted === true }),
           ]);
+          await client.query(`
+            INSERT INTO learning_events
+              (learner_id,organisation_id,course_id,lesson_id,lesson_version_id,event_type,dedupe_key,payload_json)
+            VALUES ($1,$2,$3,$4,NULL,$5,$6,$7::jsonb)
+            ON CONFLICT (dedupe_key) DO NOTHING
+          `, [
+            session.user_id,
+            null,
+            row.course_id,
+            row.id,
+            status === "completed" ? "lesson_completed" : "lesson_started",
+            `lesson-progress:${session.user_id}:${row.id}:${status}`,
+            JSON.stringify({ progress,exerciseCompleted:request.body?.exerciseCompleted === true }),
+          ]);
           if (row.course_id) {
             await client.query(`
               INSERT INTO course_progress
@@ -1128,6 +1194,18 @@ export function createApp({ config, db, queue, auth, email }) {
                 last_activity_at=now(),
                 updated_at=now()
             `, [session.user_id,row.course_id,progress]);
+            if (progress >= 100) {
+              await client.query(`
+                INSERT INTO learning_events
+                  (learner_id,course_id,event_type,dedupe_key,payload_json)
+                VALUES ($1,$2,'course_completed',$3,$4::jsonb)
+                ON CONFLICT (dedupe_key) DO NOTHING
+              `, [
+                session.user_id,row.course_id,
+                `course-completed:${session.user_id}:${row.course_id}`,
+                JSON.stringify({ progress }),
+              ]);
+            }
           }
           await client.query("COMMIT");
         } catch (error) {
@@ -1642,6 +1720,18 @@ export function createApp({ config, db, queue, auth, email }) {
           DO UPDATE SET status='active',updated_at=now()
           RETURNING *
         `, [cohort.rows[0].organisation_id,learnerId,cohort.rows[0].programme_id,cohort.rows[0].id]);
+        await db.pool.query(`
+        INSERT INTO learning_events
+          (learner_id,organisation_id,course_id,event_type,dedupe_key,payload_json)
+        VALUES ($1,$2,$3,'course_enrolled',$4,$5::jsonb)
+        ON CONFLICT (dedupe_key) DO NOTHING
+        `, [
+        learnerId,
+        cohort.rows[0].organisation_id,
+        null,
+        `cohort-enrolled:${learnerId}:${cohort.rows[0].id}`,
+        JSON.stringify({ programmeId:cohort.rows[0].programme_id, cohortId:cohort.rows[0].id }),
+        ]);
         response.status(201).json({ enrolment: result.rows[0] });
       } catch (error) {
         if (error.code === "23505") {
@@ -3235,6 +3325,19 @@ export function createApp({ config, db, queue, auth, email }) {
             ? new Date(Date.now()+row.time_limit_minutes*60*1000).toISOString()
             : null,
         ]);
+        await db.pool.query(`
+          INSERT INTO learning_events
+            (learner_id,organisation_id,course_id,assessment_attempt_id,event_type,dedupe_key,payload_json)
+          VALUES ($1,$2,$3,$4,'assessment_attempted',$5,$6::jsonb)
+          ON CONFLICT (dedupe_key) DO NOTHING
+        `, [
+          session.user_id,
+          row.organisation_id,
+          row.course_id,
+          attempt.rows[0].id,
+          `assessment-attempt:${attempt.rows[0].id}`,
+          JSON.stringify({ assessmentId:row.id,attemptNumber:attempt.rows[0].attempt_number }),
+        ]);
         response.status(201).json({
           attemptId:attempt.rows[0].id,
           attemptNumber:attempt.rows[0].attempt_number,
@@ -3458,6 +3561,23 @@ export function createApp({ config, db, queue, auth, email }) {
         } finally {
           client.release();
         }
+        if (passed) {
+          await db.pool.query(`
+            INSERT INTO learning_events
+              (learner_id,organisation_id,course_id,assessment_attempt_id,event_type,dedupe_key,payload_json)
+            SELECT $1,a.organisation_id,a.course_id,$2,'assessment_passed',$3,$4::jsonb
+            FROM assessments a
+            JOIN assessment_versions av ON av.assessment_id=a.id
+            WHERE av.id=$5
+            ON CONFLICT (dedupe_key) DO NOTHING
+          `, [
+            session.user_id,
+            row.id,
+            `assessment-passed:${row.id}`,
+            JSON.stringify({ percentage,score,maxScore }),
+            row.assessment_version_id,
+          ]);
+        }
         response.json({
           attemptId:row.id,
           score,
@@ -3579,6 +3699,18 @@ export function createApp({ config, db, queue, auth, email }) {
           "UPDATE practical_submissions SET status='reviewed' WHERE id=$1",
           [submission.rows[0].id],
         );
+        await db.pool.query(`
+          INSERT INTO learning_events
+            (learner_id,organisation_id,course_id,assessment_attempt_id,event_type,dedupe_key,payload_json)
+          VALUES ($1,$2,$3,NULL,'practical_evaluation',$4,$5::jsonb)
+          ON CONFLICT (dedupe_key) DO NOTHING
+        `, [
+          submission.rows[0].learner_id,
+          submission.rows[0].organisation_id,
+          submission.rows[0].course_id,
+          `practical-evaluated:${submission.rows[0].id}`,
+          JSON.stringify({ submissionId:submission.rows[0].id,score,competenceOutcome:request.body?.competenceOutcome||"partially_achieved" }),
+        ]);
         response.json({ review:result.rows[0] });
       } catch (error) {
         next(error);
@@ -3694,7 +3826,7 @@ export function createApp({ config, db, queue, auth, email }) {
       try {
         const session = await requireSession(request, response);
         if (!session) return;
-        const [courseProgress, lessonProgress, assessmentResults, competencies, activity] =
+        const [courseProgress, lessonProgress, assessmentResults, competencies, activity, outstandingLessons] =
           await Promise.all([
             db.pool.query(`
               SELECT c.id,c.title,cp.progress,cp.status,cp.completed_at
@@ -3732,6 +3864,18 @@ export function createApp({ config, db, queue, auth, email }) {
               ORDER BY occurred_at DESC
               LIMIT 50
             `, [session.user_id]),
+            db.pool.query(`
+              SELECT l.id,l.title,m.course_id,l.position
+              FROM lessons l
+              JOIN modules m ON m.id=l.module_id
+              JOIN enrolments e ON e.learner_id=$1 AND e.status='active'
+                AND (e.course_id=m.course_id OR e.cohort_id IS NOT NULL)
+              LEFT JOIN lesson_progress lp ON lp.learner_id=$1 AND lp.lesson_id=l.id
+              WHERE l.status='published'
+                AND l.published_lesson_version_id IS NOT NULL
+                AND COALESCE(lp.status,'not_started')<> 'completed'
+              ORDER BY m.course_id,m.position,l.position
+            `, [session.user_id]),
           ]);
         response.json({
           courseProgress:courseProgress.rows,
@@ -3739,6 +3883,7 @@ export function createApp({ config, db, queue, auth, email }) {
           assessmentResults:assessmentResults.rows,
           competencies:competencies.rows,
           recentActivity:activity.rows,
+          outstandingLessons:outstandingLessons.rows,
         });
       } catch (error) {
         next(error);
@@ -3753,7 +3898,13 @@ export function createApp({ config, db, queue, auth, email }) {
           SELECT c.id,c.title,c.status,c.organisation_id,
                  p.title AS programme_title,
                  count(DISTINCT e.learner_id) FILTER (WHERE e.status='active')::int AS learner_count,
-                 round(avg(cp.progress),2) AS average_progress
+                 round(avg(cp.progress),2) AS average_progress,
+                 count(DISTINCT lp.learner_id) FILTER (
+                   WHERE lp.status IS NULL OR lp.status<> 'completed'
+                 )::int AS learners_with_incomplete_lessons,
+                 count(DISTINCT ps.id) FILTER (
+                   WHERE ps.status='submitted'
+                 )::int AS practical_submissions_pending
           FROM cohorts c
           JOIN cohort_instructors ci ON ci.cohort_id=c.id
           JOIN programmes p ON p.id=c.programme_id
@@ -3764,6 +3915,16 @@ export function createApp({ config, db, queue, auth, email }) {
              SELECT pc.course_id FROM programme_courses pc
              WHERE pc.programme_id=p.id
            )
+          LEFT JOIN lesson_progress lp
+            ON lp.learner_id=e.learner_id
+           AND lp.lesson_id IN (
+             SELECT l.id FROM lessons l
+             JOIN modules m ON m.id=l.module_id
+             JOIN programme_courses pc ON pc.course_id=m.course_id
+             WHERE pc.programme_id=p.id
+           )
+          LEFT JOIN assessment_attempts aa ON aa.learner_id=e.learner_id
+          LEFT JOIN practical_submissions ps ON ps.attempt_id=aa.id
           WHERE ci.user_id=$1
           GROUP BY c.id,c.title,c.status,c.organisation_id,p.title
           ORDER BY c.created_at DESC
@@ -3785,7 +3946,7 @@ export function createApp({ config, db, queue, auth, email }) {
           response.status(403).json({ error:"Organisation analytics access is required." });
           return;
         }
-        const [learners, activeLearners, completions, passRate, cohorts] = await Promise.all([
+        const [learners, activeLearners, completions, passRate, cohorts, programmes, competencies, coursePerformance] = await Promise.all([
           db.pool.query(`
             SELECT count(DISTINCT learner_id)::int AS total
             FROM enrolments WHERE organisation_id=$1
@@ -3796,19 +3957,27 @@ export function createApp({ config, db, queue, auth, email }) {
             WHERE organisation_id=$1 AND status='active'
           `, [organisationId]),
           db.pool.query(`
-            SELECT count(DISTINCT learner_id)::int AS total
-            FROM course_progress cp
-            JOIN courses c ON c.id=cp.course_id
-            WHERE cp.status='completed'
-              AND c.organisation_id=$1
+            SELECT count(DISTINCT e.learner_id)::int AS total
+            FROM enrolments e
+            JOIN course_progress cp ON cp.learner_id=e.learner_id
+              AND (
+                cp.course_id=e.course_id
+                OR cp.course_id IN (
+                  SELECT pc.course_id FROM programme_courses pc
+                  WHERE pc.programme_id=e.programme_id
+                )
+              )
+            WHERE e.organisation_id=$1
+              AND e.status='active'
+              AND cp.status='completed'
           `, [organisationId]),
           db.pool.query(`
             SELECT coalesce(round(avg(CASE WHEN ar.passed THEN 100 ELSE 0 END),2),0) AS pass_rate
             FROM assessment_results ar
             JOIN assessment_attempts aa ON aa.id=ar.attempt_id
-            JOIN users u ON u.id=aa.learner_id
-            JOIN organisation_memberships om ON om.user_id=u.id
-            WHERE om.organisation_id=$1
+            JOIN enrolments e ON e.learner_id=aa.learner_id
+              AND e.organisation_id=$1
+            WHERE e.status='active'
           `, [organisationId]),
           db.pool.query(`
             SELECT c.id,c.title,
@@ -3821,6 +3990,46 @@ export function createApp({ config, db, queue, auth, email }) {
             GROUP BY c.id,c.title
             ORDER BY c.title
           `, [organisationId]),
+          db.pool.query(
+            "SELECT count(*)::int AS total FROM programmes WHERE organisation_id=$1",
+            [organisationId],
+          ),
+          db.pool.query(`
+            SELECT count(DISTINCT lc.learner_id)::int AS learners,
+                   count(*) FILTER (WHERE lc.status='demonstrated')::int AS achieved_records
+            FROM learner_competencies lc
+            JOIN competencies co ON co.id=lc.competency_id
+            JOIN competency_frameworks cf ON cf.id=co.framework_id
+            WHERE cf.organisation_id=$1 OR cf.organisation_id IS NULL
+              AND EXISTS (
+                SELECT 1 FROM enrolments e
+                WHERE e.learner_id=lc.learner_id
+                  AND e.organisation_id=$1
+                  AND e.status='active'
+              )
+          `, [organisationId]),
+          db.pool.query(`
+            SELECT c.id,c.title,
+                   count(DISTINCT e.learner_id)::int AS enrolled_learners,
+                   count(DISTINCT e.learner_id) FILTER (
+                     WHERE cp.status='completed'
+                   )::int AS completed_learners,
+                   round(
+                     100.0*count(DISTINCT e.learner_id) FILTER (
+                       WHERE cp.status='completed'
+                     )/NULLIF(count(DISTINCT e.learner_id),0),
+                     2
+                   ) AS completion_rate
+            FROM courses c
+            JOIN enrolments e
+              ON e.status='active'
+             AND (e.course_id=c.id OR e.cohort_id IS NOT NULL)
+            LEFT JOIN course_progress cp
+              ON cp.course_id=c.id AND cp.learner_id=e.learner_id
+            WHERE e.organisation_id=$1
+            GROUP BY c.id,c.title
+            ORDER BY c.title
+          `, [organisationId]),
         ]);
         response.json({
           metrics:{
@@ -3828,12 +4037,17 @@ export function createApp({ config, db, queue, auth, email }) {
             activeLearners:activeLearners.rows[0].total,
             completedLearners:completions.rows[0].total,
             assessmentPassRate:Number(passRate.rows[0].pass_rate),
+            programmes:programmes.rows[0].total,
+            competencyLearners:competencies.rows[0].learners,
+            achievedCompetencyRecords:competencies.rows[0].achieved_records,
           },
           cohorts:cohorts.rows,
+          coursePerformance:coursePerformance.rows,
           definitions:{
-            completionRate:"Learners with completed course_progress divided by eligible active enrolments.",
+            completionRate:"Distinct active enrolled learners with completed course_progress divided by distinct active enrolled learners for that course.",
             activeLearner:"Distinct learner with enrolment status active.",
             assessmentPassRate:"Average passed=100, failed=0 across recorded assessment attempts.",
+            competencyLearners:"Distinct active-enrolled learners with at least one competency record.",
           },
         });
       } catch (error) {
@@ -3915,6 +4129,17 @@ export function createApp({ config, db, queue, auth, email }) {
           request.body?.evidenceReference || null,
           status,
         ]);
+        await db.pool.query(`
+          INSERT INTO learning_events
+            (learner_id,organisation_id,course_id,event_type,dedupe_key,payload_json)
+          VALUES ($1,$2,NULL,'competency_achievement',$3,$4::jsonb)
+          ON CONFLICT (dedupe_key) DO NOTHING
+        `, [
+          request.params.learnerId,
+          organisationId,
+          `competency-achieved:${request.params.learnerId}:${request.params.competencyId}:${status}:${level}`,
+          JSON.stringify({ competencyId:request.params.competencyId,status,level }),
+        ]);
         response.status(201).json({ competency:result.rows[0] });
       } catch (error) {
         next(error);
@@ -3956,6 +4181,50 @@ export function createApp({ config, db, queue, auth, email }) {
         response.setHeader("Content-Disposition",`attachment; filename="organisation-${organisationId}-learners.csv"`);
         response.send(lines.join("\n"));
       } catch (error) {
+        next(error);
+      }
+    });
+
+    app.get("/api/v1/reports/organisation/:organisationId/learners.pdf", async (request, response, next) => {
+      try {
+        const session = await requireSession(request,response);
+        if (!session) return;
+        const organisationId=request.params.organisationId;
+        if (!canManageOrg(session,organisationId)) {
+          response.status(403).json({error:"Organisation report access is required."});
+          return;
+        }
+        const result=await db.pool.query(`
+          SELECT u.display_name,u.email,e.status AS enrolment_status,
+                 c.title AS course_title,coalesce(cp.progress,0) AS progress
+          FROM enrolments e
+          JOIN users u ON u.id=e.learner_id
+          LEFT JOIN LATERAL (
+            SELECT pc.course_id FROM programme_courses pc
+            WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
+          ) pc ON true
+          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,pc.course_id)
+          LEFT JOIN course_progress cp ON cp.learner_id=e.learner_id AND cp.course_id=c.id
+          WHERE e.organisation_id=$1
+          ORDER BY u.display_name,c.title
+        `,[organisationId]);
+        const lines=[
+          "Organisation learner progress report",
+          `Organisation ID: ${organisationId}`,
+          "",
+          "Name | Email | Enrolment | Course | Progress",
+          ...result.rows.map((row)=>[
+            row.display_name,row.email,row.enrolment_status,
+            row.course_title||"",`${row.progress}%`,
+          ].join(" | ")),
+          "",
+          "Generated by EdTech server analytics",
+        ];
+        const pdf=buildSimplePdf(lines);
+        response.setHeader("Content-Type","application/pdf");
+        response.setHeader("Content-Disposition",`attachment; filename="organisation-${organisationId}-learners.pdf"`);
+        response.send(pdf);
+      } catch(error) {
         next(error);
       }
     });

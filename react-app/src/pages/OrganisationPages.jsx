@@ -614,6 +614,11 @@ export function ReportsPage({ currentPath }) {
     window.location.href=`/api/v1/reports/organisation/${organisationId}/learners.csv`;
   }
 
+  function exportPdfReport() {
+    if (!organisationId) return;
+    window.location.href=`/api/v1/reports/organisation/${organisationId}/learners.pdf`;
+  }
+
   return (
     <OrganisationLayout currentPath={currentPath}>
       <main className="page-main">
@@ -625,9 +630,14 @@ export function ReportsPage({ currentPath }) {
             </h1>
             <p>Understand enrolment, engagement and achievement across your programmes.</p>
           </div>
-          <button className="btn btn-primary" type="button">
-            Export report
-          </button>
+          <div className="cluster">
+            <button className="btn btn-secondary" type="button" onClick={exportReport}>
+              Export CSV
+            </button>
+            <button className="btn btn-primary" type="button" onClick={exportPdfReport}>
+              Export PDF
+            </button>
+          </div>
         </div>
 
         <div className="filter-row">
@@ -679,7 +689,7 @@ export function ReportsPage({ currentPath }) {
 
           <article className="card report-card card-blue">
             <span className="eyebrow">Certificate issuance</span>
-            <h2>24 certificates</h2>
+            <h2>{report?.metrics?.competencyLearners ?? 0} competency learners</h2>
             <p>Completion records issued to eligible learners.</p>
             <div className="progress">
               <div className="progress-value" style={{ width: "52%" }} />

@@ -8,28 +8,43 @@ Gemini, and publishes only after every processing step succeeds. If
 `GOOGLE_TRANSLATE_API_KEY` is configured, Google Cloud Translation is used
 instead.
 
-It is a local prototype, not a production deployment. It uses a shared
-instructor bearer token, local disk storage, and a single-process job queue.
-Do not expose it to the internet or use real learner personal data. Add proper
-user authentication, object storage, and a durable job queue before deployment.
+It is a local prototype, not a production deployment. It uses local disk
+storage and a single-process job queue. Do not expose it to the internet or
+use real learner personal data.
+
+## Database
+
+PostgreSQL is the primary database. Set `DATABASE_URL` in `.env` to use it.
+Leave `DATABASE_URL` empty and the backend uses a SQLite file at
+`DATA_DIR/edtech.sqlite` instead, which is handy for a quick local run. Both
+databases run the same API and the same features.
+
+Migrations run automatically when the server starts. The PostgreSQL files are
+in `migrations/` and the SQLite versions with the same names are in
+`migrations/sqlite/`. When you add a migration, add both files; a test checks
+that the two schemas have the same tables and columns. `npm run db:migrate`
+runs the PostgreSQL migrations without starting the server.
 
 ## Setup
 
-1. Copy `.env.example` to `.env` and set a long random `INSTRUCTOR_API_TOKEN`.
-2. Set `GEMINI_API_KEY` and a long random `INSTRUCTOR_API_TOKEN`. Gemini is
-   used for both lesson generation and Luganda translation. Optionally set
-   `GEMINI_MODEL` to select a Gemini model (the default is
-   `gemini-3.5-flash-lite`), or set `GOOGLE_TRANSLATE_API_KEY` to use Google
-   Cloud Translation instead. Keep all keys on the backend; never put them in
-   the React app or commit `.env`.
-3. Install Node dependencies with `npm install`.
-4. Install Python dependencies with `python -m pip install -r requirements.txt`.
-5. Run `npm run dev`.
+1. Copy `.env.example` to `.env`.
+2. Set `DATABASE_URL`, or leave it empty to use SQLite.
+3. Set `GEMINI_API_KEY`. Gemini is used for both lesson generation and
+   Luganda translation. Optionally set `GEMINI_MODEL` to select a Gemini model
+   (the default is `gemini-3.5-flash-lite`), or set `GOOGLE_TRANSLATE_API_KEY`
+   to use Google Cloud Translation instead. Keep all keys on the backend; never
+   put them in the React app or commit `.env`.
+4. To send invitation emails, set `EMAIL_DELIVERY_MODE=smtp` and the
+   `SMTP_EMAIL_*` values. Without SMTP the invitation link is still shown in
+   the app so it can be copied and shared.
+5. Install Node dependencies with `npm install`.
+6. Install Python dependencies with `python -m pip install -r requirements.txt`.
+7. Run `npm run dev`.
 
 The Whisper model is downloaded by `faster-whisper` on first use. Local
 transcription avoids a per-minute API charge but still uses the host's CPU,
 memory, and disk. Set `DATA_DIR` to a private writable directory with enough
-space for uploaded videos and the SQLite database. `MAX_PROCESSING_CHARS`
+space for uploaded videos and, when used, the SQLite database. `MAX_PROCESSING_CHARS`
 limits the combined transcript/translation input per lesson; it does not cap
 Gemini usage, quotas, or spending. Configure provider limits and billing alerts.
 
@@ -39,33 +54,86 @@ videos, with permission, and no personal or confidential content.
 
 ## API
 
-All instructor endpoints require `Authorization: Bearer <INSTRUCTOR_API_TOKEN>`.
+Every request is authenticated with the session cookie set by
+`POST /api/v1/auth/sessions`. Requests that change data must also send the
+`X-CSRF-Token` header with the value of the `edtech_csrf` cookie.
 
-- `POST /api/instructor/lessons` — multipart upload: `video`, `title`,
-  optional `description` and `courseId`; returns `202` with the queued lesson.
-- `GET /api/instructor/lessons` — list lessons and processing status.
-- `GET /api/instructor/lessons/:id` — retrieve the lesson, transcript, and
+Organisations and invitations:
+
+- `GET /api/v1/plans`: the available plans and their limits.
+- `POST /api/v1/auth/register-organisation`: create an organisation, its
+  administrator account and its plan, then sign in.
+- `GET` and `PUT /api/v1/organisations/:id/subscription`: the current plan,
+  seat usage, and plan changes. A plan smaller than current usage is refused.
+- `POST /api/v1/organisations/:id/invitations`: invite instructors by email.
+  Each result includes an `inviteUrl` that can be copied.
+- `GET /api/v1/organisations/:id/invitations`, `POST .../:invitationId/resend`
+  and `DELETE .../:invitationId`: list, resend and revoke invitations.
+- `GET /api/v1/invitations/:token`: preview an invitation.
+- `POST /api/v1/memberships/invitations/accept`: accept an invitation, creating
+  the account if needed.
+- `GET /api/v1/auth/session`: the signed-in user and their organisations.
+
+Instructor lessons:
+
+- `GET /api/instructor/modules`: the modules you can upload to. Each
+  organisation always has a "Class lessons" module.
+- `POST /api/instructor/lessons`: multipart upload: `video`, `title`,
+  `moduleId` and an optional `description`; returns `202` with the queued
+  lesson. The description is passed to the AI as context.
+- `GET /api/instructor/lessons`: list the lessons in your organisations.
+- `GET /api/instructor/lessons/:id`: retrieve the lesson, transcript, and
   generated language versions, including stage progress and its message.
-- `PATCH /api/instructor/lessons/:id` — edit title, description, generated
-  content, or set `status` to `unpublished` / `published`.
-- `POST /api/instructor/lessons/:id/retry` — retry a failed processing job from
+- `PATCH /api/instructor/lessons/:id`: save edits to the title, description or
+  generated content as a new draft.
+- `POST /api/instructor/lessons/:id/submit`: send the latest version for
+  organisation review. Lessons carry a `review` object with its state.
+- `GET /api/instructor/lessons/:id/results`: learners' best quiz scores.
+- `POST /api/instructor/lessons/:id/retry`: retry a failed processing job from
   its failed stage. Successful English transcription and lesson generation
   stages are saved and reused.
-- `POST /api/instructor/lessons/:id/regenerate` — add timestamps to a published
-  lesson that predates timed sections, reusing its saved transcript. This
-  rebuilds generated lesson and translated content but does not transcribe
-  the video again.
-- `GET /api/learner/lessons` — list published lessons.
-- `GET /api/learner/lessons/:id` — retrieve published lesson content.
-- `GET /api/learner/lessons/:id/video` — stream its video when published.
-- `GET /api/learner/lessons/:id/subtitles/:language.vtt` — fetch `en` or `lg`
-  WebVTT subtitles.
+- `POST /api/instructor/lessons/:id/regenerate`: add timestamps to a published
+  lesson that predates timed sections, reusing its saved transcript.
 
-The initial backend does not yet authenticate learner requests. Do not serve
-private courses or deploy it publicly until learner authorization is added.
+Lesson review (organisation admins, and platform admins):
+
+- `GET /api/v1/organisations/:id/lessons/review`: lessons waiting for review
+  with both language versions, and the published lessons.
+- `POST /api/v1/lessons/:id/reviews`: `reviewType` `educational` approves the
+  English version and `language` the Luganda version; `decision` is
+  `approved`, `changes_requested` or `rejected`, with optional `comments`.
+- `POST /api/v1/lessons/:id/publish` once both languages are approved, and
+  `POST /api/v1/lessons/:id/unpublish`.
+
+Classes:
+
+- `GET` and `POST /api/v1/classes`, `GET` and `PATCH /api/v1/classes/:id`.
+- `POST /api/v1/classes/:id/students`: add students by email. Students without
+  an account get an invitation link.
+- `PUT` and `DELETE /api/v1/classes/:id/lessons/:lessonId`: assign or remove a
+  lesson.
+- `GET /api/v1/classes/:id/results`: quiz results for the class.
+
+Learners:
+
+- `GET /api/learner/lessons`: published lessons assigned to the learner's
+  classes, with their best score.
+- `GET /api/learner/lessons/:id`: lesson content. Quiz answers are not sent.
+- `POST /api/learner/lessons/:id/quiz-attempts`: submit answers. The server
+  scores and saves the attempt and returns per-question feedback.
+- `GET /api/learner/lessons/:id/video` and
+  `GET /api/learner/lessons/:id/subtitles/:language.vtt`: video and `en` or
+  `lg` WebVTT subtitles.
+
 The prototype assumes adult-only access while Gemini API is configured.
 
 ## Tests
 
 Run `npm test` from this directory. Tests use provider fakes and do not require
-API keys, Python packages, or network access.
+API keys, Python packages, or network access. They run against SQLite, and
+also against PostgreSQL when `TEST_DATABASE_URL` points to an empty test
+database:
+
+```bash
+TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/edtech_test npm test
+```

@@ -4,6 +4,7 @@ import PageFontLoader from "../components/PageFontLoader.jsx";
 import { LearnerHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import learnerStyles from "../styles/legacy/pages/learner.css?inline";
+import { apiRequest } from "../lib/api.js";
 import {
   getOfflineLesson,
   queueOfflineChange,
@@ -47,24 +48,21 @@ function PublishedLessons() {
   const [lessons, setLessons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/learner/lessons", { credentials: "include" })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`Could not load published lessons (${response.status}).`);
-        }
-        return response.json();
-      })
+    apiRequest("/api/learner/lessons")
       .then((payload) => {
         if (!Array.isArray(payload.lessons)) {
-          throw new Error("The published lessons response was invalid.");
+          throw new Error("The lessons response was invalid.");
         }
         if (active) setLessons(payload.lessons);
       })
       .catch((requestError) => {
-        if (active) setError(requestError.message);
+        if (!active) return;
+        if (requestError.status === 401) setSignedOut(true);
+        else setError(requestError.message);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -79,20 +77,32 @@ function PublishedLessons() {
     <section className="section">
       <div className="section-title">
         <span className="eyebrow">From your instructor</span>
-        <h2>Published video lessons</h2>
+        <h2>Lessons for your classes</h2>
       </div>
-      {loading && <p role="status">Loading published lessons…</p>}
+      {loading && <p role="status">Loading your lessons...</p>}
       {error && <p role="alert">{error}</p>}
-      {!loading && !error && lessons.length === 0 && (
-        <p>No instructor lessons are published yet.</p>
+      {signedOut && (
+        <p>
+          <Link to="/pages/auth/login.html">Sign in</Link> to see the lessons your instructor has shared with you.
+        </p>
+      )}
+      {!loading && !error && !signedOut && lessons.length === 0 && (
+        <p>Your instructor has not shared any lessons with your class yet.</p>
       )}
       {!loading && !error && lessons.length > 0 && (
         <div className="learner-grid">
           {lessons.map((lesson) => (
             <article className="card lesson-card" key={lesson.id}>
-              <span className="tag">Published lesson</span>
+              <span className="tag">
+                {lesson.classes?.map((item) => item.title).join(", ") || "Assigned lesson"}
+              </span>
               <h3>{lesson.title}</h3>
               <p>{lesson.description || "Watch the lesson and study its learning materials."}</p>
+              <p className="lesson-score">
+                {lesson.bestScore
+                  ? `Best quiz score: ${lesson.bestScore.percentage}% (${lesson.bestScore.attempts} attempt${lesson.bestScore.attempts === 1 ? "" : "s"})`
+                  : "Quiz not taken yet"}
+              </p>
               <Link
                 className="btn btn-primary"
                 to={`/pages/learner/lesson.html?id=${encodeURIComponent(lesson.id)}`}
@@ -424,8 +434,8 @@ function DemoLessonPage({ currentPath }) {
 
             <h2>Technical vocabulary</h2>
             <p>
-              <strong>Device</strong> — a piece of equipment used for a purpose.
-              <strong> Input</strong> — information given to a computer.
+              <strong>Device</strong>: a piece of equipment used for a purpose.
+              <strong> Input</strong>: information given to a computer.
             </p>
 
             <div className="exercise">
@@ -488,6 +498,9 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   const [language, setLanguage] = useState("en");
   const [activeSectionIndex, setActiveSectionIndex] = useState(0);
   const [quizAnswers, setQuizAnswers] = useState({});
+  const [quizResult, setQuizResult] = useState(null);
+  const [quizError, setQuizError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const videoRef = useRef(null);
@@ -499,6 +512,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
     setError("");
     setLesson(null);
     setQuizAnswers({});
+    setQuizResult(null);
     fetch(`/api/learner/lessons/${encodeURIComponent(lessonId)}`, { credentials: "include" })
       .then(async (response) => {
         const payload = await response.json();
@@ -533,9 +547,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   const answeredCount = content?.quiz?.filter((_, index) =>
     quizAnswers[index] !== undefined,
   ).length ?? 0;
-  const correctAnswerCount = content?.quiz?.reduce((score, question, index) =>
-    score + Number(quizAnswers[index] === question.correctAnswerIndex),
-  0) ?? 0;
+  const bestScore = quizResult?.bestScore || lesson?.quiz?.bestScore || null;
 
   function seekToSection(section, index) {
     setActiveSectionIndex(index);
@@ -561,10 +573,33 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   }
 
   function chooseQuizAnswer(questionIndex, optionIndex) {
-    setQuizAnswers((current) => ({
-      ...current,
-      [questionIndex]: current[questionIndex] === optionIndex ? undefined : optionIndex,
-    }));
+    setQuizResult(null);
+    setQuizAnswers((current) => ({ ...current, [questionIndex]: optionIndex }));
+  }
+
+  async function submitQuiz(event) {
+    event.preventDefault();
+    setQuizError("");
+    setSubmitting(true);
+    try {
+      const answers = content.quiz.map((_, index) => quizAnswers[index] ?? null);
+      const result = await apiRequest(`/api/learner/lessons/${encodeURIComponent(lessonId)}/quiz-attempts`, {
+        method: "POST",
+        body: { answers, language },
+      });
+      setQuizResult(result);
+    } catch (requestError) {
+      setQuizError(requestError.status === 0
+        ? "You need to be online to submit the quiz. Your answers are kept on this page."
+        : requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function retakeQuiz() {
+    setQuizResult(null);
+    setQuizAnswers({});
   }
 
   async function downloadForOffline() {
@@ -631,7 +666,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
           <Link to="/pages/learner/my-learning.html">My Learning</Link>
           <span> / {lesson?.title || "Published lesson"}</span>
         </div>
-        {loading && <p role="status">Loading lesson…</p>}
+        {loading && <p role="status">Loading lesson...</p>}
         {error && (
           <div className="card">
             <p role="alert">{error}</p>
@@ -712,7 +747,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                   <h2>{section.heading}</h2>
                   <p className="learner-section-time">
                     {Number.isFinite(section.startTime) && Number.isFinite(section.endTime)
-                      ? `${formatLessonTime(section.startTime)}–${formatLessonTime(section.endTime)}`
+                      ? `${formatLessonTime(section.startTime)} to ${formatLessonTime(section.endTime)}`
                       : "Video timing unavailable"}
                   </p>
                   <p>{section.content}</p>
@@ -724,42 +759,60 @@ function PublishedLessonPage({ currentPath, lessonId }) {
               </ul>
               <h2>Knowledge check</h2>
               <p role="status" aria-live="polite">
-                Score: {correctAnswerCount} / {content.quiz.length}
-                {" · "}
-                {answeredCount} of {content.quiz.length} answered
+                {quizResult
+                  ? `Score: ${quizResult.attempt.score} / ${quizResult.attempt.total} (${quizResult.attempt.percentage}%)`
+                  : `${answeredCount} of ${content.quiz.length} answered`}
+                {bestScore ? `. Your best score: ${bestScore.percentage}%` : ""}
               </p>
-              {content.quiz.map((question, index) => (
-                <section className="exercise" key={`${index}-${question.question}`}>
-                  <fieldset className="quiz-question">
-                    <legend>{question.question}</legend>
-                    <div className="quiz-choice-list">
-                      {question.options.map((option, optionIndex) => (
-                        <label className="quiz-choice" key={`${option}-${optionIndex}`}>
-                          <input
-                            type="checkbox"
-                            name={`quiz-question-${index}`}
-                            checked={quizAnswers[index] === optionIndex}
-                            onChange={() => chooseQuizAnswer(index, optionIndex)}
-                          />
-                          <span>{option}</span>
-                        </label>
+              <form onSubmit={submitQuiz} data-lesson-quiz>
+                {content.quiz.map((question, index) => {
+                  const result = quizResult?.results?.[index];
+                  return (
+                    <section className="exercise" key={`${index}-${question.question}`}>
+                      <fieldset className="quiz-question" disabled={Boolean(quizResult)}>
+                        <legend>{question.question}</legend>
+                        <div className="quiz-choice-list">
+                          {question.options.map((option, optionIndex) => (
+                            <label className="quiz-choice" key={`${option}-${optionIndex}`}>
+                              <input
+                                type="radio"
+                                name={`quiz-question-${index}`}
+                                checked={quizAnswers[index] === optionIndex}
+                                onChange={() => chooseQuizAnswer(index, optionIndex)}
+                              />
+                              <span>{option}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                      {result && (result.correct ? (
+                        <p className="quiz-feedback quiz-feedback--correct">
+                          Correct. {result.explanation}
+                        </p>
+                      ) : (
+                        <p className="quiz-feedback">
+                          Not quite. The correct answer is {question.options[result.correctAnswerIndex]}.
+                          {" "}{result.explanation}
+                        </p>
                       ))}
-                    </div>
-                  </fieldset>
-                  {quizAnswers[index] !== undefined && (
-                    quizAnswers[index] === question.correctAnswerIndex ? (
-                      <p className="quiz-feedback quiz-feedback--correct" role="status">
-                        Correct answer: {question.options[question.correctAnswerIndex]}.
-                        {" "}{question.explanation}
-                      </p>
-                    ) : (
-                      <p className="quiz-feedback" role="status">
-                        Not quite. Try another option.
-                      </p>
-                    )
-                  )}
-                </section>
-              ))}
+                    </section>
+                  );
+                })}
+                {quizError && <p className="quiz-feedback" role="alert">{quizError}</p>}
+                {quizResult ? (
+                  <button className="btn btn-secondary" type="button" onClick={retakeQuiz}>
+                    Try again
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-primary"
+                    type="submit"
+                    disabled={submitting || answeredCount === 0}
+                  >
+                    {submitting ? "Checking answers..." : "Submit answers"}
+                  </button>
+                )}
+              </form>
               <div className="lesson-actions">
                 {lesson.previousLesson ? (
                   <Link
@@ -922,7 +975,7 @@ export function AssessmentPage({ currentPath }) {
         </div>
 
         <section className="card assessment-card" data-assessment>
-          {loading && <p role="status">Loading assessment…</p>}
+          {loading && <p role="status">Loading assessment...</p>}
           {error && <p role="alert">{error}</p>}
           {!loading && !error && currentQuestion && (
             <>

@@ -34,7 +34,10 @@ test("sends transcript to Gemini with a structured lesson schema and validates i
     });
   });
 
-  const generated = await provider.generateLesson([{ start: 0, end: 2, text: "Check links." }]);
+  const generated = await provider.generateLesson([{ start: 0, end: 2, text: "Check links." }], {
+    lessonTitle: "Safe browsing",
+    instructorDescription: "Learners use shared phones.",
+  });
 
   assert.deepEqual(generated, lesson);
   assert.equal(request.options.headers["x-goog-api-key"], "test-secret");
@@ -43,6 +46,10 @@ test("sends transcript to Gemini with a structured lesson schema and validates i
   assert.equal(body.generationConfig.responseMimeType, "application/json");
   assert.equal(body.generationConfig.responseSchema.properties.quiz.type, "ARRAY");
   assert.match(body.systemInstruction.parts[0].text, /startTime and endTime/);
+  assert.match(body.systemInstruction.parts[0].text, /instructor's lesson title and description/);
+  const supplied = JSON.parse(body.contents[0].parts[0].text);
+  assert.equal(supplied.context.lessonTitle, "Safe browsing");
+  assert.equal(supplied.context.instructorDescription, "Learners use shared phones.");
   assert.deepEqual(
     body.generationConfig.responseSchema.properties.sections.items.required,
     ["heading", "content", "startTime", "endTime"],

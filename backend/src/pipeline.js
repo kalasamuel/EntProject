@@ -67,6 +67,8 @@ export function createLessonPipeline({
           currentStage = "generating";
           await db.setStatus(lessonId, currentStage);
           englishLesson = await generator.generateLesson(englishSegments, {
+            lessonTitle: lesson.title || "",
+            instructorDescription: lesson.description || "",
             courseTitle: lesson.course_title || "",
             moduleTitle: lesson.module_title || "",
             learningObjectives: lesson.course_objectives || lesson.module_objectives || [],

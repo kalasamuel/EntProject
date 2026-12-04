@@ -42,7 +42,7 @@ describe("learner published lessons", () => {
   });
 
   it("loads the selected lesson and switches its language", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+    const lessonResponse = jsonResponse({
       lesson: {
         id: "lesson-2",
         title: "Safe browsing",
@@ -62,8 +62,6 @@ describe("learner published lessons", () => {
             quiz: [{
               question: "What should you check?",
               options: ["The link", "Nothing"],
-              correctAnswerIndex: 0,
-              explanation: "Check unexpected links.",
             }],
           },
           lg: {
@@ -79,13 +77,23 @@ describe("learner published lessons", () => {
             quiz: [{
               question: "Kiki ky'olina okukebera?",
               options: ["Enyunzi", "Tewali"],
-              correctAnswerIndex: 0,
-              explanation: "Kebera enyunzi eziteeberezebwa.",
             }],
           },
         },
+        quiz: { bestScore: null, attemptCount: 0 },
       },
-    }));
+    });
+    const quizResponse = jsonResponse({
+      attempt: { score: 0, total: 1, percentage: 0 },
+      results: [{ answer: 1, correct: false, correctAnswerIndex: 0, explanation: "Check unexpected links." }],
+      bestScore: { percentage: 0 },
+      attemptCount: 1,
+    }, 201);
+    const fetchMock = vi.fn(async (path, options = {}) => {
+      if (path === "/api/learner/lessons/lesson-2") return lessonResponse;
+      if (path === "/api/learner/lessons/lesson-2/quiz-attempts" && options.method === "POST") return quizResponse;
+      return jsonResponse({ error: "Not found" }, 404);
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     render(
@@ -108,18 +116,20 @@ describe("learner published lessons", () => {
     fireEvent.click(screen.getByRole("button", { name: /Check the link/ }));
     expect(video.currentTime).toBe(5);
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Nothing" }));
-    expect(screen.getByText("Not quite. Try another option.")).toBeInTheDocument();
-    expect(screen.getByText(/Score: 0 \/ 1/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: "The link" }));
-    expect(screen.getByText(/Correct answer: The link/)).toBeInTheDocument();
-    expect(screen.getByText(/Score: 1 \/ 1/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Nothing" }));
+    expect(screen.getByText("1 of 1 answered")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Submit answers" }));
+    expect(await screen.findByText(/Score: 0 \/ 1 \(0%\)/)).toBeInTheDocument();
+    expect(screen.getByText(/The correct answer is The link/)).toBeInTheDocument();
+    const [, quizOptions] = fetchMock.mock.calls
+      .find(([path]) => path === "/api/learner/lessons/lesson-2/quiz-attempts");
+    expect(JSON.parse(quizOptions.body)).toEqual({ answers: [1], language: "en" });
 
     fireEvent.change(screen.getByRole("combobox", { name: "Lesson language" }), {
       target: { value: "lg" },
     });
     expect(screen.getByRole("heading", { name: "Okwekuuma ku mutimbagano" }))
       .toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith("/api/learner/lessons/lesson-2", { credentials: "include" });
+    expect(fetchMock.mock.calls.map(([path]) => path)).toContain("/api/learner/lessons/lesson-2");
   });
 });

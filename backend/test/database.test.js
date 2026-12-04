@@ -1,54 +1,49 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import Database from "better-sqlite3";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createDatabase } from "../src/database.js";
+import { createPostgresDatabase } from "../src/postgres-database.js";
+import { testOnBackends } from "./helpers/backend.js";
 
-test("adds progress columns to an existing lesson database", (t) => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edtech-progress-migration-"));
-  const databasePath = path.join(dataDir, "lessons.sqlite");
-  const legacyConnection = new Database(databasePath);
-  legacyConnection.exec(`
-    CREATE TABLE lessons (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      description TEXT NOT NULL DEFAULT '',
-      course_id TEXT NOT NULL DEFAULT '',
-      video_path TEXT NOT NULL,
-      status TEXT NOT NULL,
-      content_json TEXT,
-      transcript_json TEXT,
-      subtitles_json TEXT,
-      error TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    INSERT INTO lessons
-      (id, title, video_path, status, created_at, updated_at)
-    VALUES ('legacy-lesson', 'Existing lesson', 'video.mp4', 'transcribing', '2026-01-01', '2026-01-01');
-  `);
-  legacyConnection.close();
+testOnBackends("lesson store tracks status, progress and failed stage", async (t, { pool, backend }) => {
+  const db = backend === "sqlite" ? createDatabase(pool) : createPostgresDatabase(pool);
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edtech-lesson-store-"));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const videoPath = path.join(dataDir, "lesson.mp4");
+  fs.writeFileSync(videoPath, Buffer.from("00000018667479706d703432", "hex"));
 
-  const db = createDatabase(databasePath);
-  t.after(() => {
-    db.close();
-    fs.rmSync(dataDir, { recursive: true, force: true });
+  const course = await pool.query(
+    "INSERT INTO courses (title, ownership_type) VALUES ('Store course', 'platform') RETURNING id",
+  );
+  const module = await pool.query(
+    "INSERT INTO modules (course_id, title, position) VALUES ($1, 'Store module', 0) RETURNING id",
+    [course.rows[0].id],
+  );
+
+  const id = crypto.randomUUID();
+  const created = await db.createLesson({
+    id,
+    title: "Stored lesson",
+    description: "Lesson description",
+    moduleId: module.rows[0].id,
+    videoPath,
+    createdAt: new Date().toISOString(),
   });
+  assert.equal(created.status, "queued");
+  assert.equal(created.course_id, course.rows[0].id);
 
-  const lesson = db.getLesson("legacy-lesson");
+  const lesson = await db.getLesson(id);
   assert.equal(lesson.progress, 0);
-  assert.equal(lesson.progress_message, "");
-  assert.equal(lesson.failed_stage, null);
+  assert.equal(lesson.video_path, videoPath);
+  assert.deepEqual((await db.listQueuedLessons()).map((row) => row.id), [id]);
 
-  db.setProgress("legacy-lesson", 25, "Transcribing audio");
-  assert.equal(db.getLesson("legacy-lesson").progress, 25);
+  await db.setProgress(id, 25, "Transcribing audio");
+  assert.equal((await db.getLesson(id)).progress, 25);
 
-  db.setStatus("legacy-lesson", "failed", "Gemini busy", "generating");
-  assert.equal(db.getLesson("legacy-lesson").failed_stage, "generating");
-  db.setStatus("legacy-lesson", "queued");
-  assert.equal(db.getLesson("legacy-lesson").failed_stage, "generating");
-  db.setStatus("legacy-lesson", "generating");
-  assert.equal(db.getLesson("legacy-lesson").failed_stage, null);
+  await db.setStatus(id, "failed", "Gemini busy", "generating");
+  assert.equal((await db.getLesson(id)).failed_stage, "generating");
+  await db.setStatus(id, "queued");
+  assert.equal((await db.getLesson(id)).failed_stage, "generating");
 });

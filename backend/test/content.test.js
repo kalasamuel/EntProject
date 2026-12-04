@@ -4,9 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import pg from "pg";
 import bcrypt from "bcryptjs";
-import { createBackend } from "../src/server.js";
+import { testOnBackends } from "./helpers/backend.js";
 
 function cookieHeader(response) {
   const cookies = response.headers.getSetCookie?.() || [];
@@ -15,9 +14,7 @@ function cookieHeader(response) {
   return cookie ? cookie.split(";")[0] : "";
 }
 
-test("platform administrator creates course, module, lesson, translation and version", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-  t.after(() => pool.end());
+testOnBackends("platform administrator creates course, module, lesson, translation and version", async (t, { pool, startBackend }) => {
   const suffix = crypto.randomUUID();
   const email = `phase17-${suffix}@example.test`;
   const passwordHash = await bcrypt.hash("Phase17Password123!", 12);
@@ -40,24 +37,17 @@ test("platform administrator creates course, module, lesson, translation and ver
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edtech-content-"));
   const config = {
     nodeEnv:"test",
-    databaseUrl:process.env.DATABASE_URL,
     dataDir,
     uploadsDir:path.join(dataDir,"uploads"),
-    databasePath:path.join(dataDir,"lessons.sqlite"),
+    databasePath:path.join(dataDir,"edtech.sqlite"),
     frontendOrigin:"http://127.0.0.1:5173",
-    instructorApiToken:"content-local-token-123",
     maxVideoBytes:1024*1024,
     maxProcessingChars:100000,
     geminiApiKey:"",
     googleTranslateApiKey:"",
     emailDeliveryMode:"local",
   };
-  const { app, db } = createBackend(config);
-  const server = app.listen(0,"127.0.0.1");
-  await new Promise((resolve)=>server.once("listening",resolve));
-  t.after(()=>server.close());
-  t.after(()=>db.close());
-  const baseUrl=`http://127.0.0.1:${server.address().port}`;
+  const { app, db, baseUrl } = await startBackend(config);
   const login=await fetch(`${baseUrl}/api/v1/auth/sessions`,{
     method:"POST",
     headers:{"Content-Type":"application/json"},
@@ -71,7 +61,7 @@ test("platform administrator creates course, module, lesson, translation and ver
   const courseResponse=await fetch(`${baseUrl}/api/v1/courses`,{
     method:"POST",headers,
     body:JSON.stringify({
-      title:"Digital Foundations",
+      title:"Digital Foundations Pilot",
       description:"Platform digital literacy course",
       learningObjectives:["Recognise computer parts","Browse safely"],
       category:"Digital literacy",
@@ -135,6 +125,38 @@ test("platform administrator creates course, module, lesson, translation and ver
     }),
   });
   assert.equal(translationResponse.status,201);
+
+  const contentResponse=await fetch(`${baseUrl}/api/v1/courses/${course.id}/content`,{headers});
+  assert.equal(contentResponse.status,200);
+  const contentPayload=await contentResponse.json();
+  const contentModule=contentPayload.modules.find((item)=>item.module_id===moduleRow.id);
+  assert.deepEqual(contentModule.lessons.map((item)=>item.id),[lesson.id]);
+
+  const translationList=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/translations`,{headers});
+  assert.equal(translationList.status,200);
+  assert.ok((await translationList.json()).translations.some((item)=>item.language==="lg"));
+  const translationEdit=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/translations/lg`,{
+    method:"PATCH",headers,
+    body:JSON.stringify({content:{title:"Enyanjula ku kompyuta"},status:"draft"}),
+  });
+  assert.equal(translationEdit.status,200);
+  assert.equal((await translationEdit.json()).translation.content_json.title,"Enyanjula ku kompyuta");
+
+  const mediaResponse=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/media`,{
+    method:"POST",headers,
+    body:JSON.stringify({storageKey:`lessons/${lesson.id}/handout.pdf`,role:"download",contentType:"application/pdf",sizeBytes:1024}),
+  });
+  assert.equal(mediaResponse.status,201);
+
+  const licenseResponse=await fetch(`${baseUrl}/api/v1/courses/${course.id}/licenses/${org.rows[0].id}`,{
+    method:"PUT",headers,body:JSON.stringify({status:"active"}),
+  });
+  assert.equal(licenseResponse.status,200);
+  const licenses=await fetch(`${baseUrl}/api/v1/courses/${course.id}/licenses`,{headers});
+  assert.deepEqual((await licenses.json()).licenses.map((item)=>item.organisation_id),[org.rows[0].id]);
+
+  const unpublishDraft=await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}/unpublish`,{method:"POST",headers,body:"{}"});
+  assert.equal(unpublishDraft.status,409);
 
   const versions=await pool.query(
     "SELECT count(*)::int AS count FROM lesson_versions WHERE lesson_id=$1",

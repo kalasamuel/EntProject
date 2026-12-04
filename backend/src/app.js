@@ -4,6 +4,22 @@ import path from "node:path";
 import express from "express";
 import multer from "multer";
 import { validateLessonContent } from "./lesson-content.js";
+import { createPlans } from "./plans.js";
+import { createBillingProvider } from "./billing.js";
+import { registerOrganisationRoutes } from "./routes/organisations.js";
+import { registerInvitationRoutes } from "./routes/invitations.js";
+import { createInvitations } from "./invitations.js";
+import { classInvitationAcceptHook, registerClassRoutes } from "./routes/classes.js";
+import { registerLearnerLessonRoutes } from "./routes/learner-lessons.js";
+import { registerSessionRoutes } from "./routes/session.js";
+import { registerLessonReviewRoutes } from "./routes/lesson-review.js";
+import { canOpenLesson, createQuizAttempts, hideQuizAnswers } from "./learner-lessons.js";
+import {
+  canTeachLesson,
+  listTeachingModules,
+  isPlatformAdminSession,
+  teachingOrganisationIds,
+} from "./class-lessons.js";
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".webm"]);
 function hasSupportedVideoSignature(filePath) {
@@ -20,19 +36,6 @@ function safeLesson(lesson) {
   delete publicFields.video_path;
   delete publicFields.course_id;
   return publicFields;
-}
-
-function bearerTokenMatches(header, expected) {
-  if (typeof header !== "string" || !header.startsWith("Bearer ")) {
-    return false;
-  }
-  const supplied = Buffer.from(header.slice(7));
-  const actual = Buffer.from(expected);
-  return supplied.length === actual.length && crypto.timingSafeEqual(supplied, actual);
-}
-
-function hashForInvite(value) {
-  return crypto.createHash("sha256").update(value).digest("hex");
 }
 
 function cleanText(value, maxLength) {
@@ -81,14 +84,13 @@ function uploadMiddleware(config) {
 }
 
 export function createApp({ config, db, queue, auth, email }) {
+  if (!auth) {
+    throw new Error("createApp requires an auth service.");
+  }
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const app = express();
   const parseUpload = uploadMiddleware(config);
   const requireSession = async (request, response) => {
-    if (!auth) {
-      response.status(401).json({ error: "PostgreSQL authentication is required." });
-      return null;
-    }
     if (!auth.csrfSafe(request) && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
       response.status(403).json({ error: "CSRF validation failed." });
       return null;
@@ -157,46 +159,44 @@ export function createApp({ config, db, queue, auth, email }) {
   app.use(rateLimit);
 
   const requireInstructor = async (request, response, next) => {
-    if (auth) {
-      try {
-        if (!auth.csrfSafe(request)) {
-          response.status(403).json({ error: "CSRF validation failed." });
-          return;
-        }
-        const session = await auth.requireMembership(request);
-        if (!session) {
-          response.status(401).json({ error: "Authentication is required." });
-          return;
-        }
-        const authorised = session.memberships.some((membership) =>
-          ["instructor", "organisation_admin", "platform_admin"].includes(membership.role),
-        );
-        if (!authorised) {
-          response.status(403).json({ error: "Instructor access is required." });
-          return;
-        }
-        request.auth = session;
-        next();
-        return;
-      } catch (error) {
-        next(error);
+    try {
+      if (!auth.csrfSafe(request)) {
+        response.status(403).json({ error: "CSRF validation failed." });
         return;
       }
+      const session = await auth.requireMembership(request);
+      if (!session) {
+        response.status(401).json({ error: "Authentication is required." });
+        return;
+      }
+      const authorised = session.memberships.some((membership) =>
+        ["instructor", "organisation_admin", "platform_admin"].includes(membership.role),
+      );
+      if (!authorised) {
+        response.status(403).json({ error: "Instructor access is required." });
+        return;
+      }
+      request.auth = session;
+      next();
+    } catch (error) {
+      next(error);
     }
-    if (config.nodeEnv === "production") {
-      response.status(401).json({ error: "Production authentication is required." });
-      return;
-    }
-    if (!bearerTokenMatches(request.headers.authorization, config.instructorApiToken)) {
-      response.status(401).json({ error: "Instructor authorization is required." });
-      return;
-    }
-    next();
   };
 
   app.get("/api/health", (_request, response) => {
     response.json({ status: "ok" });
   });
+
+  const plans = createPlans(db.pool);
+  const billing = createBillingProvider(config);
+  registerSessionRoutes(app, { auth });
+  registerOrganisationRoutes(app, { db, auth, plans, billing });
+  const invitations = createInvitations({ pool: db.pool, email, config, plans });
+  registerInvitationRoutes(app, { db, auth, invitations, acceptHooks: [classInvitationAcceptHook] });
+  const quizAttempts = createQuizAttempts(db.pool);
+  registerClassRoutes(app, { db, auth, plans, invitations, quizAttempts });
+  registerLearnerLessonRoutes(app, { db, auth, quizAttempts });
+  registerLessonReviewRoutes(app, { db, auth });
 
   if (auth) {
     app.post("/api/v1/auth/register", async (request, response, next) => {
@@ -209,81 +209,6 @@ export function createApp({ config, db, queue, auth, email }) {
             name: user.display_name,
             email: user.email,
           },
-        });
-      } catch (error) {
-        if (error.status) {
-          response.status(error.status).json({ error: error.message, code: error.code });
-          return;
-        }
-        next(error);
-      }
-    });
-
-    app.post("/api/v1/memberships/invitations/accept", async (request, response, next) => {
-      try {
-        const token = typeof request.body?.token === "string" ? request.body.token : "";
-        if (token.length < 32) {
-          response.status(400).json({ error: "A valid invitation token is required." });
-          return;
-        }
-        const invitation = await db.pool.query(`
-          SELECT i.*,r.name AS role
-          FROM organisation_invitations i
-          JOIN roles r ON r.id=i.role_id
-          WHERE i.token_hash=$1
-            AND i.accepted_at IS NULL
-            AND i.expires_at > now()
-          LIMIT 1
-        `, [hashForInvite(token)]);
-        if (!invitation.rows.length) {
-          response.status(400).json({ error: "Invitation is invalid or expired." });
-          return;
-        }
-        const row = invitation.rows[0];
-        let user = await db.pool.query("SELECT id,email,display_name FROM users WHERE email=$1", [row.email]);
-        if (!user.rows.length) {
-          const created = await auth.register({
-            name: request.body?.name,
-            email: row.email,
-            password: request.body?.password,
-            termsAccepted: request.body?.termsAccepted === true,
-            privacyAccepted: request.body?.privacyAccepted === true,
-          });
-          user = await db.pool.query("SELECT id,email,display_name FROM users WHERE id=$1", [created.id]);
-        }
-        const client = await db.pool.connect();
-        try {
-          await client.query("BEGIN");
-          await client.query(`
-            INSERT INTO organisation_memberships
-              (organisation_id,user_id,role_id,status,invitation_id,activated_at)
-            SELECT $1,$2,$3,'active',$4,now()
-            ON CONFLICT (organisation_id,user_id) DO UPDATE SET
-              role_id=EXCLUDED.role_id,
-              status='active',
-              invitation_id=EXCLUDED.invitation_id,
-              activated_at=COALESCE(organisation_memberships.activated_at,now()),
-              removed_at=NULL,
-              suspended_at=NULL
-          `, [row.organisation_id, user.rows[0].id, row.role_id, row.id]);
-          await client.query(
-            "UPDATE organisation_invitations SET accepted_at=now(),accepted_by=$2 WHERE id=$1",
-            [row.id, user.rows[0].id],
-          );
-          await client.query("COMMIT");
-        } catch (error) {
-          await client.query("ROLLBACK");
-          throw error;
-        } finally {
-          client.release();
-        }
-        await auth.requestEmailVerification(user.rows[0].id);
-        response.status(201).json({
-          membership: {
-            organisationId: row.organisation_id,
-            role: row.role,
-          },
-          user: { id: user.rows[0].id, email: user.rows[0].email, name: user.rows[0].display_name },
         });
       } catch (error) {
         if (error.status) {
@@ -532,82 +457,6 @@ export function createApp({ config, db, queue, auth, email }) {
       }
     });
 
-    app.post("/api/v1/memberships", async (request, response, next) => {
-      try {
-        if (!auth.csrfSafe(request)) {
-          response.status(403).json({ error: "CSRF validation failed." });
-          return;
-        }
-        const session = await auth.requireMembership(request);
-        if (!session) {
-          response.status(401).json({ error: "Authentication is required." });
-          return;
-        }
-        const organisationId = request.body?.organisationId;
-        const allowed = session.memberships.some((membership) =>
-          membership.organisation_id === organisationId
-          && ["organisation_admin", "platform_admin"].includes(membership.role),
-        );
-        if (!allowed) {
-          await db.pool.query(`
-            INSERT INTO audit_logs
-              (organisation_id, actor_id, action, resource_type, metadata_json)
-            VALUES ($1, $2, 'membership.create.denied', 'organisation_membership', '{}'::jsonb)
-          `, [organisationId || null, session.user_id]);
-          response.status(403).json({ error: "Organisation administrator access is required." });
-          return;
-        }
-        const email = typeof request.body?.email === "string"
-          ? request.body.email.trim().toLowerCase()
-          : "";
-        const roleName = request.body?.role;
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          response.status(400).json({ error: "A valid email address is required." });
-          return;
-        }
-        if (!["learner", "instructor", "organisation_admin"].includes(roleName)) {
-          response.status(400).json({ error: "Invalid membership role." });
-          return;
-        }
-        const rawInvitationToken = crypto.randomBytes(32).toString("base64url");
-        const result = await db.pool.query(`
-          WITH role AS (
-            SELECT id FROM roles WHERE name=$2
-          )
-          INSERT INTO organisation_invitations
-            (organisation_id, email, role_id, token_hash, expires_at, invited_by)
-          SELECT $1, $3, role.id, $4, now() + interval '7 days', $5
-          FROM role
-          ON CONFLICT (organisation_id, email) DO UPDATE SET
-            token_hash=EXCLUDED.token_hash,
-            expires_at=EXCLUDED.expires_at,
-            invited_by=EXCLUDED.invited_by,
-            resent_at=now()
-          RETURNING id, email, expires_at
-        `, [organisationId, roleName, email, hashForInvite(rawInvitationToken), session.user_id]);
-        await email.send({
-          to: email,
-          subject: "Invitation to join EdTech",
-          text: `Use this organisation invitation token within 7 days: ${rawInvitationToken}`,
-        });
-        await db.pool.query(`
-          INSERT INTO audit_logs
-            (organisation_id, actor_id, action, resource_type, resource_id, metadata_json)
-          VALUES ($1, $2, 'membership.invited', 'organisation_invitation', $3, $4::jsonb)
-        `, [organisationId, session.user_id, result.rows[0].id, JSON.stringify({ email, role: roleName })]);
-        response.status(202).json({
-          invitationId: result.rows[0].id,
-          email: result.rows[0].email,
-          expiresAt: result.rows[0].expires_at,
-          delivery: config.nodeEnv === "production"
-            ? { mode: "delivery-adapter" }
-            : { mode: "development", token: rawInvitationToken },
-        });
-      } catch (error) {
-        next(error);
-      }
-    });
-
     const requireSession = async (request, response) => {
       if (!auth.csrfSafe(request) && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
         response.status(403).json({ error: "CSRF validation failed." });
@@ -799,8 +648,8 @@ export function createApp({ config, db, queue, auth, email }) {
         `, [organisationId, JSON.stringify(settings)]);
         await db.pool.query(`
           INSERT INTO audit_logs (organisation_id,actor_id,action,resource_type,resource_id)
-          VALUES ($1,$2,'organisation.settings.updated','organisation',$1)
-        `, [organisationId, session.user_id]);
+          VALUES ($1,$2,'organisation.settings.updated','organisation',$3)
+        `, [organisationId, session.user_id, organisationId]);
         response.json({ settings: result.rows[0].settings_json });
       } catch (error) {
         next(error);
@@ -888,14 +737,10 @@ export function createApp({ config, db, queue, auth, email }) {
                  cp.progress AS course_progress,cp.status AS course_progress_status,
                  cp.completed_at AS course_completed_at
           FROM enrolments e
-          LEFT JOIN LATERAL (
-            SELECT pc.course_id
-            FROM programme_courses pc
-            WHERE pc.programme_id=e.programme_id
-            ORDER BY pc.position
-            LIMIT 1
-          ) pc ON true
-          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,pc.course_id)
+          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,(
+            SELECT pc.course_id FROM programme_courses pc
+            WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
+          ))
           LEFT JOIN course_progress cp
             ON cp.learner_id=e.learner_id AND cp.course_id=c.id
           WHERE e.learner_id=$1 AND e.status='active'
@@ -989,11 +834,10 @@ export function createApp({ config, db, queue, auth, email }) {
             SELECT c.id,c.title,cp.progress,cp.status,cp.completed_at,
                    count(lp.lesson_id) FILTER (WHERE lp.status='completed')::int AS completed_lesson_count
             FROM enrolments e
-            LEFT JOIN LATERAL (
-              SELECT pc.course_id FROM programme_courses pc
-              WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
-            ) pc ON true
-            JOIN courses c ON c.id=COALESCE(e.course_id,pc.course_id)
+            JOIN courses c ON c.id=COALESCE(e.course_id,(
+            SELECT pc.course_id FROM programme_courses pc
+            WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
+          ))
             LEFT JOIN course_progress cp ON cp.course_id=c.id AND cp.learner_id=$1
             LEFT JOIN modules m ON m.course_id=c.id
             LEFT JOIN lesson_progress lp ON lp.lesson_id IN (
@@ -1073,10 +917,10 @@ export function createApp({ config, db, queue, auth, email }) {
           FROM lessons l
           LEFT JOIN modules m ON m.id=l.module_id
           LEFT JOIN courses c ON c.id=m.course_id
-          LEFT JOIN LATERAL (
-            SELECT status FROM lesson_versions
+          LEFT JOIN lesson_versions lv ON lv.id=(
+            SELECT id FROM lesson_versions
             WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
-          ) lv ON true
+          )
           WHERE l.id=$1
         `, [request.params.lessonId]);
         if (!lesson.rows.length || lesson.rows[0].status !== "published") {
@@ -1848,6 +1692,10 @@ export function createApp({ config, db, queue, auth, email }) {
         `, [ownershipType === "organisation" ? organisationId : null, session.user_id, result.rows[0].id]);
         response.status(201).json({ course: result.rows[0] });
       } catch (error) {
+        if (error.code === "23505") {
+          response.status(409).json({ error: "A platform course with this title already exists.", code: "COURSE_EXISTS" });
+          return;
+        }
         next(error);
       }
     });
@@ -2706,6 +2554,10 @@ export function createApp({ config, db, queue, auth, email }) {
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
+          await client.query(
+            "UPDATE lesson_versions SET status='archived' WHERE lesson_id=$1 AND status='published' AND id<>$2",
+            [row.id, current.id],
+          );
           await client.query(`
             UPDATE lesson_versions
             SET status='published',publisher_id=$2,published_at=now()
@@ -2753,10 +2605,10 @@ export function createApp({ config, db, queue, auth, email }) {
               FROM lessons l
               LEFT JOIN modules m ON m.id=l.module_id
               LEFT JOIN courses c ON c.id=m.course_id
-              LEFT JOIN LATERAL (
-                SELECT * FROM lesson_versions
+              LEFT JOIN lesson_versions lv ON lv.id=(
+                SELECT id FROM lesson_versions
                 WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
-              ) lv ON true
+              )
               ORDER BY l.updated_at DESC
             `)
           : await db.pool.query(`
@@ -2771,10 +2623,10 @@ export function createApp({ config, db, queue, auth, email }) {
               JOIN organisation_memberships om
                 ON om.organisation_id=c.organisation_id
                AND om.user_id=$1 AND om.status='active'
-              LEFT JOIN LATERAL (
-                SELECT * FROM lesson_versions
+              LEFT JOIN lesson_versions lv ON lv.id=(
+                SELECT id FROM lesson_versions
                 WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
-              ) lv ON true
+              )
               ORDER BY l.updated_at DESC
             `, [session.user_id]);
         response.json({ lessons: result.rows });
@@ -2990,11 +2842,11 @@ export function createApp({ config, db, queue, auth, email }) {
           SELECT a.id,a.title,a.course_id,a.module_id,a.status,a.pass_mark,
                  av.version,av.status AS version_status
           FROM assessments a
-          LEFT JOIN LATERAL (
-            SELECT * FROM assessment_versions
+          LEFT JOIN assessment_versions av ON av.id=(
+            SELECT id FROM assessment_versions
             WHERE assessment_id=a.id AND status='published'
             ORDER BY version DESC LIMIT 1
-          ) av ON true
+          )
           WHERE a.status='published'
             AND (
               $1=true
@@ -3031,12 +2883,12 @@ export function createApp({ config, db, queue, auth, email }) {
           SELECT a.*,av.id AS version_id,av.version,av.status AS version_status,
                  av.pass_mark,av.attempt_limit,av.time_limit_minutes,av.eligibility_json
           FROM assessments a
-          LEFT JOIN LATERAL (
-            SELECT * FROM assessment_versions
+          LEFT JOIN assessment_versions av ON av.id=(
+            SELECT id FROM assessment_versions
             WHERE assessment_id=a.id
               AND status='published'
             ORDER BY version DESC LIMIT 1
-          ) av ON true
+          )
           WHERE a.id=$1
         `, [request.params.assessmentId]);
         if (!assessment.rows.length) {
@@ -3113,7 +2965,7 @@ export function createApp({ config, db, queue, auth, email }) {
             position: question.position,
             points: question.points,
             explanation: null,
-            options: question.options,
+            options: typeof question.options === "string" ? JSON.parse(question.options) : question.options,
           })),
         });
       } catch (error) {
@@ -3935,11 +3787,10 @@ export function createApp({ config, db, queue, auth, email }) {
                  c.title AS course_title,coalesce(cp.progress,0) AS progress
           FROM enrolments e
           JOIN users u ON u.id=e.learner_id
-          LEFT JOIN LATERAL (
+          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,(
             SELECT pc.course_id FROM programme_courses pc
             WHERE pc.programme_id=e.programme_id ORDER BY pc.position LIMIT 1
-          ) pc ON true
-          LEFT JOIN courses c ON c.id=COALESCE(e.course_id,pc.course_id)
+          ))
           LEFT JOIN course_progress cp ON cp.learner_id=e.learner_id AND cp.course_id=c.id
           WHERE e.organisation_id=$1
           ORDER BY u.display_name,c.title
@@ -4396,20 +4247,16 @@ export function createApp({ config, db, queue, auth, email }) {
           response.status(400).json({error:"lessonId is required."});
           return;
         }
-        const lesson=await db.pool.query(`
-          SELECT l.*,lv.id AS lesson_version_id,lv.version
-          FROM lessons l
-          LEFT JOIN LATERAL (
-            SELECT * FROM lesson_versions
-            WHERE lesson_id=l.id ORDER BY version DESC LIMIT 1
-          ) lv ON true
-          WHERE l.id=$1 AND l.status='published'
-        `,[lessonId]);
-        if(!lesson.rows.length) {
+        const published=await db.getPublishedLesson(lessonId);
+        if(!published || !await canOpenLesson(db.pool,session,published)) {
           response.status(404).json({error:"Approved published lesson not found."});
           return;
         }
-        const row=lesson.rows[0];
+        const version=await db.pool.query(
+          "SELECT version FROM lesson_versions WHERE id=$1",
+          [published.published_lesson_version_id],
+        );
+        const row={...published,version:version.rows[0]?.version,content:hideQuizAnswers(published.content)};
         const contentVersion=String(row.version||"0");
         const result=await db.pool.query(`
           INSERT INTO offline_content_packages
@@ -4681,13 +4528,19 @@ export function createApp({ config, db, queue, auth, email }) {
       }
 
       try {
+        const moduleId = metadata.moduleId;
+        if (!moduleId) {
+          fs.rmSync(request.file.path, { force: true });
+          response.status(400).json({ error: "Choose the module this lesson belongs to." });
+          return;
+        }
         if (auth) {
           const moduleResult = await db.pool.query(`
             SELECT m.id,m.course_id,c.ownership_type,c.organisation_id
             FROM modules m
             JOIN courses c ON c.id=m.course_id
             WHERE m.id=$1
-          `, [metadata.moduleId]);
+          `, [moduleId]);
           if (!moduleResult.rows.length) {
             fs.rmSync(request.file.path, { force: true });
             response.status(400).json({ error: "A valid course module is required." });
@@ -4725,7 +4578,8 @@ export function createApp({ config, db, queue, auth, email }) {
           title: metadata.title,
           description: metadata.description,
           courseId: metadata.courseId,
-          moduleId: metadata.moduleId,
+          moduleId,
+          createdBy: request.auth.user_id,
           videoPath: request.file.path,
           status: "queued",
           createdAt: now,
@@ -4740,9 +4594,19 @@ export function createApp({ config, db, queue, auth, email }) {
     });
   });
 
-  app.get("/api/instructor/lessons", requireInstructor, async (_request, response, next) => {
+  app.get("/api/instructor/modules", requireInstructor, async (request, response, next) => {
     try {
-      const lessons = await db.listLessons();
+      response.json({ modules: await listTeachingModules(db.pool, request.auth) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/instructor/lessons", requireInstructor, async (request, response, next) => {
+    try {
+      const lessons = await db.listLessons(isPlatformAdminSession(request.auth)
+        ? {}
+        : { organisationIds: teachingOrganisationIds(request.auth) });
       response.json({ lessons: lessons.map(safeLesson) });
     } catch (error) {
       next(error);
@@ -4752,7 +4616,7 @@ export function createApp({ config, db, queue, auth, email }) {
   app.get("/api/instructor/lessons/:id", requireInstructor, async (request, response, next) => {
     try {
     const lesson = await db.getLesson(request.params.id);
-    if (!lesson) {
+    if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
       return;
     }
@@ -4762,56 +4626,86 @@ export function createApp({ config, db, queue, auth, email }) {
     }
   });
 
+  const EDITABLE_STATUSES = ["processing_complete", "published", "unpublished"];
+
+  async function loadTeachableLesson(request, response) {
+    const lesson = await db.getLesson(request.params.id);
+    if (!lesson || !canTeachLesson(request.auth, lesson)) {
+      response.status(404).json({ error: "Lesson not found." });
+      return null;
+    }
+    return lesson;
+  }
+
   app.patch("/api/instructor/lessons/:id", requireInstructor, async (request, response, next) => {
     try {
-    const lesson = await db.getLesson(request.params.id);
-    if (!lesson) {
-      response.status(404).json({ error: "Lesson not found." });
-      return;
-    }
-
-    const body = request.body || {};
-    const title = body.title === undefined
-      ? lesson.title
-      : typeof body.title === "string" ? body.title.trim() : null;
-    const description = body.description === undefined
-      ? lesson.description
-      : typeof body.description === "string" ? body.description.trim() : null;
-    const content = body.content === undefined ? lesson.content : body.content;
-    const status = body.status === undefined ? lesson.status : body.status;
-
-    if (typeof title !== "string" || !title || title.length > 200
-        || typeof description !== "string" || description.length > 2000) {
-      response.status(400).json({ error: "Invalid title or description." });
-      return;
-    }
-    if (!["published", "unpublished"].includes(status)) {
-      response.status(400).json({ error: "Status must be published or unpublished." });
-      return;
-    }
-    if (!["published", "unpublished"].includes(lesson.status)) {
-      response.status(409).json({ error: "Lesson content can only be edited after processing completes." });
-      return;
-    }
-    if (body.content !== undefined) {
-      const contentError = validateBilingualContent(content);
-      if (contentError) {
-        response.status(400).json({ error: contentError });
+      const lesson = await loadTeachableLesson(request, response);
+      if (!lesson) return;
+      const body = request.body || {};
+      const title = body.title === undefined
+        ? lesson.title
+        : typeof body.title === "string" ? body.title.trim() : null;
+      const description = body.description === undefined
+        ? lesson.description
+        : typeof body.description === "string" ? body.description.trim() : null;
+      if (typeof title !== "string" || !title || title.length > 200
+          || typeof description !== "string" || description.length > 2000) {
+        response.status(400).json({ error: "Invalid title or description." });
         return;
       }
-    }
-    if (status === "published" && !lesson.content) {
-      response.status(409).json({ error: "A lesson cannot be published before processing completes." });
-      return;
-    }
+      if (body.status !== undefined) {
+        response.status(400).json({
+          error: "Lessons are published by an organisation admin after review. Submit the lesson for review instead.",
+        });
+        return;
+      }
+      if (!EDITABLE_STATUSES.includes(lesson.status)) {
+        response.status(409).json({ error: "Lesson content can only be edited after processing completes." });
+        return;
+      }
+      if (body.content !== undefined) {
+        const contentError = validateBilingualContent(body.content);
+        if (contentError) {
+          response.status(400).json({ error: contentError });
+          return;
+        }
+      }
 
-    try {
-      const updated = await db.updateLesson(lesson.id, { ...lesson, title, description, content, status });
+      const updated = await db.saveDraft(lesson.id, {
+        title,
+        description,
+        content: body.content,
+        userId: request.auth.user_id,
+      });
       response.json({ lesson: safeLesson(updated) });
     } catch (error) {
+      if (error.status) {
+        response.status(error.status).json({ error: error.message });
+        return;
+      }
       next(error);
     }
+  });
+
+  app.post("/api/instructor/lessons/:id/submit", requireInstructor, async (request, response, next) => {
+    try {
+      const lesson = await loadTeachableLesson(request, response);
+      if (!lesson) return;
+      if (!EDITABLE_STATUSES.includes(lesson.status)) {
+        response.status(409).json({ error: "A lesson cannot be reviewed before processing completes." });
+        return;
+      }
+      const contentError = validateBilingualContent(lesson.content);
+      if (contentError) {
+        response.status(409).json({ error: `The lesson is not ready for review: ${contentError}` });
+        return;
+      }
+      response.json({ lesson: safeLesson(await db.submitForReview(lesson.id)) });
     } catch (error) {
+      if (error.status) {
+        response.status(error.status).json({ error: error.message });
+        return;
+      }
       next(error);
     }
   });
@@ -4819,7 +4713,7 @@ export function createApp({ config, db, queue, auth, email }) {
   app.post("/api/instructor/lessons/:id/retry", requireInstructor, async (request, response, next) => {
     try {
     const lesson = await db.getLesson(request.params.id);
-    if (!lesson) {
+    if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
       return;
     }
@@ -4839,7 +4733,7 @@ export function createApp({ config, db, queue, auth, email }) {
   app.post("/api/instructor/lessons/:id/regenerate", requireInstructor, async (request, response, next) => {
     try {
     const lesson = await db.getLesson(request.params.id);
-    if (!lesson) {
+    if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
       return;
     }
@@ -4866,253 +4760,6 @@ export function createApp({ config, db, queue, auth, email }) {
     }
   });
 
-  app.get("/api/learner/lessons/:id", async (request, response, next) => {
-    try {
-    const lesson = await db.getPublishedLesson(request.params.id);
-    if (!lesson || lesson.status !== "published") {
-      response.status(404).json({ error: "Published lesson not found." });
-      return;
-    }
-    if (auth) {
-      const session = await auth.requireMembership(request);
-      if (!session) {
-        response.status(401).json({ error: "Authentication is required." });
-        return;
-      }
-      if (db.pool) {
-        const access = await db.pool.query(`
-          SELECT c.id,c.ownership_type,c.organisation_id
-          FROM lessons l
-          LEFT JOIN modules m ON m.id=l.module_id
-          LEFT JOIN courses c ON c.id=m.course_id
-          WHERE l.id=$1
-        `, [lesson.id]);
-        const course = access.rows[0];
-        if (course?.ownership_type === "organisation") {
-          const enrolled = await db.pool.query(`
-            SELECT 1 FROM enrolments
-            WHERE learner_id=$1 AND organisation_id=$2
-              AND status='active'
-              AND (course_id=$3 OR cohort_id IS NOT NULL)
-            LIMIT 1
-          `, [session.user_id,course.organisation_id,course.id]);
-          if (!enrolled.rows.length) {
-            response.status(403).json({ error: "Subtitle access is not included in an active enrolment." });
-            return;
-          }
-        }
-      }
-      if (db.pool) {
-        const access = await db.pool.query(`
-          SELECT c.id,c.ownership_type,c.organisation_id
-          FROM lessons l
-          LEFT JOIN modules m ON m.id=l.module_id
-          LEFT JOIN courses c ON c.id=m.course_id
-          WHERE l.id=$1
-        `, [lesson.id]);
-        const course = access.rows[0];
-        if (course?.ownership_type === "organisation") {
-          const enrolled = await db.pool.query(`
-            SELECT 1 FROM enrolments
-            WHERE learner_id=$1 AND organisation_id=$2
-              AND status='active'
-              AND (course_id=$3 OR cohort_id IS NOT NULL)
-            LIMIT 1
-          `, [session.user_id,course.organisation_id,course.id]);
-          if (!enrolled.rows.length) {
-            response.status(403).json({ error: "Lesson media is not included in an active enrolment." });
-            return;
-          }
-        }
-      }
-      if (db.pool) {
-        const access = await db.pool.query(`
-          SELECT c.id,c.ownership_type,c.organisation_id
-          FROM lessons l
-          LEFT JOIN modules m ON m.id=l.module_id
-          LEFT JOIN courses c ON c.id=m.course_id
-          WHERE l.id=$1
-        `, [lesson.id]);
-        const course = access.rows[0];
-        if (course?.ownership_type === "organisation") {
-          const enrolled = await db.pool.query(`
-            SELECT 1 FROM enrolments
-            WHERE learner_id=$1 AND organisation_id=$2
-              AND status='active'
-              AND (course_id=$3 OR cohort_id IS NOT NULL)
-            LIMIT 1
-          `, [session.user_id,course.organisation_id,course.id]);
-          if (!enrolled.rows.length) {
-            response.status(403).json({ error: "Lesson is not included in an active enrolment." });
-            return;
-          }
-        }
-      }
-    }
-    let previousLesson = null;
-    let nextLesson = null;
-    if (db.pool) {
-      const siblings = await db.pool.query(`
-        SELECT l.id,l.title,l.position
-        FROM lessons l
-        JOIN modules m ON m.id=l.module_id
-        JOIN lessons current_lesson ON current_lesson.id=$1
-        WHERE l.module_id=current_lesson.module_id
-          AND l.status='published'
-          AND l.published_lesson_version_id IS NOT NULL
-        ORDER BY l.position
-      `, [lesson.id]);
-      const index = siblings.rows.findIndex((row) => row.id === lesson.id);
-      if (index > 0) previousLesson = siblings.rows[index - 1];
-      if (index >= 0 && index + 1 < siblings.rows.length) nextLesson = siblings.rows[index + 1];
-    }
-    response.json({
-      lesson: {
-        id: lesson.id,
-        title: lesson.title,
-        description: lesson.description,
-        courseId: lesson.course_id,
-        content: lesson.content,
-        transcript: lesson.transcript,
-        subtitles: lesson.subtitles,
-        videoUrl: `/api/learner/lessons/${lesson.id}/video`,
-        previousLesson,
-        nextLesson,
-      },
-    });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.get("/api/learner/lessons", async (_request, response, next) => {
-    try {
-    const lessons = await db.listPublishedLessons();
-    response.json({
-      lessons: lessons.map((lesson) => ({
-        id: lesson.id,
-        title: lesson.title,
-        description: lesson.description,
-        courseId: lesson.course_id,
-        createdAt: lesson.created_at,
-      })),
-    });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.get("/api/learner/lessons/:id/video", async (request, response, next) => {
-    const lesson = await db.getPublishedLesson(request.params.id);
-    if (!lesson || lesson.status !== "published") {
-      response.status(404).json({ error: "Published lesson not found." });
-      return;
-    }
-    if (auth) {
-      const session = await auth.requireMembership(request);
-      if (!session) {
-        response.status(401).json({ error: "Authentication is required." });
-        return;
-      }
-      if (db.pool) {
-        const access = await db.pool.query(`
-          SELECT c.id,c.ownership_type,c.organisation_id
-          FROM lessons l
-          LEFT JOIN modules m ON m.id=l.module_id
-          LEFT JOIN courses c ON c.id=m.course_id
-          WHERE l.id=$1
-        `, [lesson.id]);
-        const course = access.rows[0];
-        if (course?.ownership_type === "organisation") {
-          const enrolled = await db.pool.query(`
-            SELECT 1 FROM enrolments
-            WHERE learner_id=$1 AND organisation_id=$2
-              AND status='active'
-              AND (course_id=$3 OR cohort_id IS NOT NULL)
-            LIMIT 1
-          `, [session.user_id,course.organisation_id,course.id]);
-          if (!enrolled.rows.length) {
-            response.status(403).json({ error: "Lesson media is not included in an active enrolment." });
-            return;
-          }
-        }
-      }
-    }
-    const videoPath = path.resolve(lesson.video_path);
-    if (!fs.existsSync(videoPath)) {
-      response.status(404).json({ error: "Published lesson media not found." });
-      return;
-    }
-    const stat = fs.statSync(videoPath);
-    const range = request.headers.range;
-    response.setHeader("Accept-Ranges", "bytes");
-    response.setHeader("Content-Type", "video/mp4");
-    if (!range) {
-      response.setHeader("Content-Length", stat.size);
-      fs.createReadStream(videoPath).pipe(response);
-      return;
-    }
-    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-    if (!match) {
-      response.status(416).setHeader("Content-Range", `bytes */${stat.size}`).end();
-      return;
-    }
-    const start = match[1] ? Number(match[1]) : 0;
-    const end = match[2] ? Math.min(Number(match[2]), stat.size - 1) : stat.size - 1;
-    if (!Number.isFinite(start) || start > end || start >= stat.size) {
-      response.status(416).setHeader("Content-Range", `bytes */${stat.size}`).end();
-      return;
-    }
-    response.status(206);
-    response.setHeader("Content-Range", `bytes ${start}-${end}/${stat.size}`);
-    response.setHeader("Content-Length", end - start + 1);
-    fs.createReadStream(videoPath, { start, end }).pipe(response);
-  });
-
-  app.get("/api/learner/lessons/:id/subtitles/:language.vtt", async (request, response, next) => {
-    const { id, language } = request.params;
-    try {
-    const lesson = await db.getPublishedLesson(id);
-    if (!lesson || lesson.status !== "published" || !["en", "lg"].includes(language)) {
-      response.status(404).json({ error: "Published subtitle track not found." });
-      return;
-    }
-    if (auth) {
-      const session = await auth.requireMembership(request);
-      if (!session) {
-        response.status(401).json({ error: "Authentication is required." });
-        return;
-      }
-      if (db.pool) {
-        const access = await db.pool.query(`
-          SELECT c.id,c.ownership_type,c.organisation_id
-          FROM lessons l
-          LEFT JOIN modules m ON m.id=l.module_id
-          LEFT JOIN courses c ON c.id=m.course_id
-          WHERE l.id=$1
-        `, [lesson.id]);
-        const course = access.rows[0];
-        if (course?.ownership_type === "organisation") {
-          const enrolled = await db.pool.query(`
-            SELECT 1 FROM enrolments
-            WHERE learner_id=$1 AND organisation_id=$2
-              AND status='active'
-              AND (course_id=$3 OR cohort_id IS NOT NULL)
-            LIMIT 1
-          `, [session.user_id,course.organisation_id,course.id]);
-          if (!enrolled.rows.length) {
-            response.status(403).json({ error: "Subtitle access is not included in an active enrolment." });
-            return;
-          }
-        }
-      }
-    }
-    response.type("text/vtt").send(lesson.subtitles[language]);
-    } catch (error) {
-      next(error);
-    }
-  });
-
   app.use((error, _request, response, _next) => {
     if (response.headersSent) {
       return;
@@ -5132,5 +4779,18 @@ function validateBilingualContent(content) {
   if (!content || typeof content !== "object" || !content.en || !content.lg) {
     return "Content must include English (en) and Luganda (lg) lessons.";
   }
-  return validateLessonContent(content.en) || validateLessonContent(content.lg);
+  const languageError = validateLessonContent(content.en) || validateLessonContent(content.lg);
+  if (languageError) return languageError;
+  if (content.en.sections.length !== content.lg.sections.length) {
+    return "English and Luganda must have the same number of sections.";
+  }
+  if (content.en.quiz.length !== content.lg.quiz.length) {
+    return "English and Luganda must have the same number of quiz questions.";
+  }
+  const mismatch = content.en.quiz.findIndex((question, index) =>
+    question.correctAnswerIndex !== content.lg.quiz[index].correctAnswerIndex
+    || question.options.length !== content.lg.quiz[index].options.length);
+  if (mismatch >= 0) {
+    return `Quiz question ${mismatch + 1} must have the same options and answer in both languages.`;
+  }
 }

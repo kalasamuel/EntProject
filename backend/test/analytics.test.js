@@ -4,9 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import pg from "pg";
 import bcrypt from "bcryptjs";
-import { createBackend } from "../src/server.js";
+import { testOnBackends } from "./helpers/backend.js";
 
 function cookieHeader(response) {
   const cookies=response.headers.getSetCookie?.()||[];
@@ -15,9 +14,7 @@ function cookieHeader(response) {
   return cookie?cookie.split(";")[0]: "";
 }
 
-test("learning events deduplicate and organisation metrics are scoped", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
-  t.after(()=>pool.end());
+testOnBackends("learning events deduplicate and organisation metrics are scoped", async (t, { pool, startBackend }) => {
   const suffix=crypto.randomUUID();
   const email=`phase21-${suffix}@example.test`;
   const passwordHash=await bcrypt.hash("Phase21Password123!",12);
@@ -40,24 +37,17 @@ test("learning events deduplicate and organisation metrics are scoped", { skip: 
   const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),"edtech-analytics-"));
   const config={
     nodeEnv:"test",
-    databaseUrl:process.env.DATABASE_URL,
     dataDir,
     uploadsDir:path.join(dataDir,"uploads"),
-    databasePath:path.join(dataDir,"lessons.sqlite"),
+    databasePath:path.join(dataDir,"edtech.sqlite"),
     frontendOrigin:"http://127.0.0.1:5173",
-    instructorApiToken:"analytics-local-token-123",
     maxVideoBytes:1024*1024,
     maxProcessingChars:100000,
     geminiApiKey:"",
     googleTranslateApiKey:"",
     emailDeliveryMode:"local",
   };
-  const {app,db}=createBackend(config);
-  const server=app.listen(0,"127.0.0.1");
-  await new Promise((resolve)=>server.once("listening",resolve));
-  t.after(()=>server.close());
-  t.after(()=>db.close());
-  const baseUrl=`http://127.0.0.1:${server.address().port}`;
+  const { app, db, baseUrl } = await startBackend(config);
   const login=await fetch(`${baseUrl}/api/v1/auth/sessions`,{
     method:"POST",
     headers:{"Content-Type":"application/json"},

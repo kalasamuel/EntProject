@@ -3,7 +3,7 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { testOnBackends } from "./helpers/backend.js";
+import { createMember, signIn, testOnBackends } from "./helpers/backend.js";
 
 testOnBackends("API rejects foreign origin and adds security headers", async (t, { pool, startBackend }) => {
   const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),"edtech-security-"));
@@ -33,6 +33,48 @@ testOnBackends("API rejects foreign origin and adds security headers", async (t,
   assert.equal(allowed.headers.get("x-frame-options"),"DENY");
   assert.equal(allowed.headers.get("x-content-type-options"),"nosniff");
   assert.match(allowed.headers.get("content-security-policy"),/frame-ancestors 'none'/);
+  assert.equal(allowed.headers.get("cache-control"), "no-store");
+
+  const ready = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(ready.status, 200);
+  assert.deepEqual((await ready.json()).checks, { database: "ok", mediaStorage: "ok" });
+
+  const anonymousMetrics = await fetch(`${baseUrl}/api/v1/admin/operations/metrics`);
+  assert.equal(anonymousMetrics.status, 401);
+
+  const admin = await createMember(pool, { role: "learner" });
+  await pool.query("INSERT INTO platform_administrators (user_id) VALUES ($1)", [admin.userId]);
+  const session = await signIn(baseUrl, admin.email);
+  const metricsResponse = await fetch(`${baseUrl}/api/v1/admin/operations/metrics`, {
+    headers: session.headers,
+  });
+  assert.equal(metricsResponse.status, 200);
+  const metrics = await metricsResponse.json();
+  assert.equal(metrics.database.status, "available");
+  assert.equal(metrics.storage.status, "available");
+  assert.equal(metrics.jobs.enabled, true);
+  assert.ok(metrics.requests.endpoints.every((endpoint) => !endpoint.route.includes("token-")));
+});
+
+testOnBackends("production session cookies are Secure and retain their intended HttpOnly split", async (_t, { pool, startBackend }) => {
+  const { baseUrl } = await startBackend(testConfig({ nodeEnv: "production" }), {
+    email: { async send() { return { mode: "test" }; } },
+  });
+  const learner = await createMember(pool, { role: "learner" });
+  const login = await fetch(`${baseUrl}/api/v1/auth/sessions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: learner.email, password: "CorrectHorseBattery!" }),
+  });
+  assert.equal(login.status, 200);
+  const cookies = login.headers.getSetCookie();
+  const sessionCookie = cookies.find((cookie) => cookie.startsWith("edtech_session="));
+  const csrfCookie = cookies.find((cookie) => cookie.startsWith("edtech_csrf="));
+  assert.match(sessionCookie, /; Secure(?:;|$)/);
+  assert.match(sessionCookie, /; HttpOnly(?:;|$)/);
+  assert.match(sessionCookie, /; SameSite=Lax(?:;|$)/);
+  assert.match(csrfCookie, /; Secure(?:;|$)/);
+  assert.doesNotMatch(csrfCookie, /; HttpOnly(?:;|$)/);
 });
 
 testOnBackends("mutating requests are bounded by a rate limit", async (t, { pool, startBackend }) => {

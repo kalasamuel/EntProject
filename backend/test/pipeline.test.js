@@ -101,7 +101,7 @@ test("completes processing only after transcription, lesson generation, and tran
   assert.match(db.progress.at(-1)[1], /Translating to Luganda/);
 });
 
-test("marks a lesson failed and does not publish when transcription fails", async () => {
+test("marks a lesson failed without persisting provider error details", async () => {
   const db = fakeDatabase();
   const pipeline = createLessonPipeline({
     db,
@@ -112,7 +112,7 @@ test("marks a lesson failed and does not publish when transcription fails", asyn
 
   await assert.rejects(pipeline.process("lesson-1"), /Whisper unavailable/);
   assert.equal(db.completed, undefined);
-  assert.deepEqual(db.statuses.at(-1), ["failed", "Whisper unavailable", "transcribing"]);
+  assert.deepEqual(db.statuses.at(-1), ["failed", "Lesson processing failed during transcribing.", "transcribing"]);
 });
 
 test("retries failed lesson generation without transcribing the video again", async () => {

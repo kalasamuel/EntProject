@@ -6,6 +6,7 @@ const CSRF_COOKIE = "edtech_csrf";
 const SESSION_HOURS = 8;
 const LOGIN_ATTEMPT_LIMIT = 5;
 const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
+const MAX_LOGIN_ATTEMPT_ENTRIES = 10_000;
 
 function hash(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -22,7 +23,11 @@ function parseCookies(header) {
   for (const part of String(header || "").split(";")) {
     const index = part.indexOf("=");
     if (index > 0) {
-      cookies.set(part.slice(0, index).trim(), decodeURIComponent(part.slice(index + 1).trim()));
+      try {
+        cookies.set(part.slice(0, index).trim(), decodeURIComponent(part.slice(index + 1).trim()));
+      } catch {
+        continue;
+      }
     }
   }
   return cookies;
@@ -50,6 +55,14 @@ export function createAuth({ config, pool, email, logger = console }) {
     throw new Error("PostgreSQL pool is required for real authentication.");
   }
   const loginAttempts = new Map();
+  let nextLoginAttemptPruneAt = 0;
+
+  function recordLoginAttempt(email, attempt) {
+    if (!loginAttempts.has(email) && loginAttempts.size >= MAX_LOGIN_ATTEMPT_ENTRIES) {
+      loginAttempts.delete(loginAttempts.keys().next().value);
+    }
+    loginAttempts.set(email, attempt);
+  }
 
   async function createSession(userId) {
     const rawSession = crypto.randomBytes(32).toString("base64url");
@@ -176,7 +189,7 @@ export function createAuth({ config, pool, email, logger = console }) {
       throw Object.assign(new Error("Account not found."), { status: 404, code: "USER_NOT_FOUND" });
     }
     const rawToken = crypto.randomBytes(32).toString("base64url");
-    const verificationUrl = `${config.frontendOrigin.replace(/\/$/, "")}/pages/auth/verify-email.html?token=${encodeURIComponent(rawToken)}`;
+    const verificationUrl = `${config.frontendOrigin.replace(/\/$/, "")}/pages/auth/verify-email.html#token=${encodeURIComponent(rawToken)}`;
     await pool.query(
       `INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
        VALUES ($1,$2,now() + interval '24 hours')`,
@@ -228,12 +241,18 @@ export function createAuth({ config, pool, email, logger = console }) {
       throw Object.assign(new Error("Invalid credentials."), { status: 401, code: "INVALID_CREDENTIALS" });
     }
     const nowMs = Date.now();
+    if (nowMs >= nextLoginAttemptPruneAt) {
+      for (const [address, entry] of loginAttempts) {
+        if (entry.resetAt <= nowMs) loginAttempts.delete(address);
+      }
+      nextLoginAttemptPruneAt = nowMs + 60_000;
+    }
     const attempt = loginAttempts.get(email);
     if (attempt && attempt.resetAt > nowMs && attempt.count >= LOGIN_ATTEMPT_LIMIT) {
       throw Object.assign(new Error("Too many login attempts. Try again later."), { status: 429, code: "LOGIN_RATE_LIMITED" });
     }
     if (!attempt || attempt.resetAt <= nowMs) {
-      loginAttempts.set(email, { count: 0, resetAt: nowMs + LOGIN_ATTEMPT_WINDOW_MS });
+      recordLoginAttempt(email, { count: 0, resetAt: nowMs + LOGIN_ATTEMPT_WINDOW_MS });
     }
     const result = await pool.query(`
       SELECT id, email, display_name, password_hash, status, failed_login_attempts, locked_until
@@ -243,12 +262,12 @@ export function createAuth({ config, pool, email, logger = console }) {
     const valid = user && await bcrypt.compare(password, user.password_hash || "");
     if (!user || user.status !== "active" || user.locked_until && new Date(user.locked_until) > new Date()) {
       const current = loginAttempts.get(email) || { count: 0, resetAt: nowMs + LOGIN_ATTEMPT_WINDOW_MS };
-      loginAttempts.set(email, { count: current.count + 1, resetAt: current.resetAt });
+      recordLoginAttempt(email, { count: current.count + 1, resetAt: current.resetAt });
       throw Object.assign(new Error("Invalid credentials."), { status: 401, code: "INVALID_CREDENTIALS" });
     }
     if (!valid) {
       const current = loginAttempts.get(email) || { count: 0, resetAt: nowMs + LOGIN_ATTEMPT_WINDOW_MS };
-      loginAttempts.set(email, { count: current.count + 1, resetAt: current.resetAt });
+      recordLoginAttempt(email, { count: current.count + 1, resetAt: current.resetAt });
       const attempts = (user.failed_login_attempts || 0) + 1;
       await pool.query(`
         UPDATE users
@@ -296,7 +315,7 @@ export function createAuth({ config, pool, email, logger = console }) {
     if (!result.rows.length) return { delivered: true };
 
     const rawToken = crypto.randomBytes(32).toString("base64url");
-    const resetUrl = `${config.frontendOrigin.replace(/\/$/, "")}/pages/auth/reset-password.html?token=${encodeURIComponent(rawToken)}`;
+    const resetUrl = `${config.frontendOrigin.replace(/\/$/, "")}/pages/auth/reset-password.html#token=${encodeURIComponent(rawToken)}`;
     await pool.query(`
       INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
       VALUES ($1, $2, now() + interval '30 minutes')
@@ -369,6 +388,7 @@ export function createAuth({ config, pool, email, logger = console }) {
     if (request.path === "/api/v1/auth/password-reset/confirm") return true;
     if (request.path === "/api/v1/auth/register") return true;
     if (request.path === "/api/v1/auth/register-organisation") return true;
+    if (request.path === "/api/v1/invitations/preview") return true;
     if (request.path === "/api/v1/memberships/invitations/accept") return true;
     return csrfTokenValid(request);
   }

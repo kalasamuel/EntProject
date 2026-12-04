@@ -35,9 +35,12 @@ export async function createBackend(config, { db: existingDb, queue: existingQue
   const email = existingEmail || createEmailDelivery(config);
   const auth = createAuth({ config, pool: db.pool, email });
   const notifications = createNotificationService({ pool: db.pool, email });
+  const mediaProcessingEnabled = config.nodeEnv !== "production"
+    || config.childMediaProcessingEnabled === true;
   const queue = existingQueue || createJobQueue({
     db,
     pipeline,
+    enabled: mediaProcessingEnabled,
     onFailure: async (lessonId) => {
       const lesson = await db.getLesson(lessonId);
       if (!lesson) throw new Error("Failed lesson was not found for notification.");
@@ -67,7 +70,10 @@ export async function createBackend(config, { db: existingDb, queue: existingQue
     },
   });
   Promise.resolve(db.requeueInterruptedLessons()).catch((error) => {
-    console.error(error);
+    const code = typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(error.code)
+      ? error.code
+      : "REQUEUE_FAILED";
+    console.error("interrupted_lesson_requeue_failed", { code });
   });
   const app = createApp({ config, db, queue, auth, email, notificationService: notifications });
   return { app, db, queue, auth };
@@ -84,7 +90,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const server = app.listen(config.port, config.host, () => {
     console.log(`EdTech backend listening on http://${config.host}:${config.port}`);
   });
-  queue.resumeQueued();
+  if (config.nodeEnv !== "production" || config.childMediaProcessingEnabled === true) {
+    queue.resumeQueued();
+  }
 
   const shutdown = () => {
     server.close(() => {

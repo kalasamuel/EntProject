@@ -174,10 +174,9 @@ export function registerInvitationRoutes(app, {
     }
   });
 
-  // Public preview so the accept page can greet the invitee.
-  app.get("/api/v1/invitations/:token", async (request, response, next) => {
+  async function previewInvitation(token, response, next) {
     try {
-      const row = await invitations.findOpenInvitation(request.params.token);
+      const row = await invitations.findOpenInvitation(token);
       if (!row) throw httpError(404, "This invitation is invalid, expired or already used.", "INVITATION_INVALID");
       response.json({
         invitation: {
@@ -191,7 +190,14 @@ export function registerInvitationRoutes(app, {
     } catch (error) {
       handleRouteError(error, response, next);
     }
-  });
+  }
+
+  app.post("/api/v1/invitations/preview", (request, response, next) =>
+    previewInvitation(request.body?.token, response, next));
+
+  // Kept for older clients; new links send the token in a fragment and preview in the request body.
+  app.get("/api/v1/invitations/:token", (request, response, next) =>
+    previewInvitation(request.params.token, response, next));
 
   // New invitees create their account here. Existing users prove who they are with
   // their password or a signed-in session, so a shared link cannot take over an account.

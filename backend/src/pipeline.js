@@ -128,7 +128,12 @@ export function createLessonPipeline({
 
         await db.completeLesson(lessonId, content, transcript, subtitles);
       } catch (error) {
-        await db.setStatus(lessonId, "failed", error.message, currentStage);
+        await db.setStatus(
+          lessonId,
+          "failed",
+          `Lesson processing failed during ${currentStage}.`,
+          currentStage,
+        );
         throw error;
       }
     },

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { AuthHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
@@ -35,6 +35,12 @@ function DemoFormStatus({ submitted, children }) {
       {children}
     </p>
   );
+}
+
+function readSensitiveParam(searchParams, hash, name) {
+  return searchParams.get(name)
+    || new URLSearchParams(hash.replace(/^#/, "")).get(name)
+    || "";
 }
 
 export function LoginPage() {
@@ -168,7 +174,8 @@ export function LoginPage() {
 
 export function RegisterPage() {
   const [searchParams] = useSearchParams();
-  const inviteToken = searchParams.get("invite");
+  const { hash } = useLocation();
+  const inviteToken = readSensitiveParam(searchParams, hash, "invite");
   if (inviteToken) return <AcceptInvitationPage token={inviteToken} />;
   return <JoinPage />;
 }
@@ -206,7 +213,7 @@ function JoinPage() {
         return;
       }
       if (result.verification?.token) {
-        setVerificationUrl(`/pages/auth/verify-email.html?token=${encodeURIComponent(result.verification.token)}`);
+        setVerificationUrl(`/pages/auth/verify-email.html#token=${encodeURIComponent(result.verification.token)}`);
       }
       setLearnerSubmitted(true);
     } catch {
@@ -328,7 +335,7 @@ export function ForgotPasswordPage() {
         body: { email: form.get("email") },
       });
       if (result.delivery?.token) {
-        setResetUrl(`/pages/auth/reset-password.html?token=${encodeURIComponent(result.delivery.token)}`);
+        setResetUrl(`/pages/auth/reset-password.html#token=${encodeURIComponent(result.delivery.token)}`);
       }
       setSubmitted(true);
     } catch (requestError) {
@@ -387,7 +394,8 @@ export function ForgotPasswordPage() {
 
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token") || "";
+  const { hash } = useLocation();
+  const token = readSensitiveParam(searchParams, hash, "token");
   const [status, setStatus] = useState(token ? "verifying" : "invalid");
   const [error, setError] = useState(token ? "" : "The verification link is missing its token.");
 
@@ -429,7 +437,8 @@ export function VerifyEmailPage() {
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token") || "";
+  const { hash } = useLocation();
+  const token = readSensitiveParam(searchParams, hash, "token");
   const [error, setError] = useState(token ? "" : "The password reset link is missing its token.");
   const [complete, setComplete] = useState(false);
 
@@ -632,7 +641,10 @@ function AcceptInvitationPage({ token }) {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    apiRequest(`/api/v1/invitations/${encodeURIComponent(token)}`)
+    apiRequest("/api/v1/invitations/preview", {
+      method: "POST",
+      body: { token },
+    })
       .then((payload) => setInvitation(payload.invitation))
       .catch((requestError) => setLoadError(requestError.message));
   }, [token]);
@@ -660,7 +672,7 @@ function AcceptInvitationPage({ token }) {
           },
       });
       navigate(result.verification?.token
-        ? `/pages/auth/verify-email.html?token=${encodeURIComponent(result.verification.token)}`
+        ? `/pages/auth/verify-email.html#token=${encodeURIComponent(result.verification.token)}`
         : dashboardFor(result.memberships.map((membership) => ({ role: membership.role }))));
     } catch (requestError) {
       setError(requestError.message);

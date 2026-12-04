@@ -164,7 +164,14 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, uploa
       const opened = await openLesson(request, response);
       if (!opened) return;
       const videoPath = path.resolve(opened.lesson.video_path);
-      if (!fs.existsSync(videoPath)) {
+      if (!uploadsDir || !fs.existsSync(videoPath) || !fs.statSync(videoPath).isFile()) {
+        response.status(404).json({ error: "Published lesson media not found." });
+        return;
+      }
+      const realUploadsRoot = fs.realpathSync(path.resolve(uploadsDir));
+      const realVideoPath = fs.realpathSync(videoPath);
+      const relativePath = path.relative(realUploadsRoot, realVideoPath);
+      if (!relativePath || relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
         response.status(404).json({ error: "Published lesson media not found." });
         return;
       }
@@ -174,7 +181,7 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, uploa
       response.setHeader("Content-Type", "video/mp4");
       if (!range) {
         response.setHeader("Content-Length", stat.size);
-        fs.createReadStream(videoPath).pipe(response);
+        fs.createReadStream(realVideoPath).pipe(response);
         return;
       }
       const match = /^bytes=(\d*)-(\d*)$/.exec(range);
@@ -191,7 +198,7 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, uploa
       response.status(206);
       response.setHeader("Content-Range", `bytes ${start}-${end}/${stat.size}`);
       response.setHeader("Content-Length", end - start + 1);
-      fs.createReadStream(videoPath, { start, end }).pipe(response);
+      fs.createReadStream(realVideoPath, { start, end }).pipe(response);
     } catch (error) {
       handleRouteError(error, response, next);
     }

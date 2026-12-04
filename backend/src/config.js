@@ -12,6 +12,14 @@ function positiveInteger(value, name) {
   return parsed;
 }
 
+function nonNegativeInteger(value, name) {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new Error(`${name} must be a non-negative integer.`);
+  }
+  return parsed;
+}
+
 export function loadConfig(env = process.env) {
   const dataDir = path.resolve(backendRoot, env.DATA_DIR || "data");
   const nodeEnv = env.NODE_ENV || "development";
@@ -24,6 +32,9 @@ export function loadConfig(env = process.env) {
     databasePath: path.join(dataDir, "edtech.sqlite"),
     databaseUrl: env.DATABASE_URL || "",
     nodeEnv,
+    trustProxyHops: nonNegativeInteger(env.TRUST_PROXY_HOPS || "0", "TRUST_PROXY_HOPS"),
+    childMediaProcessingEnabled: nodeEnv !== "production"
+      || env.CHILD_MEDIA_PROCESSING_ENABLED === "true",
     emailDeliveryMode: env.EMAIL_DELIVERY_MODE || (nodeEnv === "production" ? "smtp" : "local"),
     smtpHost: env.SMTP_EMAIL_HOST || "",
     smtpPort: positiveInteger(env.SMTP_EMAIL_PORT || "587", "SMTP_EMAIL_PORT"),

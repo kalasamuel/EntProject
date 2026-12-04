@@ -12,6 +12,12 @@ function invitationError(status, message, code) {
   return Object.assign(new Error(message), { status, code });
 }
 
+function safeErrorCode(error) {
+  return typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(error.code)
+    ? error.code
+    : "DELIVERY_FAILED";
+}
+
 export function invitationStatus(row, now = new Date()) {
   if (row.accepted_at) return "accepted";
   if (row.revoked_at) return "revoked";
@@ -34,7 +40,7 @@ function mapInvitation(row) {
 
 export function createInvitations({ pool, email: emailDelivery, config, plans }) {
   function inviteUrl(token) {
-    return `${config.frontendOrigin.replace(/\/$/, "")}/pages/auth/register.html?invite=${encodeURIComponent(token)}`;
+    return `${config.frontendOrigin.replace(/\/$/, "")}/pages/auth/register.html#invite=${encodeURIComponent(token)}`;
   }
 
   // Email failures are reported, not thrown: the link can still be copied and shared.
@@ -52,7 +58,7 @@ export function createInvitations({ pool, email: emailDelivery, config, plans })
       });
       return { sent: true, mode: result?.mode || "smtp" };
     } catch (error) {
-      console.error("Invitation email failed:", error.code || error.message);
+      console.error("Invitation email failed.", { code: safeErrorCode(error) });
       return { sent: false, mode: "failed" };
     }
   }

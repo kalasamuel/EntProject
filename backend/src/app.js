@@ -131,6 +131,9 @@ export function createApp({ config, db, queue, auth, email, notificationService 
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const app = express();
   const parseUpload = uploadMiddleware(config);
+  const mediaProcessingEnabled = config.nodeEnv !== "production"
+    || config.childMediaProcessingEnabled === true;
+  const requestMetrics = new Map();
   const requireSession = async (request, response) => {
     if (!auth.csrfSafe(request) && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
       response.status(403).json({ error: "CSRF validation failed." });
@@ -151,15 +154,53 @@ export function createApp({ config, db, queue, auth, email, notificationService 
     );
 
   app.disable("x-powered-by");
+  app.set("trust proxy", config.trustProxyHops ?? 0);
+  app.use((request, response, next) => {
+    const startedAt = Date.now();
+    response.once("finish", () => {
+      const method = request.method;
+      const route = typeof request.route?.path === "string" ? request.route.path : "unmatched";
+      const statusClass = `${Math.floor(response.statusCode / 100)}xx`;
+      const key = `${method} ${route} ${statusClass}`;
+      const metric = requestMetrics.get(key) || {
+        method,
+        route,
+        statusClass,
+        count: 0,
+        totalDurationMs: 0,
+      };
+      metric.count += 1;
+      metric.totalDurationMs += Date.now() - startedAt;
+      requestMetrics.set(key, metric);
+    });
+    if (request.path.startsWith("/api/")) {
+      response.setHeader("Cache-Control", "no-store");
+    }
+    next();
+  });
   const rateWindows = new Map();
+  const maxRateWindows = 10_000;
+  let nextRateWindowCleanupAt = 0;
   const rateLimit = (request, response, next) => {
     if (!["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
       next();
       return;
     }
-    const key = `${request.ip || "unknown"}:${request.path}`;
     const now = Date.now();
+    if (now >= nextRateWindowCleanupAt) {
+      for (const [key, window] of rateWindows) {
+        if (now - window.startedAt >= 60_000) rateWindows.delete(key);
+      }
+      nextRateWindowCleanupAt = now + 60_000;
+    }
+    const route = request.path.replace(/\/[A-Za-z0-9_-]{32,}(?=\/|$)/g, "/:token");
+    const key = `${request.ip || "unknown"}:${route}`;
     const window = rateWindows.get(key);
+    if (!window && rateWindows.size >= maxRateWindows) {
+      response.setHeader("Retry-After", "60");
+      response.status(429).json({ error: "Too many requests. Please retry later." });
+      return;
+    }
     const entries = window && now - window.startedAt < 60_000
       ? window.entries
       : [];
@@ -223,9 +264,91 @@ export function createApp({ config, db, queue, auth, email, notificationService 
       next(error);
     }
   };
+  const requireMediaProcessing = (_request, response, next) => {
+    if (!mediaProcessingEnabled) {
+      response.status(503).json({
+        error: "Lesson media processing is disabled until child-safeguarding approval is recorded.",
+        code: "MEDIA_PROCESSING_DISABLED",
+      });
+      return;
+    }
+    next();
+  };
 
   app.get("/api/health", (_request, response) => {
     response.json({ status: "ok" });
+  });
+
+  app.get("/api/health/ready", async (_request, response) => {
+    let databaseReady = false;
+    let mediaStorageReady = false;
+    try {
+      await db.pool.query("SELECT 1");
+      databaseReady = true;
+    } catch {
+      databaseReady = false;
+    }
+    try {
+      await fs.promises.access(config.uploadsDir, fs.constants.R_OK | fs.constants.W_OK);
+      mediaStorageReady = true;
+    } catch {
+      mediaStorageReady = false;
+    }
+    const ready = databaseReady && mediaStorageReady;
+    response.status(ready ? 200 : 503).json({
+      status: ready ? "ok" : "degraded",
+      checks: {
+        database: databaseReady ? "ok" : "unavailable",
+        mediaStorage: mediaStorageReady ? "ok" : "unavailable",
+      },
+    });
+  });
+
+  app.get("/api/v1/admin/operations/metrics", async (request, response, next) => {
+    try {
+      const session = await auth.requireMembership(request);
+      if (!session) {
+        response.status(401).json({ error: "Authentication is required." });
+        return;
+      }
+      if (!isPlatformAdminSession(session)) {
+        response.status(403).json({ error: "Platform administrator access is required." });
+        return;
+      }
+      let storage = { status: "unavailable", totalBytes: null, availableBytes: null };
+      try {
+        const stats = await fs.promises.statfs(config.uploadsDir);
+        storage = {
+          status: "available",
+          totalBytes: stats.blocks * stats.bsize,
+          availableBytes: stats.bavail * stats.bsize,
+        };
+      } catch {
+        storage = { status: "unavailable", totalBytes: null, availableBytes: null };
+      }
+      const endpoints = [...requestMetrics.values()].map((metric) => ({
+        method: metric.method,
+        route: metric.route,
+        statusClass: metric.statusClass,
+        count: metric.count,
+        averageDurationMs: Math.round(metric.totalDurationMs / metric.count),
+      }));
+      response.json({
+        uptimeSeconds: Math.floor(process.uptime()),
+        requests: {
+          total: endpoints.reduce((total, metric) => total + metric.count, 0),
+          serverErrors: endpoints
+            .filter((metric) => metric.statusClass === "5xx")
+            .reduce((total, metric) => total + metric.count, 0),
+          endpoints,
+        },
+        database: { status: "available" },
+        storage,
+        jobs: queue?.metrics?.() || { enabled: false, pendingCount: 0, activeCount: 0 },
+      });
+    } catch (error) {
+      next(error);
+    }
   });
 
   const plans = createPlans(db.pool);
@@ -5123,7 +5246,7 @@ export function createApp({ config, db, queue, auth, email, notificationService 
       }
     });
 
-  app.post("/api/instructor/lessons", requireInstructor, (request, response, next) => {
+  app.post("/api/instructor/lessons", requireInstructor, requireMediaProcessing, (request, response, next) => {
     parseUpload(request, response, async (uploadError) => {
       if (uploadError) {
         const status = uploadError instanceof multer.MulterError && uploadError.code === "LIMIT_FILE_SIZE"
@@ -5349,6 +5472,10 @@ export function createApp({ config, db, queue, auth, email, notificationService 
 
   app.post("/api/instructor/lessons/:id/retry", requireInstructor, async (request, response, next) => {
     try {
+    if (!mediaProcessingEnabled) {
+      response.status(503).json({ error: "Lesson media processing is disabled.", code: "MEDIA_PROCESSING_DISABLED" });
+      return;
+    }
     const lesson = await db.getLesson(request.params.id);
     if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
@@ -5369,6 +5496,10 @@ export function createApp({ config, db, queue, auth, email, notificationService 
 
   app.post("/api/instructor/lessons/:id/regenerate", requireInstructor, async (request, response, next) => {
     try {
+    if (!mediaProcessingEnabled) {
+      response.status(503).json({ error: "Lesson media processing is disabled.", code: "MEDIA_PROCESSING_DISABLED" });
+      return;
+    }
     const lesson = await db.getLesson(request.params.id);
     if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
@@ -5402,7 +5533,10 @@ export function createApp({ config, db, queue, auth, email, notificationService 
       return;
     }
     const requestId=crypto.randomUUID();
-    console.error("unhandled_request_error",{requestId,code:error?.code||"INTERNAL_ERROR"});
+    const code = typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(error.code)
+      ? error.code
+      : "INTERNAL_ERROR";
+    console.error("unhandled_request_error",{requestId,code});
     response.status(500).json({
       error:"The backend could not complete the request.",
       requestId,

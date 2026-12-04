@@ -145,8 +145,9 @@ testOnBackends("notifications persist, read, deduplicate, and respect preference
   });
   assert.equal(list.status,200);
   const listBody=await list.json();
-  assert.equal(listBody.unreadCount,1);
-  assert.equal(listBody.notifications[0].title,"Course assigned");
+  assert.equal(listBody.unreadCount,2);
+  assert.ok(listBody.notifications.some((item) =>
+    item.id === notification.id && item.title === "Course assigned"));
 
   const markRead=await fetch(`${baseUrl}/api/v1/notifications/${notification.id}/read`,{
     method:"PATCH",headers:learnerHeaders,

@@ -19,15 +19,26 @@ if (-not (Test-Path -LiteralPath $MediaDirectory -PathType Container)) {
   throw "Media directory not found: $MediaDirectory"
 }
 
+$BackupDirectory = [System.IO.Path]::GetFullPath($BackupDirectory)
+$mediaRoot = [System.IO.Path]::GetFullPath($MediaDirectory).TrimEnd([char[]]@("\", "/"))
+$backupRoot = $BackupDirectory.TrimEnd([char[]]@("\", "/"))
+if (
+  $backupRoot.Equals($mediaRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+  $backupRoot.StartsWith("$mediaRoot\", [System.StringComparison]::OrdinalIgnoreCase)
+) {
+  throw "Backup directory must not be the media directory or a child of it."
+}
+
 $pgDump = (Get-Command pg_dump.exe -ErrorAction Stop).Source
 $timestamp = (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmmss")
-$backupName = "edtech-$timestamp"
-$workingDirectory = Join-Path ([System.IO.Path]::GetTempPath()) $backupName
+$backupName = "edtech-$timestamp-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+$workingDirectory = Join-Path $BackupDirectory ".$backupName.staging"
 $databaseDump = Join-Path $workingDirectory "$backupName.dump"
 $mediaArchive = Join-Path $workingDirectory "$backupName-media.zip"
 $backupPath = Join-Path $BackupDirectory "$backupName.dump"
 $mediaPath = Join-Path $BackupDirectory "$backupName-media.zip"
 $previousPassword = $env:PGPASSWORD
+$backupCompleted = $false
 
 try {
   $connectionUri = [Uri]$DatabaseUrl
@@ -51,7 +62,13 @@ try {
     throw "PostgreSQL backup failed."
   }
 
-  Compress-Archive -Path (Join-Path $MediaDirectory "*") -DestinationPath $mediaArchive
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::CreateFromDirectory(
+    $MediaDirectory,
+    $mediaArchive,
+    [System.IO.Compression.CompressionLevel]::Optimal,
+    $false
+  )
   Move-Item -LiteralPath $databaseDump -Destination $backupPath
   Move-Item -LiteralPath $mediaArchive -Destination $mediaPath
 
@@ -60,6 +77,7 @@ try {
     Set-Content -LiteralPath "$file.sha256" -Value "$hash  $([System.IO.Path]::GetFileName($file))" -Encoding ascii
   }
 
+  $backupCompleted = $true
   $cutoff = (Get-Date).ToUniversalTime().AddDays(-$RetentionDays)
   foreach ($oldDump in Get-ChildItem -LiteralPath $BackupDirectory -Filter "edtech-*.dump" -File) {
     if ($oldDump.LastWriteTimeUtc -lt $cutoff) {
@@ -85,6 +103,13 @@ finally {
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
   } else {
     $env:PGPASSWORD = $previousPassword
+  }
+  if (-not $backupCompleted) {
+    foreach ($partialFile in @($backupPath, "$backupPath.sha256", $mediaPath, "$mediaPath.sha256")) {
+      if (Test-Path -LiteralPath $partialFile -PathType Leaf) {
+        Remove-Item -LiteralPath $partialFile
+      }
+    }
   }
   if (Test-Path -LiteralPath $workingDirectory -PathType Container) {
     Remove-Item -LiteralPath $workingDirectory -Recurse -Force

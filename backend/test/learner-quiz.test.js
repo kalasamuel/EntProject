@@ -40,6 +40,12 @@ testOnBackends("learners see lessons assigned to their class and get server-scor
   assert.equal(assigned.bestScore, null);
   assert.deepEqual(await list(other), []);
   assert.equal((await call(baseUrl, "GET", `/api/learner/lessons/${lessonId}`, other.headers)).status, 404);
+  const video = await fetch(`${baseUrl}/api/learner/lessons/${lessonId}/video`, {
+    headers: { ...learner.headers, Range: "bytes=0-2" },
+  });
+  assert.equal(video.status, 206);
+  assert.equal(video.headers.get("content-range"), "bytes 0-2/4");
+  assert.deepEqual([...new Uint8Array(await video.arrayBuffer())], [0x1a, 0x45, 0xdf]);
 
   const detail = await (await call(baseUrl, "GET", `/api/learner/lessons/${lessonId}`, learner.headers)).json();
   assert.equal(detail.lesson.contentVersion, "1");

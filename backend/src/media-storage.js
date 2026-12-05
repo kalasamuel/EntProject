@@ -31,6 +31,15 @@ function assertStorageKey(key) {
   return key;
 }
 
+function contentTypeForPath(filePath) {
+  const extension = path.extname(filePath).toLowerCase();
+  return {
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+    ".webm": "video/webm",
+  }[extension] || "application/octet-stream";
+}
+
 function localPath(root, candidate) {
   const resolvedRoot = fs.realpathSync(root);
   const resolved = fs.realpathSync(path.resolve(candidate));
@@ -76,7 +85,7 @@ function createLocalMediaStorage(config) {
       const filePath = localPath(root, sourcePath);
       const stat = await fs.promises.stat(filePath);
       if (!stat.isFile()) throw new Error("Media object is not a file.");
-      return { sizeBytes: stat.size };
+      return { sizeBytes: stat.size, contentType: contentTypeForPath(filePath) };
     },
     async openReadStream(sourcePath, { start, end } = {}) {
       const filePath = localPath(root, sourcePath);
@@ -85,6 +94,7 @@ function createLocalMediaStorage(config) {
       return {
         stream: fs.createReadStream(filePath, { start, end }),
         sizeBytes: stat.size,
+        contentType: contentTypeForPath(filePath),
       };
     },
     async downloadToFile(sourcePath, destinationPath) {

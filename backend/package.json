@@ -11,6 +11,7 @@
     "start": "node src/server.js",
     "test": "node --test test/*.test.js",
     "db:migrate": "node src/migrate.js",
+    "db:migrate:media": "node src/migrate-media-to-azure.js",
     "db:migrate:sqlite": "node src/migrate-sqlite.js",
     "test:postgres": "node --test test/postgres.test.js"
   },

@@ -26,6 +26,18 @@ export function testConfig(overrides = {}) {
   };
 }
 
+export function createTestAzureMediaStorage(config) {
+  return {
+    provider: "azure",
+    isRemote: true,
+    stagingDir: config.uploadsDir,
+    async checkReady() { return true; },
+    async getMetrics() {
+      return { status: "available", totalBytes: null, availableBytes: null };
+    },
+  };
+}
+
 // Registers one test per available database. The callback gets a migrated
 // pool plus startBackend(config, options) which serves the app on a free port.
 export function testOnBackends(name, fn) {

@@ -8,9 +8,12 @@ Gemini, and publishes only after every processing step succeeds. If
 `GOOGLE_TRANSLATE_API_KEY` is configured, Google Cloud Translation is used
 instead.
 
-It is a local prototype, not a production deployment. It uses local disk
-storage and a single-process job queue. Do not expose it to the internet or
-use real learner personal data.
+This README describes local development, not a production deployment. Local
+development defaults to local-disk media storage and a single-process job
+queue. Production is configured to use private Azure Blob Storage; deployment
+requirements and unverified cloud checks are documented in
+[`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md). Do not expose a local development
+server to the internet or use real learner personal data.
 
 ## Database
 
@@ -123,7 +126,12 @@ Learners:
   scores and saves the attempt and returns per-question feedback.
 - `GET /api/learner/lessons/:id/video` and
   `GET /api/learner/lessons/:id/subtitles/:language.vtt`: video and `en` or
-  `lg` WebVTT subtitles.
+  `lg` WebVTT subtitles. Video access is checked against lesson assignment
+  before private media is streamed; `?signed=1` requests a short-lived Azure
+  read URL.
+- `DELETE /api/v1/lessons/:lessonId/media/:mediaId`: organisation
+  administrators can delete non-source lesson media for their organisation.
+  Tenant ownership is checked and source lesson videos are protected.
 
 The prototype assumes adult-only access while Gemini API is configured.
 

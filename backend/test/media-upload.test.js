@@ -113,6 +113,15 @@ testOnBackends("organisation administrators delete approved attachments without 
     RETURNING id
   `, [lesson.id]);
   const session = await signIn(baseUrl, admin.email);
+  const otherAdmin = await createMember(pool, { role: "organisation_admin" });
+  const otherSession = await signIn(baseUrl, otherAdmin.email);
+
+  const crossTenantDeletion = await fetch(
+    `${baseUrl}/api/v1/lessons/${lesson.id}/media/${attachment.rows[0].id}`,
+    { method: "DELETE", headers: otherSession.headers },
+  );
+  assert.equal(crossTenantDeletion.status, 403);
+  await fs.access(attachmentPath);
 
   const protectedSource = await fetch(
     `${baseUrl}/api/v1/lessons/${lesson.id}/media/${source.rows[0].id}`,

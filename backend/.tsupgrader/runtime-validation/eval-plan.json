@@ -5,6 +5,10 @@
     {
       "command": "npm",
       "args": ["ci"]
+    },
+    {
+      "command": "npm",
+      "args": ["rebuild", "better-sqlite3"]
     }
   ],
   "assertions": [
@@ -32,6 +36,7 @@
       "startCommand": "node",
       "startArgs": ["src/server.js"],
       "env": {
+        "DATABASE_URL": "",
         "NODE_ENV": "test",
         "PORT": "3101",
         "DATA_DIR": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend\\.tsupgrader\\runtime-validation\\server-data"
@@ -47,6 +52,7 @@
       "startCommand": "node",
       "startArgs": ["src/server.js"],
       "env": {
+        "DATABASE_URL": "",
         "NODE_ENV": "test",
         "PORT": "3101",
         "DATA_DIR": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend\\.tsupgrader\\runtime-validation\\server-data"

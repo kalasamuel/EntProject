@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  createTestAzureMediaStorage,
   createCourseModule,
   createMember,
   signIn,
@@ -52,6 +53,7 @@ testOnBackends("blocks production lesson-media processing until safeguarding app
   const { baseUrl } = await startBackend(config, {
     queue: { enqueue: (id) => queued.push(id), resumeQueued() {} },
     email: { async send() { return { mode: "test" }; } },
+    mediaStorage: createTestAzureMediaStorage(config),
   });
   const instructor = await createMember(pool, { role: "instructor" });
   const { moduleId } = await createCourseModule(pool, { organisationId: instructor.organisationId });

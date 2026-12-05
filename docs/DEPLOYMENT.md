@@ -183,9 +183,7 @@ learner content, or private notification bodies.
 
 The existing scripts back up PostgreSQL and local upload/media files for
 development or controlled recovery drills. They do not back up Azure Blob
-objects. Until the approved private object-storage provider and a matching
-backup/restore process exist, these scripts are not a production media
-protection solution. Supply the database URI through
+objects and are not a production media-protection solution. Supply the database URI through
 `EDTECH_BACKUP_DATABASE_URL` using the deployment secret manager, and select
 an approved encrypted-at-rest destination:
 

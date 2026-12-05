@@ -1,73 +1,15 @@
 {
-  "planHash": "265e0f0e03dce556b39a0cb28da776861a8b7a2d44fa95ba62a353c20d2daed1",
+  "planHash": "b8d40bcbc50d5a5f07a66e7edbaa9328de3bc348ef7e4e3664d4423bd785d7af",
   "phase": "standalone",
-  "recordedAtUtc": "2026-12-05T12:02:55.6248842Z",
-  "retryCount": 0,
+  "recordedAtUtc": "2026-12-05T12:07:40.5686989Z",
+  "retryCount": 2,
   "resetBaseline": false,
   "complete": true,
   "result": {
-    "setupSucceeded": true,
-    "setupDurationMs": 53096,
-    "setupFailureOutput": null,
-    "assertions": [
-      {
-        "name": "backend-syntax-check",
-        "kind": "process",
-        "verificationMethod": "exit-code",
-        "passed": true,
-        "timedOut": false,
-        "skipped": false,
-        "skippedReason": null,
-        "exitCode": 0,
-        "outputSample": "",
-        "durationMs": 369
-      },
-      {
-        "name": "tests-pass",
-        "kind": "process",
-        "verificationMethod": "test-results",
-        "passed": false,
-        "timedOut": false,
-        "skipped": false,
-        "skippedReason": null,
-        "exitCode": 1,
-        "outputSample": "\r\n\u003E edtech-backend@0.1.0 test\r\n\u003E node --test test/*.test.js\r\n\r\nTAP version 13\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Subtest: learning events deduplicate and organisation metrics are scoped [sqlite]\r\nnot ok 1 - learning events deduplicate and organisation metrics are scoped [sqlite]\r\n  ---\r\n  duration_ms: 2444.6125\r\n  location: \u0027D:\\\\computer_science\\\\Year 3\\\\Entrepreneurship\\\\Project\\\\EdTechNew\\\\backend\\\\test\\\\helpers\\\\backend.js:33:5\u0027\r\n  failureType: \u0027testCodeFailure\u0027\r\n  error: |-\r\n    The expression evaluated to a falsy value:\r\n    \r\n      assert.ok(organisationPayload.definitions.completionRate.includes(\u0022eligible\u0022))\r\n    \r\n  code: \u0027ERR_ASSERTION\u0027\r\n  name: \u0027AssertionError\u0027\r\n  expected: true\r\n  actual: false\r\n  operator: \u0027==\u0027\r\n  stack: |-\r\n    file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/test/analytics.test.js:91:10\r\n    process.processTicksAndRejections (node:internal/process/task_queues:105:5)\r\n    async TestContext.\u003Canonymous\u003E (file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/test/helpers/backend.js:53:7)\r\n    async Test.run (node:internal/test_runner/test:932:9)\r\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)\r\n  ...\r\n# Subtest: learning events deduplicate and organisation metrics are scoped [postgres]\r\nok 2 - learning events deduplicate and organisation metrics are scoped [postgres] # SKIP TEST_DATABASE_URL is not set\r\n  ---\r\n  duration_ms: 2.6995\r\n  ...\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# App\n\u2026[truncated]",
-        "durationMs": 48310,
-        "testResults": {
-          "testFramework": "unknown",
-          "runnerDetectedFrom": "none",
-          "testsTotal": 0,
-          "testsPassed": 0,
-          "testsFailed": 0,
-          "testsSkipped": 0,
-          "parseFailed": true
-        }
-      },
-      {
-        "name": "api-liveness",
-        "kind": "http-probe",
-        "verificationMethod": "http-status",
-        "passed": false,
-        "timedOut": false,
-        "skipped": false,
-        "skippedReason": null,
-        "exitCode": 1,
-        "outputSample": "server exited before responding (exit=1)\n--- server output ---\nfile:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/migrations.js:55\r\n      throw new Error(\u0060Migration failed: ${name}: ${error.message}\u0060, { cause: error });\r\n            ^\r\n\r\nError: Migration failed: 015_phase31_course_content.sql: could not create unique index \u0022courses_platform_title_unique\u0022\r\n    at runMigrations (file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/migrations.js:55:13)\r\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)\r\n    at async createBackend (file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/server.js:34:5)\r\n    at async file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/server.js:109:30 {\r\n  [cause]: error: could not create unique index \u0022courses_platform_title_unique\u0022\r\n      at D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend\\node_modules\\pg\\lib\\client.js:694:17\r\n      at process.processTicksAndRejections (node:internal/process/task_queues:105:5)\r\n      at async runMigrations (file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/migrations.js:45:7)\r\n      at async createBackend (file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/server.js:34:5)\r\n      at async file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/server.js:109:30 {\r\n    length: 237,\r\n    severity: \u0027ERROR\u0027,\r\n    code: \u002723505\u0027,\r\n    detail: \u0027Key (lower(title))=(digital foundations) is duplicated.\u0027,\r\n    hint: undefined,\r\n    position: undefined,\r\n    internalPosition: undefined,\r\n    internalQuery: undefined,\r\n    where: undefined,\r\n    schema: \u0027public\u0027,\r\n    table: \u0027courses\u0027,\r\n    column: undefined,\r\n    dataType: undefined,\r\n    constraint: \u0027courses_platform_title_unique\u0027,\r\n    file: \u0027tuplesort.c\u0027,\r\n    line: \u00274430\u0027,\r\n    routine: \u0027comparetup_index_btree\u0027\r\n  }\r\n}\r\n\r\nNode.js v22.13.1\r\n",
-        "durationMs": 4598
-      },
-      {
-        "name": "api-readiness",
-        "kind": "http-probe",
-        "verificationMethod": "http-status",
-        "passed": false,
-        "timedOut": false,
-        "skipped": false,
-        "skippedReason": null,
-        "exitCode": 1,
-        "outputSample": "server exited before responding (exit=1)\n--- server output ---\nfile:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/migrations.js:55\r\n      throw new Error(\u0060Migration failed: ${name}: ${error.message}\u0060, { cause: error });\r\n            ^\r\n\r\nError: Migration failed: 015_phase31_course_content.sql: could not create unique index \u0022courses_platform_title_unique\u0022\r\n    at runMigrations (file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/migrations.js:55:13)\r\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)\r\n    at async createBackend (file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/server.js:34:5)\r\n    at async file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/server.js:109:30 {\r\n  [cause]: error: could not create unique index \u0022courses_platform_title_unique\u0022\r\n      at D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend\\node_modules\\pg\\lib\\client.js:694:17\r\n      at process.processTicksAndRejections (node:internal/process/task_queues:105:5)\r\n      at async runMigrations (file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/migrations.js:45:7)\r\n      at async createBackend (file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/server.js:34:5)\r\n      at async file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/src/server.js:109:30 {\r\n    length: 237,\r\n    severity: \u0027ERROR\u0027,\r\n    code: \u002723505\u0027,\r\n    detail: \u0027Key (lower(title))=(digital foundations) is duplicated.\u0027,\r\n    hint: undefined,\r\n    position: undefined,\r\n    internalPosition: undefined,\r\n    internalQuery: undefined,\r\n    where: undefined,\r\n    schema: \u0027public\u0027,\r\n    table: \u0027courses\u0027,\r\n    column: undefined,\r\n    dataType: undefined,\r\n    constraint: \u0027courses_platform_title_unique\u0027,\r\n    file: \u0027tuplesort.c\u0027,\r\n    line: \u00274430\u0027,\r\n    routine: \u0027comparetup_index_btree\u0027\r\n  }\r\n}\r\n\r\nNode.js v22.13.1\r\n",
-        "durationMs": 4370
-      }
-    ],
+    "setupSucceeded": false,
+    "setupDurationMs": 60431,
+    "setupFailureOutput": "setup step 0 \u0027npm\u0027 failed (exit=, timedOut=True)\r\nnpm warn deprecated prebuild-install@7.1.3: No longer maintained. Please contact the author of the relevant native addon; alternatives are available.\r\n",
+    "assertions": [],
     "executions": [
       {
         "source": "setup[0]",
@@ -77,59 +19,6 @@
         ],
         "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
         "env": {},
-        "prependPath": [],
-        "platform": "win32"
-      },
-      {
-        "source": "backend-syntax-check",
-        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
-        "args": [
-          "--check",
-          "src/server.js"
-        ],
-        "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
-        "env": {},
-        "prependPath": [],
-        "platform": "win32"
-      },
-      {
-        "source": "tests-pass",
-        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
-        "args": [
-          "test"
-        ],
-        "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
-        "env": {},
-        "prependPath": [],
-        "platform": "win32"
-      },
-      {
-        "source": "api-liveness",
-        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
-        "args": [
-          "src/server.js"
-        ],
-        "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
-        "env": {
-          "NODE_ENV": "test",
-          "PORT": "3101",
-          "DATA_DIR": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend\\.tsupgrader\\runtime-validation\\server-data"
-        },
-        "prependPath": [],
-        "platform": "win32"
-      },
-      {
-        "source": "api-readiness",
-        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
-        "args": [
-          "src/server.js"
-        ],
-        "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
-        "env": {
-          "NODE_ENV": "test",
-          "PORT": "3101",
-          "DATA_DIR": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend\\.tsupgrader\\runtime-validation\\server-data"
-        },
         "prependPath": [],
         "platform": "win32"
       }

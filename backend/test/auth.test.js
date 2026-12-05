@@ -4,7 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { createMember, testConfig, testOnBackends } from "./helpers/backend.js";
+import {
+  createTestAzureMediaStorage,
+  createMember,
+  testConfig,
+  testOnBackends,
+} from "./helpers/backend.js";
 
 function cookieHeader(response) {
   const cookies = response.headers.getSetCookie?.() || [];
@@ -134,15 +139,17 @@ testOnBackends("real authentication registration, login, profile, logout, and re
 
 testOnBackends("password reset requests do not reveal account existence when email delivery fails", async (_t, { pool, startBackend }) => {
   const member = await createMember(pool, { role: "learner" });
-  const { baseUrl } = await startBackend(testConfig({
+  const config = testConfig({
     nodeEnv: "production",
     emailDeliveryMode: "smtp",
-  }), {
+  });
+  const { baseUrl } = await startBackend(config, {
     email: {
       async send() {
         throw Object.assign(new Error("sensitive provider message"), { code: "ECONNREFUSED" });
       },
     },
+    mediaStorage: createTestAzureMediaStorage(config),
   });
 
   async function requestReset(email) {

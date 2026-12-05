@@ -21,27 +21,12 @@ async function call(baseUrl, method, route, session, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await response.json().catch(() => ({}));
-  if (response.status >= 500) console.error("pilot_request_failure", method, route);
   return { response, payload };
 }
 
 function expectStatus(result, status) {
   assert.equal(result.response.status, status, JSON.stringify(result.payload));
   return result.payload;
-}
-
-function traceQueries(target) {
-  const query = target.query;
-  target.query = async function tracedQuery(...args) {
-    try {
-      return await query.apply(this, args);
-    } catch (error) {
-      if (error.code === "42P10" || error.code === "SQLITE_ERROR") {
-        console.error("pilot_workflow_query_failure", args[0], error.message);
-      }
-      throw error;
-    }
-  };
 }
 
 async function inviteAndAccept({ baseUrl, session, organisationId, email, role, platformInvite = false }) {
@@ -66,7 +51,6 @@ async function inviteAndAccept({ baseUrl, session, organisationId, email, role, 
 }
 
 testOnBackends("institutional pilot workflow validates access, learning, reporting, certificates, and offline sync", async (t, { pool, startBackend }) => {
-  traceQueries(pool);
   const config = testConfig();
   t.after(() => fs.rmSync(config.dataDir, { recursive: true, force: true }));
   const queuedLessons = [];
@@ -264,14 +248,11 @@ testOnBackends("institutional pilot workflow validates access, learning, reporti
     method: "GET",
   });
   assert.equal(videoResponse.status, 200);
-  const subtitles = await call(
-    baseUrl,
-    "GET",
-    `/api/learner/lessons/${lessonId}/subtitles/lg.vtt`,
-    learnerSession,
-  );
-  expectStatus(subtitles, 200);
-  assert.match(subtitles.payload.subtitles || subtitles.payload, /review-required:/);
+  const subtitles = await fetch(`${baseUrl}/api/learner/lessons/${lessonId}/subtitles/lg.vtt`, {
+    headers: learnerSession.headers,
+  });
+  assert.equal(subtitles.status, 200);
+  assert.match(await subtitles.text(), /review-required:/);
   const quiz = expectStatus(await call(
     baseUrl,
     "POST",

@@ -64,7 +64,9 @@ testOnBackends("instructors create classes, add students by email and assign les
   const assigned = await request(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`, session.headers);
   assert.equal(assigned.status, 200);
 
-  const invitee = new URL(results["new.student@example.test"].inviteUrl).searchParams.get("invite");
+  const invitee = new URLSearchParams(
+    new URL(results["new.student@example.test"].inviteUrl).hash.slice(1),
+  ).get("invite");
   const accepted = await request(baseUrl, "POST", "/api/v1/memberships/invitations/accept", {}, {
     token: invitee, name: "New Student", password: TEST_PASSWORD, termsAccepted: true, privacyAccepted: true,
   });

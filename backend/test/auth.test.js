@@ -165,10 +165,10 @@ testOnBackends("password reset requests do not reveal account existence when ema
   assert.equal(existing.status, 202);
   assert.equal(unknown.status, 202);
   assert.deepEqual(await existing.json(), await unknown.json());
-  assert.equal((await pool.query(
+  assert.equal(Number((await pool.query(
     "SELECT count(*) AS count FROM password_reset_tokens WHERE user_id=$1",
     [member.userId],
-  )).rows[0].count, 1);
+  )).rows[0].count), 1);
 });
 
 testOnBackends("organisation membership cannot be used cross-tenant", async (t, { pool, startBackend }) => {

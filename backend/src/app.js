@@ -1135,6 +1135,10 @@ export function createApp({
           return;
         }
         const row = lesson.rows[0];
+        if (!await canOpenLesson(db.pool, session, row)) {
+          response.status(404).json({ error: "Published lesson not found." });
+          return;
+        }
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
@@ -3065,14 +3069,16 @@ export function createApp({
           response.status(400).json({ error: "Pass mark must be between 0 and 100." });
           return;
         }
-        const attemptLimit = request.body?.attemptLimit === null
+        const attemptLimit = request.body?.attemptLimit === undefined
+          || request.body.attemptLimit === null
           ? null
           : Number(request.body?.attemptLimit);
         if (attemptLimit !== null && (!Number.isInteger(attemptLimit) || attemptLimit < 1 || attemptLimit > 100)) {
           response.status(400).json({ error: "Attempt limit must be between 1 and 100." });
           return;
         }
-        const timeLimit = request.body?.timeLimitMinutes === null
+        const timeLimit = request.body?.timeLimitMinutes === undefined
+          || request.body.timeLimitMinutes === null
           ? null
           : Number(request.body?.timeLimitMinutes);
         if (timeLimit !== null && (!Number.isInteger(timeLimit) || timeLimit < 1 || timeLimit > 1440)) {
@@ -4187,7 +4193,17 @@ export function createApp({
             FROM courses c
             JOIN enrolments e
               ON e.status='active'
-             AND (e.course_id=c.id OR e.cohort_id IS NOT NULL)
+             AND (
+               e.course_id=c.id
+               OR EXISTS (
+                 SELECT 1 FROM cohort_courses cc
+                 WHERE cc.cohort_id=e.cohort_id AND cc.course_id=c.id
+               )
+               OR EXISTS (
+                 SELECT 1 FROM programme_courses pc
+                 WHERE pc.programme_id=e.programme_id AND pc.course_id=c.id
+               )
+             )
             LEFT JOIN course_progress cp
               ON cp.course_id=c.id AND cp.learner_id=e.learner_id
             WHERE e.organisation_id=$1
@@ -4208,7 +4224,7 @@ export function createApp({
           cohorts:cohorts.rows,
           coursePerformance:coursePerformance.rows,
           definitions:{
-            completionRate:"Distinct active enrolled learners with completed course_progress divided by distinct active enrolled learners for that course.",
+            completionRate:"Distinct eligible active-enrolled learners with completed course_progress divided by distinct eligible active-enrolled learners for that course.",
             activeLearner:"Distinct learner with enrolment status active.",
             assessmentPassRate:"Average passed=100, failed=0 across recorded assessment attempts.",
             competencyLearners:"Distinct active-enrolled learners with at least one competency record.",
@@ -4919,7 +4935,7 @@ export function createApp({
                 VALUES ($1,$2,$3,
                         CASE WHEN $3>=100 THEN 'completed' ELSE 'in_progress' END,
                         CASE WHEN $3>=100 THEN now() ELSE NULL END,now(),
-                        COALESCE(NULLIF($4,''),now()),$5)
+                        COALESCE(NULLIF($4,'')::timestamptz,now()),$5)
                 ON CONFLICT (learner_id,lesson_id) DO UPDATE SET
                   progress=CASE WHEN lesson_progress.progress>EXCLUDED.progress
                     THEN lesson_progress.progress ELSE EXCLUDED.progress END,
@@ -5060,10 +5076,10 @@ export function createApp({
         const session=await requireSession(request,response);
         if(!session) return;
         const result=await db.pool.query(`
-          SELECT id,client_id,base_revision,status,processed_at,result_json,created_at
+          SELECT id,client_id,base_revision,status,processed_at,result_json,synced_at
           FROM offline_sync_records
           WHERE user_id=$1
-          ORDER BY created_at DESC
+          ORDER BY synced_at DESC
           LIMIT 20
         `,[session.user_id]);
         response.json({synchronisations:result.rows});

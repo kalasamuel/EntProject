@@ -98,6 +98,7 @@ and 36 recognized route URLs when counting that alias.
 | 38 | Notifications, email, account verification and invitations | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 39 | Security, privacy and operational hardening | APPROVED |
 | 40 | Deployment readiness and private media storage | APPROVED |
+| 41 | Institutional workflow verification and pilot readiness | IMPLEMENTED AND VERIFIED — live pilot pending approvals |
 
 ## Verification evidence
 
@@ -132,6 +133,10 @@ and 36 recognized route URLs when counting that alias.
   media migration and attachment deletion. Verification results and
   environment/production limitations are recorded in
   [PHASE-40-VERIFICATION.md](./PHASE-40-VERIFICATION.md).
+- Phase 41 verified the synthetic institutional workflow against SQLite and
+  PostgreSQL, repaired cross-database regressions, and recorded pilot blockers.
+  No institution or learners participated; see
+  [PHASE-41-VERIFICATION.md](./PHASE-41-VERIFICATION.md).
 
 See the [route map](./ROUTE-MAP.md), [component map](./REACT-CONVERSION-MAP.md),
 [functionality register](./FUNCTIONALITY.md), and

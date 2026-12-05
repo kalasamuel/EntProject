@@ -275,9 +275,9 @@ export function createLessonStore(pool) {
     },
     async saveEnglishTranscript(id, segments) {
       await pool.query(`
-        UPDATE lesson_versions lv
+        UPDATE lesson_versions
         SET content_json=$2::jsonb
-        WHERE lv.id=(
+        WHERE id=(
           SELECT id FROM lesson_versions
           WHERE lesson_id=$1 AND status<> 'published'
           ORDER BY version DESC LIMIT 1
@@ -286,9 +286,9 @@ export function createLessonStore(pool) {
     },
     async saveEnglishLesson(id, lesson) {
       await pool.query(`
-        UPDATE lesson_versions lv
+        UPDATE lesson_versions
         SET content_json=$2::jsonb
-        WHERE lv.id=(
+        WHERE id=(
           SELECT id FROM lesson_versions
           WHERE lesson_id=$1 AND status<> 'published'
           ORDER BY version DESC LIMIT 1

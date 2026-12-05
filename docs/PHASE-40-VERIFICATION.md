@@ -4,10 +4,10 @@
 
 Deployment scaffolding and the private Azure media-storage path are
 implemented and Phase 40 is approved. Available local verification is
-complete, but live infrastructure checks and several previously failing
-backend tests remain open. This report does not claim production readiness.
-The user authorized Phase 41; its detailed scope is not present in the
-available prompt or repository records.
+complete, but live infrastructure checks remain open. This report records the
+Phase 40 verification snapshot and does not claim production readiness.
+Subsequent workflow fixes and current pilot-readiness evidence are recorded in
+[PHASE-41-VERIFICATION.md](./PHASE-41-VERIFICATION.md).
 
 ## Delivered
 
@@ -67,10 +67,11 @@ CI workflow itself was not executed in this environment.
 - Privacy, safeguarding, backup-encryption and legal approvals recorded in
   [VERIFICATION-REPORT.md](./VERIFICATION-REPORT.md) remain prerequisites
   before using real learner or child data.
-- The backend CI test step will remain red until the five existing backend
-  failures are resolved.
+- The five backend failures listed above were present during Phase 40
+  validation. Phase 41 follow-up resolved the test failures; its full-suite
+  results are recorded in [PHASE-41-VERIFICATION.md](./PHASE-41-VERIFICATION.md).
 
 ## Phase gate
 
-Phase 40 is approved. Phase 41 is authorized but remains unstarted until its
-requirements are supplied.
+Phase 40 is approved. Phase 41 has since been authorized, implemented, and
+verified; no live institutional pilot was executed.

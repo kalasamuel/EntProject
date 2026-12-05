@@ -396,3 +396,32 @@ Significant React migration decisions and source adjustments are recorded here.
 - Expanded the privacy assessment and recorded unresolved legal, safeguarding,
   HTTPS, backup-encryption, retention, and recovery-policy decisions. Phase 39
   verification evidence is in `docs/VERIFICATION-REPORT.md`.
+
+## Phase 40 — Deployment readiness and private media storage
+
+- Added backend/frontend container and deployment scaffolding, health checks,
+  SMTP configuration, a production migration gate, and a deployment-readiness
+  GitHub Actions workflow.
+- Added private Azure Blob Storage for production, tenant-scoped object keys,
+  authorized lesson-media streaming and short-lived read-only SAS URLs.
+- Added idempotent migration of legacy local media and protected deletion of
+  approved attachments with tenant checks and audit logging.
+- Recorded live Azure, Docker/Compose, Nginx/TLS, SMTP, backup, and approval
+  limitations in `docs/PHASE-40-VERIFICATION.md`.
+
+## Phase 41 — Institutional workflow verification and pilot readiness
+
+- Fixed cross-database issues found by the synthetic institutional workflow:
+  SQLite partial-index conflict targets and `UPDATE` aliases, PostgreSQL
+  timestamp typing, assessment defaults, offline-sync status ordering, and
+  accurate enrolment, lesson-access, and analytics rules.
+- Corrected class invitation test token extraction to match the Phase 39 URL
+  fragment format and normalized a PostgreSQL aggregate count in its assertion.
+- Verified the institutional workflow on SQLite and PostgreSQL and ran the
+  complete backend suite with 122 passing tests, 3 skipped, and none failing.
+  React unit tests, production build, and the recorded public course browser
+  flow passed; the existing broader browser suite and live deployment checks
+  remain limitations.
+- No institution or learner participated. The pilot has not been executed;
+  readiness blockers and the evidence matrix are in
+  `docs/PHASE-41-VERIFICATION.md`.

@@ -1,6 +1,12 @@
 {
   "generatedOnPlatform": "win32",
-  "projectType": "server",
+  "projectType": "webapp",
+  "devServer": {
+    "command": "npm",
+    "args": ["--prefix", "../react-app", "run", "dev"],
+    "url": "http://localhost:5173/",
+    "readyTimeoutSeconds": 120
+  },
   "setup": [
     {
       "command": "npm",
@@ -11,6 +17,11 @@
       "command": "npm",
       "args": ["rebuild", "better-sqlite3"],
       "timeoutSeconds": 120
+    },
+    {
+      "command": "npm",
+      "args": ["ci", "--prefix", "../react-app"],
+      "timeoutSeconds": 600
     }
   ],
   "assertions": [
@@ -28,9 +39,35 @@
       "kind": "process",
       "command": "npm",
       "args": ["test"],
-      "verificationMethod": "test-results",
+      "verificationMethod": "exit-code",
       "expected": "0",
       "timeoutSeconds": 600
+    },
+    {
+      "name": "react-tests-pass",
+      "kind": "process",
+      "command": "npm",
+      "args": ["--prefix", "../react-app", "test"],
+      "verificationMethod": "test-results",
+      "expected": "0",
+      "timeoutSeconds": 300
+    },
+    {
+      "name": "react-production-build",
+      "kind": "process",
+      "command": "npm",
+      "args": ["--prefix", "../react-app", "run", "build"],
+      "verificationMethod": "exit-code",
+      "expected": "0",
+      "timeoutSeconds": 300
+    },
+    {
+      "name": "public-courses-navigation",
+      "kind": "playwright-route",
+      "scriptPath": ".tsupgrader/runtime-validation/playwright-scripts/public-courses-navigation.spec.ts",
+      "verificationMethod": "exit-code",
+      "expected": "0",
+      "timeoutSeconds": 180
     },
     {
       "name": "api-liveness",

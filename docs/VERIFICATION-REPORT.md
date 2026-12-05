@@ -6,9 +6,10 @@ Phase 39 security, privacy, and operational hardening changes are implemented
 and approved. The independent security review found no exploitable
 vulnerabilities in the reviewed changes. One unresolved backup-encryption
 assurance gap and several production/legal approval dependencies remain; this
-report does not claim legal compliance or production readiness. Phase 40 was
-authorized and is now awaiting its own approval gate; see
-[PHASE-40-VERIFICATION.md](./PHASE-40-VERIFICATION.md).
+report does not claim legal compliance or production readiness. This is the
+Phase 39 verification snapshot; later full-suite results and current pilot
+readiness are recorded in [PHASE-41-VERIFICATION.md](./PHASE-41-VERIFICATION.md).
+Phase 40 deployment evidence is in [PHASE-40-VERIFICATION.md](./PHASE-40-VERIFICATION.md).
 
 ## Delivered
 

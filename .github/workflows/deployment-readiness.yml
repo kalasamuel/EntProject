@@ -1,0 +1,84 @@
+name: Deployment readiness
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: edtech_ci
+          POSTGRES_USER: edtech_ci
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U edtech_ci -d edtech_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://edtech_ci:ci-only-password@localhost:5432/edtech_ci
+      TEST_DATABASE_URL: postgresql://edtech_ci:ci-only-password@localhost:5432/edtech_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            react-app/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Run PostgreSQL migrations
+        working-directory: backend
+        run: npm run db:migrate
+      - name: Run backend tests including PostgreSQL migration tests
+        working-directory: backend
+        run: npm test
+      - name: Audit backend dependencies
+        working-directory: backend
+        run: npm audit --audit-level=high
+      - name: Audit Python dependencies
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          pip-audit -r backend/requirements.txt
+      - name: Install frontend dependencies
+        working-directory: react-app
+        run: npm ci
+      - name: Run frontend tests
+        working-directory: react-app
+        run: npm test
+      - name: Build frontend
+        working-directory: react-app
+        run: npm run build
+      - name: Audit frontend dependencies
+        working-directory: react-app
+        run: npm audit --audit-level=high
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+        env:
+          POSTGRES_PASSWORD: compose-validation-only
+          FRONTEND_ORIGIN: https://example.invalid
+          EMAIL_FROM: no-reply@example.invalid
+          SMTP_EMAIL_HOST: smtp.example.invalid
+          SMTP_EMAIL_USER: validation-only
+          SMTP_EMAIL_PASS: validation-only
+      - name: Build backend and frontend images
+        run: |
+          docker build --tag edtech-backend:ci --file Dockerfile.backend .
+          docker build --tag edtech-frontend:ci --file Dockerfile.frontend .
+      - name: Validate Nginx configuration
+        run: docker run --rm --add-host backend:127.0.0.1 edtech-frontend:ci nginx -t

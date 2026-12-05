@@ -16,12 +16,19 @@ import { createNotificationService } from "./notifications.js";
 import { runMigrations } from "./migrations.js";
 
 // Tests pass `db` (a throwaway schema), `queue` and `email` (recorders) to replace the defaults.
-export async function createBackend(config, { db: existingDb, queue: existingQueue, email: existingEmail } = {}) {
+export async function createBackend(config, {
+  db: existingDb,
+  queue: existingQueue,
+  email: existingEmail,
+  runMigrations: shouldRunMigrations = true,
+} = {}) {
   fs.mkdirSync(config.dataDir, { recursive: true });
   const db = existingDb || (config.databaseUrl
     ? createPostgresDatabase(config.databaseUrl)
     : createDatabase(config.databasePath));
-  await runMigrations(db.pool);
+  if (shouldRunMigrations) {
+    await runMigrations(db.pool);
+  }
   const translator = config.googleTranslateApiKey
     ? createGoogleTranslateProvider(config)
     : createGeminiTranslateProvider(config);
@@ -86,7 +93,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
 
   const config = loadConfig();
-  const { app, db, queue } = await createBackend(config);
+  const { app, db, queue } = await createBackend(config, {
+    // Production migrations run once in the Compose migration service before
+    // this process starts. Local development retains automatic migrations.
+    runMigrations: config.nodeEnv !== "production",
+  });
   const server = app.listen(config.port, config.host, () => {
     console.log(`EdTech backend listening on http://${config.host}:${config.port}`);
   });

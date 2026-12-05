@@ -19,10 +19,16 @@ The repository provides:
 
 - `Dockerfile.backend`
 - `Dockerfile.frontend`
+- `.dockerignore`
 - `nginx.conf`
+- `nginx-https.conf.example` (optional TLS-terminating Nginx template)
 - `docker-compose.yml`
 
 Docker/Compose must be available on the deployment host.
+The backend image installs Node production dependencies and Python
+`faster-whisper` dependencies in an isolated virtual environment. Video
+processing remains disabled in production unless its existing safeguarding
+approval gate is explicitly cleared.
 
 Required environment variables:
 
@@ -32,22 +38,29 @@ Required environment variables:
 - `FRONTEND_ORIGIN`
 - `GEMINI_API_KEY`
 - `EMAIL_DELIVERY_MODE` (defaults to `smtp` in the production Compose setup)
-- SMTP variables when `EMAIL_DELIVERY_MODE=smtp`
+- `EMAIL_FROM`, `SMTP_EMAIL_HOST`, `SMTP_EMAIL_USER`, and `SMTP_EMAIL_PASS`
+  (required by the production Compose setup)
+- `SMTP_EMAIL_PORT` (defaults to 587) and `SMTP_EMAIL_SECURE` (set true for
+  implicit TLS, commonly port 465; port 587 uses SMTP STARTTLS)
 
-Configure `SMTP_EMAIL_HOST`, `SMTP_EMAIL_PORT`, `SMTP_EMAIL_SECURE`,
-`SMTP_EMAIL_USER`, `SMTP_EMAIL_PASS`, and `EMAIL_FROM` in the deployment
-environment. Production does not permit local email simulation.
+Configure all SMTP values and a real, non-local `EMAIL_FROM` in the deployment
+secret/configuration environment. Production does not permit local email
+simulation. The application validates configuration at startup; no provider
+connection or delivery is claimed until an operator verifies it.
 
 The shared instructor bearer token is not a production authentication mechanism.
 
 ## HTTPS and proxy boundary
 
-The repository Nginx configuration listens on HTTP only. Terminate TLS at an
-approved external load balancer or ingress before production use, and verify
-that it forwards the original client address and HTTPS scheme to the app. Do
-not expose the HTTP listener directly to the public internet. Configure
-certificate issuance/renewal and HSTS at the TLS-terminating edge after the
-HTTPS deployment is verified.
+The default repository Nginx configuration listens on HTTP only. Terminate
+TLS at an approved external load balancer or ingress before production use,
+and verify that it forwards the original client address and HTTPS scheme to
+the app. Do not expose the HTTP listener directly to the public internet.
+`nginx-https.conf.example` is an alternative for an approved certificate
+mounted read-only at `/etc/nginx/certs/{fullchain.pem,privkey.pem}`; install it
+as the container's `default.conf` and publish port 443 only after certificate
+issuance and renewal are configured. It redirects port 80 to HTTPS and enables
+HSTS. No TLS certificate is included or deployment success implied.
 
 ## Start
 
@@ -61,21 +74,49 @@ docker compose ps
 
 ## Migration
 
-Run migrations before starting the backend against a migrated database:
+Compose has a dedicated one-shot `migrate` service. It waits for the
+PostgreSQL health check and must exit successfully before the backend starts.
+The production backend does not concurrently re-run migrations during startup.
+The migration runner verifies migration checksums and exits non-zero on error.
+For local development outside Compose:
 
 ```powershell
 $env:DATABASE_URL="<postgresql-url>"
+Push-Location backend
+npm ci
 npm run db:migrate
+Pop-Location
 ```
 
 ## Health verification
 
-- Backend: `GET /api/health`
+- Liveness: `GET /api/health/live` (compatibility alias: `/api/health`)
+- Readiness: `GET /api/health/ready` (database and runtime media-provider
+  availability)
 - Frontend: direct load and one route refresh
 - PostgreSQL: `pg_isready`
 - Migration history: `schema_migrations`
-- Storage: writable media/data volume
-- Email: send a test message through the configured adapter
+- Email: send a test message through the configured adapter using an approved
+  test account
+
+## Production blocker: media storage
+
+ADR-004 requires private Azure Blob Storage, server-controlled signed/private
+access, tenant-scoped object keys, streaming, deletion and lifecycle controls.
+The repository currently implements local-disk upload and media serving only;
+it has no Azure provider, SAS flow, object-key migration, or complete object
+deletion lifecycle. The production readiness endpoint deliberately reports
+`mediaStorage: unsupported_in_production` and HTTP 503 rather than treating a
+local writable volume as production media storage. Consequently the Compose
+frontend health dependency will remain blocked. Do not expose this deployment
+or use real learner/child media until a reviewed Azure implementation and
+tenant-ownership tests exist. Do not turn this gate off by changing the health
+check or setting an unsupported provider value.
+
+Existing local media paths also need an approved migration/import and
+verification process before any Blob cutover. Signed URL lifetime, access
+scope, streaming behavior and delete/retention semantics must be reviewed
+against ADR-004 and the privacy/safeguarding approvals before implementation.
 
 ## Monitoring
 
@@ -94,9 +135,13 @@ learner content, or private notification bodies.
 
 ## Database and media backups
 
-Back up both PostgreSQL and the configured upload/media directory. Supply the
-database URI through `EDTECH_BACKUP_DATABASE_URL` using the deployment secret
-manager, and select an approved encrypted-at-rest destination:
+The existing scripts back up PostgreSQL and local upload/media files for
+development or controlled recovery drills. They do not back up Azure Blob
+objects. Until the approved private object-storage provider and a matching
+backup/restore process exist, these scripts are not a production media
+protection solution. Supply the database URI through
+`EDTECH_BACKUP_DATABASE_URL` using the deployment secret manager, and select
+an approved encrypted-at-rest destination:
 
 ```powershell
 $env:EDTECH_BACKUP_DATABASE_URL = "<secret PostgreSQL connection URI>"

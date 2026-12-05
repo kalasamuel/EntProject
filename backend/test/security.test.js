@@ -26,6 +26,10 @@ testOnBackends("API rejects foreign origin and adds security headers", async (t,
   });
   assert.equal(response.status,403);
 
+  const live = await fetch(`${baseUrl}/api/health/live`);
+  assert.equal(live.status, 200);
+  assert.deepEqual(await live.json(), { status: "ok" });
+
   const allowed=await fetch(`${baseUrl}/api/health`,{
     headers:{Origin:"http://127.0.0.1:5173"},
   });
@@ -59,6 +63,14 @@ testOnBackends("API rejects foreign origin and adds security headers", async (t,
 testOnBackends("production session cookies are Secure and retain their intended HttpOnly split", async (_t, { pool, startBackend }) => {
   const { baseUrl } = await startBackend(testConfig({ nodeEnv: "production" }), {
     email: { async send() { return { mode: "test" }; } },
+  });
+  const live = await fetch(`${baseUrl}/api/health/live`);
+  assert.equal(live.status, 200);
+  const ready = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(ready.status, 503);
+  assert.deepEqual((await ready.json()).checks, {
+    database: "ok",
+    mediaStorage: "unsupported_in_production",
   });
   const learner = await createMember(pool, { role: "learner" });
   const login = await fetch(`${baseUrl}/api/v1/auth/sessions`, {

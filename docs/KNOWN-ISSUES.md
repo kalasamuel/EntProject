@@ -20,6 +20,8 @@
 | KI-39-02 | High | Open | The repository Nginx configuration serves HTTP only; no HTTPS termination or HSTS is configured here. | Terminate TLS at an approved edge before production use; verify secure cookies, certificate renewal, and forwarded-proxy settings. |
 | KI-39-03 | High | Open | Controller/processor responsibilities, lawful basis, guardian/school authorization, retention/deletion, rights handling, incident response, and provider transfer locations remain unapproved. | Obtain qualified Ugandan legal/data-protection and institutional safeguarding approval before processing real learner or child data. |
 | KI-39-04 | Medium | Open | PostgreSQL integration test cases remain skipped when `TEST_DATABASE_URL` is unset; the isolated backup drill does not replace the full PostgreSQL application suite. | Configure a disposable PostgreSQL test database in CI and run the complete backend PostgreSQL test suite. |
+| KI-40-01 | Critical | Open | ADR-004 Azure Blob Storage, private/signed access, tenant-scoped object lifecycle, and existing-media migration are not implemented. Production readiness intentionally stays 503 while only local-disk storage exists. | Implement and security-test the approved private Azure provider and migration before production; do not bypass the readiness gate or process real learner media. |
+| KI-40-02 | High | Open | Production SMTP, approved TLS/certificate operation, and privacy/safeguarding authorization require real operator/provider verification. | Supply approved SMTP and TLS configuration, verify delivery and certificate renewal, and complete documented institutional/legal approvals before production. |
 
 ## Resolved
 

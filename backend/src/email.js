@@ -21,6 +21,11 @@ export function createEmailDelivery(config, { logger = console } = {}) {
   if (!config.smtpHost || !config.smtpUser || !config.smtpPass) {
     throw new Error("SMTP_EMAIL_HOST, SMTP_EMAIL_USER, and SMTP_EMAIL_PASS are required in smtp mode.");
   }
+  if (config.nodeEnv === "production"
+    && (!config.emailFrom || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(config.emailFrom)
+      || config.emailFrom.endsWith("@localhost"))) {
+    throw new Error("A valid production EMAIL_FROM address is required for SMTP delivery.");
+  }
 
   const transporter = nodemailer.createTransport({
     host: config.smtpHost,

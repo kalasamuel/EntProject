@@ -275,9 +275,12 @@ export function createApp({ config, db, queue, auth, email, notificationService 
     next();
   };
 
-  app.get("/api/health", (_request, response) => {
+  const liveness = (_request, response) => {
     response.json({ status: "ok" });
-  });
+  };
+  app.get("/api/health/live", liveness);
+  // Backward-compatible alias for existing callers and operational probes.
+  app.get("/api/health", liveness);
 
   app.get("/api/health/ready", async (_request, response) => {
     let databaseReady = false;
@@ -288,18 +291,22 @@ export function createApp({ config, db, queue, auth, email, notificationService 
     } catch {
       databaseReady = false;
     }
-    try {
-      await fs.promises.access(config.uploadsDir, fs.constants.R_OK | fs.constants.W_OK);
-      mediaStorageReady = true;
-    } catch {
-      mediaStorageReady = false;
+    if (config.nodeEnv !== "production") {
+      try {
+        await fs.promises.access(config.uploadsDir, fs.constants.R_OK | fs.constants.W_OK);
+        mediaStorageReady = true;
+      } catch {
+        mediaStorageReady = false;
+      }
     }
     const ready = databaseReady && mediaStorageReady;
     response.status(ready ? 200 : 503).json({
       status: ready ? "ok" : "degraded",
       checks: {
         database: databaseReady ? "ok" : "unavailable",
-        mediaStorage: mediaStorageReady ? "ok" : "unavailable",
+        mediaStorage: mediaStorageReady
+          ? "ok"
+          : config.nodeEnv === "production" ? "unsupported_in_production" : "unavailable",
       },
     });
   });

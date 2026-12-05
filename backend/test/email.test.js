@@ -38,3 +38,24 @@ test("SMTP mode requires provider configuration and invalid modes are rejected",
     /EMAIL_DELIVERY_MODE/,
   );
 });
+
+test("production SMTP requires a valid non-local sender address", () => {
+  const base = {
+    nodeEnv: "production",
+    emailDeliveryMode: "smtp",
+    smtpHost: "smtp.example.test",
+    smtpUser: "mailer",
+    smtpPass: "test-only",
+  };
+  assert.throws(
+    () => createEmailDelivery({ ...base, emailFrom: "no-reply@localhost" }),
+    /valid production EMAIL_FROM/,
+  );
+  assert.throws(
+    () => createEmailDelivery({ ...base, emailFrom: "not-an-address" }),
+    /valid production EMAIL_FROM/,
+  );
+  assert.doesNotThrow(
+    () => createEmailDelivery({ ...base, emailFrom: "no-reply@example.test" }),
+  );
+});

@@ -96,7 +96,8 @@ and 36 recognized route URLs when counting that alias.
 | 36 | Certificate issuance, eligibility and verification | APPROVED |
 | 37 | Offline-first installable PWA and private offline learning | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 38 | Notifications, email, account verification and invitations | IMPLEMENTED AND VERIFIED — awaiting user approval |
-| 39 | Security, privacy and operational hardening | IMPLEMENTED AND VERIFIED — awaiting user approval |
+| 39 | Security, privacy and operational hardening | APPROVED |
+| 40 | Deployment readiness and private media storage | APPROVED |
 
 ## Verification evidence
 
@@ -126,6 +127,11 @@ and 36 recognized route URLs when counting that alias.
   private-media containment, safer token handling, and database/media backup
   verification. Privacy, security-review evidence, and unresolved deployment
   approvals are recorded in [VERIFICATION-REPORT.md](./VERIFICATION-REPORT.md).
+- Phase 40 added deployment CI/container scaffolding, private Azure Blob media
+  storage, tenant-scoped upload keys, authorized streaming/SAS access, legacy
+  media migration and attachment deletion. Verification results and
+  environment/production limitations are recorded in
+  [PHASE-40-VERIFICATION.md](./PHASE-40-VERIFICATION.md).
 
 See the [route map](./ROUTE-MAP.md), [component map](./REACT-CONVERSION-MAP.md),
 [functionality register](./FUNCTIONALITY.md), and

@@ -1,15 +1,73 @@
 {
-  "planHash": "b8d40bcbc50d5a5f07a66e7edbaa9328de3bc348ef7e4e3664d4423bd785d7af",
+  "planHash": "018774a55838c90abe2155fa84fc47c48a31d413921826c5834698d6ab528074",
   "phase": "standalone",
-  "recordedAtUtc": "2026-12-05T12:07:40.5686989Z",
-  "retryCount": 2,
+  "recordedAtUtc": "2026-12-05T13:11:58.1453194Z",
+  "retryCount": 3,
   "resetBaseline": false,
   "complete": true,
   "result": {
-    "setupSucceeded": false,
-    "setupDurationMs": 60431,
-    "setupFailureOutput": "setup step 0 \u0027npm\u0027 failed (exit=, timedOut=True)\r\nnpm warn deprecated prebuild-install@7.1.3: No longer maintained. Please contact the author of the relevant native addon; alternatives are available.\r\n",
-    "assertions": [],
+    "setupSucceeded": true,
+    "setupDurationMs": 71315,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "backend-syntax-check",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "",
+        "durationMs": 338
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": false,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 1,
+        "outputSample": "\r\n\u003E edtech-backend@0.1.0 test\r\n\u003E node --test test/*.test.js\r\n\r\nTAP version 13\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Subtest: learning events deduplicate and organisation metrics are scoped [sqlite]\r\nnot ok 1 - learning events deduplicate and organisation metrics are scoped [sqlite]\r\n  ---\r\n  duration_ms: 4231.9647\r\n  location: \u0027D:\\\\computer_science\\\\Year 3\\\\Entrepreneurship\\\\Project\\\\EdTechNew\\\\backend\\\\test\\\\helpers\\\\backend.js:45:5\u0027\r\n  failureType: \u0027testCodeFailure\u0027\r\n  error: |-\r\n    The expression evaluated to a falsy value:\r\n    \r\n      assert.ok(organisationPayload.definitions.completionRate.includes(\u0022eligible\u0022))\r\n    \r\n  code: \u0027ERR_ASSERTION\u0027\r\n  name: \u0027AssertionError\u0027\r\n  expected: true\r\n  actual: false\r\n  operator: \u0027==\u0027\r\n  stack: |-\r\n    file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/test/analytics.test.js:91:10\r\n    process.processTicksAndRejections (node:internal/process/task_queues:105:5)\r\n    async TestContext.\u003Canonymous\u003E (file:///D:/computer_science/Year%203/Entrepreneurship/Project/EdTechNew/backend/test/helpers/backend.js:65:7)\r\n    async Test.run (node:internal/test_runner/test:932:9)\r\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)\r\n  ...\r\n# Subtest: learning events deduplicate and organisation metrics are scoped [postgres]\r\nok 2 - learning events deduplicate and organisation metrics are scoped [postgres] # SKIP TEST_DATABASE_URL is not set\r\n  ---\r\n  duration_ms: 15.6061\r\n  ...\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Subtest: protects instructor endpoints and queues valid uploads without exposing paths [sqlite]\r\nok 3 - protects instructor endpoints and queues valid uploads wi\n\u2026[truncated]",
+        "durationMs": 64217,
+        "testResults": {
+          "testFramework": "unknown",
+          "runnerDetectedFrom": "none",
+          "testsTotal": 0,
+          "testsPassed": 0,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": true
+        }
+      },
+      {
+        "name": "api-liveness",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n{\u0022status\u0022:\u0022ok\u0022}\n--- server output ---\nEdTech backend listening on http://127.0.0.1:3101\r\n",
+        "durationMs": 4690
+      },
+      {
+        "name": "api-readiness",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n{\u0022status\u0022:\u0022ok\u0022,\u0022checks\u0022:{\u0022database\u0022:\u0022ok\u0022,\u0022mediaStorage\u0022:\u0022ok\u0022}}\n--- server output ---\nEdTech backend listening on http://127.0.0.1:3101\r\n",
+        "durationMs": 7055
+      }
+    ],
     "executions": [
       {
         "source": "setup[0]",
@@ -19,6 +77,73 @@
         ],
         "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
         "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "setup[1]",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "rebuild",
+          "better-sqlite3"
+        ],
+        "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "backend-syntax-check",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "--check",
+          "src/server.js"
+        ],
+        "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "test"
+        ],
+        "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "api-liveness",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "src/server.js"
+        ],
+        "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
+        "env": {
+          "DATABASE_URL": "",
+          "NODE_ENV": "test",
+          "PORT": "3101",
+          "DATA_DIR": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend\\.tsupgrader\\runtime-validation\\server-data"
+        },
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "api-readiness",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "src/server.js"
+        ],
+        "cwd": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend",
+        "env": {
+          "DATABASE_URL": "",
+          "NODE_ENV": "test",
+          "PORT": "3101",
+          "DATA_DIR": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend\\.tsupgrader\\runtime-validation\\server-data"
+        },
         "prependPath": [],
         "platform": "win32"
       }

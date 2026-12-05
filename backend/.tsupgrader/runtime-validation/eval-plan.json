@@ -4,11 +4,13 @@
   "setup": [
     {
       "command": "npm",
-      "args": ["ci"]
+      "args": ["ci"],
+      "timeoutSeconds": 600
     },
     {
       "command": "npm",
-      "args": ["rebuild", "better-sqlite3"]
+      "args": ["rebuild", "better-sqlite3"],
+      "timeoutSeconds": 120
     }
   ],
   "assertions": [

@@ -2,11 +2,13 @@
 
 ## Outcome
 
-Phase 39 security, privacy, and operational hardening changes are implemented.
-The independent security review found no exploitable vulnerabilities in the
-reviewed changes. One unresolved backup-encryption assurance gap and several
-production/legal approval dependencies remain; this report does not claim legal
-compliance or production readiness. Phase 40 has not started.
+Phase 39 security, privacy, and operational hardening changes are implemented
+and approved. The independent security review found no exploitable
+vulnerabilities in the reviewed changes. One unresolved backup-encryption
+assurance gap and several production/legal approval dependencies remain; this
+report does not claim legal compliance or production readiness. Phase 40 was
+authorized and is now awaiting its own approval gate; see
+[PHASE-40-VERIFICATION.md](./PHASE-40-VERIFICATION.md).
 
 ## Delivered
 
@@ -85,5 +87,6 @@ application integration tests.
 ## Phase gate
 
 Phase 39 implementation and available verification are complete, with the
-production, privacy, and full-suite limitations above recorded as open. Await
-explicit user approval before starting Phase 40.
+production, privacy, and full-suite limitations above recorded as open. The
+user approved Phase 39 and authorized Phase 40; Phase 40 verification and its
+approval gate are documented separately.

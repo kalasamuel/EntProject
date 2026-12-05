@@ -12,8 +12,12 @@
   production backend startup skip automatic migrations; backend startup waits
   for successful migration completion.
 - Split liveness (`/api/health/live`, with `/api/health` compatibility) from
-  dependency readiness. Production readiness intentionally returns 503 while
-  only local-disk media storage is implemented.
+  dependency readiness. Production readiness checks the configured Azure
+  media container; production rejects local-disk media storage.
+- Added private Azure Blob storage for production, including tenant-scoped
+  uploads, authorized proxy/range streaming, short-lived read-only SAS access,
+  attachment deletion with ownership/audit checks, and idempotent legacy-media
+  import that retains the local originals.
 - Tightened production SMTP configuration with a valid non-local sender and
   required STARTTLS unless implicit TLS is configured.
 - Hardened Nginx upload/streaming proxy settings and secure headers; supplied
@@ -39,33 +43,35 @@
 - No lint command is configured in the backend or frontend package scripts, so
   the CI workflow runs the configured test/build tasks without inventing a
   lint command.
-- Full backend test suite: 63 passed, 6 failed, 44 skipped. Failures observed
+- Full backend test suite: 72 passed, 5 failed, 46 skipped. Failures observed
   in analytics/management/class/content/job-queue tests:
   `learning events deduplicate and organisation metrics are scoped`,
   `instructors create classes, add students by email and assign lessons`,
   `platform administrator creates course, module, lesson, translation and
   version`, `organisations manage settings, programme courses and cohort
-  courses`, `keeps background failures measurable without logging their
-  messages`, and `organisation, programme, cohort, instructor, and learner
-  management`. These failures are outside the deployment-only scope and were
-  not modified.
+  courses`, and `organisation, programme, cohort, instructor, and learner
+  management`. These previously recorded baseline failures are outside the
+  deployment scope and were not modified.
+- Focused Azure SDK/storage, migration, ownership, range-streaming and
+  learner-media tests pass with provider fakes. Frontend standalone validation
+  passed its build, 27 tests and two HTTP route probes. Backend standalone
+  syntax and liveness/readiness probes passed; its full-suite assertion fails
+  on the five baseline failures.
+- Backend and frontend high-severity dependency audits each report zero
+  vulnerabilities.
 
 ## Explicit blockers / not claimed
 
 - Docker and Nginx executables are unavailable locally; image builds,
   `docker compose config`, and Nginx runtime/config validation were not run.
 - No local `pip-audit` executable or PostgreSQL service was available.
-- Azure Blob private/signed access, tenant-scoped upload/stream/delete
-  lifecycle and existing-media migration remain unimplemented. This is
-  intentional: no provider implementation was evidenced, and fabricating one
-  would violate ADR-004 and the privacy boundary. The readiness gate remains
-  closed in production.
-- No Azure, SMTP delivery, TLS certificate/renewal, or privacy/safeguarding
-  external success is claimed. Child-media processing remains disabled by
-  default; required approvals remain outstanding.
-- Required `appmod-version-control` tooling was not exposed, no branch was
-  provided, and no direct Git command was run. Branch preparation/final commit
-  remain blocked on the mandated version-control tool.
-- The appmod plan/preview tools were also not exposed; planning artifacts were
-  prepared from direct repository inspection and reviewed locally.
-- No Phase 41 work was started.
+- Azure SDK behavior was tested with an SDK fake, not a live account. Azure
+  identity/container permissions, migration cutover, actual SAS access,
+  backup/lifecycle, Docker/Compose and Nginx execution, CI workflow execution,
+  SMTP delivery, TLS renewal and privacy/safeguarding approval remain
+  unverified or operator-owned.
+- PostgreSQL application variants were skipped locally because
+  `TEST_DATABASE_URL` is unset. Child-media processing remains disabled by
+  default in production.
+- Phase 40 is approved. Phase 41 is authorized by the user, but its detailed
+  scope has not been supplied in the repository or current phase instructions.

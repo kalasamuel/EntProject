@@ -17,6 +17,7 @@ htmlCSStoReactPROMPT.txt
 **/.env.local
 **/.env.*.local
 backend/data/
+backend/.tsupgrader/runtime-validation/server-data/
 react-app/dist/
 react-app/.npm-cache
 react-app/.tmp

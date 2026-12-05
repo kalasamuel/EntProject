@@ -5,19 +5,19 @@
 - Backend: Node.js 22 / Express, PostgreSQL primary with SQLite test/development
   support; migrations are in `backend/migrations/`, with checksums tracked by
   `backend/src/migrations.js`.
-- The server currently applies migrations during backend startup. Compose waits
-  for PostgreSQL, but has no separate migration job.
+- Local development and tests apply migrations at startup. Production Compose
+  runs a PostgreSQL-health-gated one-shot migration service before the backend.
 - `Dockerfile.backend` installs Node dependencies but not the Python
   `faster-whisper` requirements, and copies a nonexistent
   `backend/transcribe.py`; the actual script is `backend/src/transcribe.py`.
 - Frontend is React/Vite, built by `Dockerfile.frontend`; Docker build contexts
   are the repository root and there is no `.dockerignore`.
-- Existing media writes to backend-local disk and learner media routes proxy
-  private files after application access checks. No Azure Blob client, signed
-  URL flow, or object-storage abstraction exists. ADR-004 requires Azure Blob
-  Storage in production. Do not claim or emulate its implementation; preserve
-  the current privacy restrictions and report Azure storage as a production
-  blocker.
+- Local development uses private disk storage. Production uses a private Azure
+  Blob provider with tenant-scoped object keys, authenticated proxy/range
+  streaming, short-lived read-only SAS URLs, and a migration for legacy local
+  media. Live Azure permissions, upload/stream/delete behavior, backup and
+  lifecycle remain deployment checks; do not claim these have been tested
+  against a real Azure account.
 - SMTP is already selected by default in production and local email simulation
   is rejected there; require a valid production sender as an additional
   configuration check.
@@ -54,21 +54,20 @@
 8. `.github/workflows/deployment-readiness.yml`: install dependencies, run
    backend/frontend tests, run PostgreSQL migration tests, build frontend and
    Docker images, audit dependencies, and validate Compose/Nginx configuration.
-9. `docs/DEPLOYMENT.md`: document the migration process, HTTPS boundary,
-   object-storage blocker and operational prerequisites.
+9. `docs/DEPLOYMENT.md`: document migration and Azure media configuration,
+   HTTPS boundary, operational prerequisites and unverified cloud checks.
 10. Add tests for readiness/liveness and production SMTP sender validation.
-11. Keep production readiness blocked while the only media provider is local
-    disk; a production health check must not represent that as compliant with
-    ADR-004.
+11. Keep production readiness dependent on the configured Azure container;
+    production must reject local-disk media and must not imply that external
+    identity, privacy, safeguarding or operational approvals are complete.
 
 ## Explicitly out of scope / blocked
 
-- Implementing Azure Blob Storage, SAS issuance, provider streaming/deletion,
-  media-key migrations, or tenant-scoped object lifecycle is not safe to
-  substitute with an unverified local or fake provider. It remains required
-  before production; current privacy/safeguarding approvals remain required.
-- No cloud deployment, certificate provisioning, live SMTP test, real media
-  processing, or Phase 41 work.
+- No live cloud deployment, certificate provisioning, SMTP delivery test,
+  Azure permissions check, real media processing, or Azure backup/lifecycle
+  verification.
+- Phase 41 is separately authorized by the user; its detailed scope is not
+  defined in this Phase 40 plan.
 
 ## Validation
 

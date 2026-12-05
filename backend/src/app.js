@@ -1005,7 +1005,7 @@ export function createApp({
           INSERT INTO learning_events
             (learner_id,organisation_id,course_id,event_type,dedupe_key,payload_json)
           VALUES ($1,$2,$3,'course_enrolled',$4,$5::jsonb)
-          ON CONFLICT (dedupe_key) DO NOTHING
+          ON CONFLICT DO NOTHING
         `, [
           learnerId,
           organisationId,
@@ -1169,7 +1169,7 @@ export function createApp({
             INSERT INTO learning_events
               (learner_id,organisation_id,course_id,lesson_id,lesson_version_id,event_type,dedupe_key,payload_json)
             VALUES ($1,$2,$3,$4,NULL,$5,$6,$7::jsonb)
-            ON CONFLICT (dedupe_key) DO NOTHING
+            ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
           `, [
             session.user_id,
             null,
@@ -1198,7 +1198,7 @@ export function createApp({
                 INSERT INTO learning_events
                   (learner_id,course_id,event_type,dedupe_key,payload_json)
                 VALUES ($1,$2,'course_completed',$3,$4::jsonb)
-                ON CONFLICT (dedupe_key) DO NOTHING
+                ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
               `, [
                 session.user_id,row.course_id,
                 `course-completed:${session.user_id}:${row.course_id}`,
@@ -1392,12 +1392,6 @@ export function createApp({
         const courseIds = Array.isArray(request.body?.courseIds)
           ? [...new Set(request.body.courseIds.filter((id) => typeof id === "string"))]
           : [];
-        const previousCourses = await db.pool.query(
-          "SELECT course_id FROM cohort_courses WHERE cohort_id=$1",
-          [cohort.rows[0].id],
-        );
-        const previousCourseIds = new Set(previousCourses.rows.map((item) => item.course_id));
-        const newlyAssignedCourseIds = courseIds.filter((id) => !previousCourseIds.has(id));
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
@@ -1623,6 +1617,12 @@ export function createApp({
         const courseIds = Array.isArray(request.body?.courseIds)
           ? [...new Set(request.body.courseIds.filter((id) => typeof id === "string"))]
           : [];
+        const previousCourses = await db.pool.query(
+          "SELECT course_id FROM cohort_courses WHERE cohort_id=$1",
+          [cohort.rows[0].id],
+        );
+        const previouslyAssigned = new Set(previousCourses.rows.map((item) => item.course_id));
+        const newlyAssignedCourseIds = courseIds.filter((id) => !previouslyAssigned.has(id));
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
@@ -1742,19 +1742,30 @@ export function createApp({
           response.status(400).json({ error: "Learner must be an active organisation member." });
           return;
         }
-        const result = await db.pool.query(`
+        const inserted = await db.pool.query(`
           INSERT INTO enrolments
             (organisation_id,learner_id,programme_id,cohort_id,scope_type,status)
           VALUES ($1,$2,$3,$4,'cohort','active')
-          ON CONFLICT (learner_id,organisation_id,programme_id,cohort_id,course_id)
-          DO UPDATE SET status='active',updated_at=now()
+          ON CONFLICT DO NOTHING
           RETURNING *
         `, [cohort.rows[0].organisation_id,learnerId,cohort.rows[0].programme_id,cohort.rows[0].id]);
+        const result = inserted.rows.length
+          ? inserted
+          : await db.pool.query(`
+              SELECT * FROM enrolments
+              WHERE organisation_id=$1 AND learner_id=$2
+                AND programme_id=$3 AND cohort_id=$4
+                AND course_id IS NULL AND status='active'
+              LIMIT 1
+            `, [cohort.rows[0].organisation_id,learnerId,cohort.rows[0].programme_id,cohort.rows[0].id]);
+        if (!result.rows.length) {
+          throw new Error("Active cohort enrolment could not be resolved after insert conflict.");
+        }
         await db.pool.query(`
         INSERT INTO learning_events
           (learner_id,organisation_id,course_id,event_type,dedupe_key,payload_json)
         VALUES ($1,$2,$3,'course_enrolled',$4,$5::jsonb)
-        ON CONFLICT (dedupe_key) DO NOTHING
+        ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
         `, [
         learnerId,
         cohort.rows[0].organisation_id,
@@ -3459,7 +3470,7 @@ export function createApp({
           INSERT INTO learning_events
             (learner_id,organisation_id,course_id,assessment_attempt_id,event_type,dedupe_key,payload_json)
           VALUES ($1,$2,$3,$4,'assessment_attempted',$5,$6::jsonb)
-          ON CONFLICT (dedupe_key) DO NOTHING
+          ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
         `, [
           session.user_id,
           row.organisation_id,
@@ -3700,7 +3711,7 @@ export function createApp({
             FROM assessments a
             JOIN assessment_versions av ON av.assessment_id=a.id
             WHERE av.id=$5
-            ON CONFLICT (dedupe_key) DO NOTHING
+            ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
           `, [
             session.user_id,
             row.id,
@@ -3847,7 +3858,7 @@ export function createApp({
           INSERT INTO learning_events
             (learner_id,organisation_id,course_id,assessment_attempt_id,event_type,dedupe_key,payload_json)
           VALUES ($1,$2,$3,NULL,'practical_evaluation',$4,$5::jsonb)
-          ON CONFLICT (dedupe_key) DO NOTHING
+          ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
         `, [
           submission.rows[0].learner_id,
           submission.rows[0].organisation_id,
@@ -4286,7 +4297,7 @@ export function createApp({
           INSERT INTO learning_events
             (learner_id,organisation_id,course_id,event_type,dedupe_key,payload_json)
           VALUES ($1,$2,NULL,'competency_achievement',$3,$4::jsonb)
-          ON CONFLICT (dedupe_key) DO NOTHING
+          ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
         `, [
           request.params.learnerId,
           organisationId,

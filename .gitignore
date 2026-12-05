@@ -11,7 +11,13 @@
 prompt.txt
 template.zip
 htmlCSStoReactPROMPT.txt
-react-app/node-modules
+**/node_modules/
+**/.venv/
+**/.env
+**/.env.local
+**/.env.*.local
+backend/data/
+react-app/dist/
 react-app/.npm-cache
 react-app/.tmp
 ed_techDBpassword.txt

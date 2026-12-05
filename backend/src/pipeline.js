@@ -1,3 +1,7 @@
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import {
   lessonTextValues,
   translateLessonContent,
@@ -10,6 +14,7 @@ export function createLessonPipeline({
   transcriber,
   generator,
   translator,
+  mediaStorage,
   maxProcessingChars = 100_000,
 }) {
   return {
@@ -24,14 +29,24 @@ export function createLessonPipeline({
         : lesson.transcript?.en
           ? "generating"
           : "transcribing";
+      let downloadedVideoPath = null;
 
       try {
+        let videoPath = lesson.video_path;
+        if (!videoPath && lesson.video_storage_key && mediaStorage) {
+          downloadedVideoPath = path.join(os.tmpdir(), `edtech-${crypto.randomUUID()}.mp4`);
+          videoPath = await mediaStorage.downloadToFile(
+            lesson.video_storage_key,
+            downloadedVideoPath,
+          );
+        }
         let englishSegments = lesson.transcript?.en;
         if (!Array.isArray(englishSegments) || englishSegments.length === 0) {
+          if (!videoPath) throw new Error("The lesson source video is unavailable.");
           currentStage = "transcribing";
           await db.setStatus(lessonId, currentStage);
           englishSegments = await transcriber.transcribe(
-            lesson.video_path,
+            videoPath,
             ({ percent, seconds, duration }) => {
               const progress = Math.max(0, Math.min(99, Math.round(percent)));
               const elapsed = Math.floor(seconds);
@@ -135,6 +150,8 @@ export function createLessonPipeline({
           currentStage,
         );
         throw error;
+      } finally {
+        if (downloadedVideoPath) await fs.rm(downloadedVideoPath, { force: true });
       }
     },
   };

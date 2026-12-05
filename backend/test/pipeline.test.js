@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import fs from "node:fs/promises";
 import { createLessonPipeline } from "../src/pipeline.js";
 
 const lessonContent = {
@@ -229,4 +230,38 @@ test("passes the instructor's title and description to lesson generation", async
   assert.equal(context.lessonTitle, "Spotting fake links");
   assert.equal(context.instructorDescription, "Focus on links that arrive by SMS.");
   assert.equal(context.courseTitle, "Class lessons");
+});
+
+test("downloads private source media for transcription and removes the temporary file", async () => {
+  const db = fakeDatabase();
+  db.getLesson = () => ({
+    ...db.lesson,
+    video_path: null,
+    video_storage_key: "organisations/org-1/lessons/lesson-1/source-video",
+  });
+  let downloadedPath;
+  const pipeline = createLessonPipeline({
+    db,
+    mediaStorage: {
+      async downloadToFile(_key, destination) {
+        downloadedPath = destination;
+        await fs.writeFile(destination, "private-video");
+        return destination;
+      },
+    },
+    transcriber: {
+      async transcribe(videoPath) {
+        assert.equal(await fs.readFile(videoPath, "utf8"), "private-video");
+        return [{ start: 0, end: 2, text: "Check a link." }];
+      },
+    },
+    generator: { generateLesson: async () => lessonContent },
+    translator: { translateMany: async (texts) => texts.map((text) => `lg:${text}`) },
+  });
+
+  await pipeline.process("lesson-1");
+
+  assert.ok(downloadedPath);
+  await assert.rejects(fs.access(downloadedPath));
+  assert.equal(db.lesson.status, "processing_complete");
 });

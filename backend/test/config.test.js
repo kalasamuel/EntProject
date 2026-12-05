@@ -11,6 +11,7 @@ test("loads local backend defaults and processing limits", () => {
   assert.equal(config.geminiModel, "gemini-3.5-flash-lite");
   assert.equal(config.whisperModel, "small.en");
   assert.equal(config.emailDeliveryMode, "local");
+  assert.equal(config.mediaStorageProvider, "local");
   assert.match(config.databasePath, /edtech\.sqlite$/);
 });
 
@@ -18,4 +19,5 @@ test("defaults production email delivery to SMTP", () => {
   const config = loadConfig({ NODE_ENV: "production" });
 
   assert.equal(config.emailDeliveryMode, "smtp");
+  assert.equal(config.mediaStorageProvider, "azure");
 });

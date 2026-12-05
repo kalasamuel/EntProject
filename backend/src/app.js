@@ -35,6 +35,9 @@ function hasSupportedVideoSignature(filePath) {
 function safeLesson(lesson) {
   const publicFields = { ...lesson, courseId: lesson.course_id };
   delete publicFields.video_path;
+  delete publicFields.video_storage_key;
+  delete publicFields.video_content_type;
+  delete publicFields.video_size_bytes;
   delete publicFields.course_id;
   return publicFields;
 }
@@ -99,10 +102,10 @@ function validateMetadata(body) {
   return { title, description, courseId, moduleId };
 }
 
-function uploadMiddleware(config) {
+function uploadMiddleware(config, mediaStorage) {
   const storage = multer.diskStorage({
     destination(_request, _file, callback) {
-      callback(null, config.uploadsDir);
+      callback(null, mediaStorage.stagingDir);
     },
     filename(_request, file, callback) {
       const extension = path.extname(file.originalname).toLowerCase();
@@ -124,13 +127,24 @@ function uploadMiddleware(config) {
   }).single("video");
 }
 
-export function createApp({ config, db, queue, auth, email, notificationService }) {
+export function createApp({
+  config,
+  db,
+  queue,
+  auth,
+  email,
+  mediaStorage,
+  notificationService,
+}) {
   if (!auth) {
     throw new Error("createApp requires an auth service.");
   }
   fs.mkdirSync(config.uploadsDir, { recursive: true });
+  if (!mediaStorage) {
+    throw new Error("createApp requires a media storage provider.");
+  }
   const app = express();
-  const parseUpload = uploadMiddleware(config);
+  const parseUpload = uploadMiddleware(config, mediaStorage);
   const mediaProcessingEnabled = config.nodeEnv !== "production"
     || config.childMediaProcessingEnabled === true;
   const requestMetrics = new Map();
@@ -291,22 +305,18 @@ export function createApp({ config, db, queue, auth, email, notificationService 
     } catch {
       databaseReady = false;
     }
-    if (config.nodeEnv !== "production") {
-      try {
-        await fs.promises.access(config.uploadsDir, fs.constants.R_OK | fs.constants.W_OK);
-        mediaStorageReady = true;
-      } catch {
-        mediaStorageReady = false;
-      }
+    try {
+      await mediaStorage.checkReady();
+      mediaStorageReady = true;
+    } catch {
+      mediaStorageReady = false;
     }
     const ready = databaseReady && mediaStorageReady;
     response.status(ready ? 200 : 503).json({
       status: ready ? "ok" : "degraded",
       checks: {
         database: databaseReady ? "ok" : "unavailable",
-        mediaStorage: mediaStorageReady
-          ? "ok"
-          : config.nodeEnv === "production" ? "unsupported_in_production" : "unavailable",
+        mediaStorage: mediaStorageReady ? "ok" : "unavailable",
       },
     });
   });
@@ -324,12 +334,7 @@ export function createApp({ config, db, queue, auth, email, notificationService 
       }
       let storage = { status: "unavailable", totalBytes: null, availableBytes: null };
       try {
-        const stats = await fs.promises.statfs(config.uploadsDir);
-        storage = {
-          status: "available",
-          totalBytes: stats.blocks * stats.bsize,
-          availableBytes: stats.bavail * stats.bsize,
-        };
+        storage = await mediaStorage.getMetrics();
       } catch {
         storage = { status: "unavailable", totalBytes: null, availableBytes: null };
       }
@@ -373,7 +378,7 @@ export function createApp({ config, db, queue, auth, email, notificationService 
   });
   const quizAttempts = createQuizAttempts(db.pool);
   registerClassRoutes(app, { db, auth, plans, invitations, notifications, quizAttempts });
-  registerLearnerLessonRoutes(app, { db, auth, quizAttempts, uploadsDir: config.uploadsDir });
+  registerLearnerLessonRoutes(app, { db, auth, quizAttempts, mediaStorage });
   registerLessonReviewRoutes(app, { db, auth });
 
   if (auth) {
@@ -5024,8 +5029,10 @@ export function createApp({ config, db, queue, auth, email, notificationService 
             AND role IN ('image','audio','subtitles','download')
           ORDER BY created_at,id
         `,[lessonId]);
-        const videoExists=Boolean(row.video_path&&fs.existsSync(row.video_path));
-        const videoBytes=videoExists?fs.statSync(row.video_path).size:0;
+        const videoKey = row.video_path || row.video_storage_key;
+        const videoBytes = videoKey
+          ? (await mediaStorage.getProperties(videoKey)).sizeBytes
+          : 0;
         const packageSize=Buffer.byteLength(JSON.stringify({
           content:row.content,
           transcript:row.transcript,
@@ -5264,15 +5271,16 @@ export function createApp({ config, db, queue, auth, email, notificationService 
       }
 
       const metadata = validateMetadata(request.body || {});
+      const discardUpload = () => {
+        if (request.file) fs.rmSync(request.file.path, { force: true });
+      };
       if (metadata.error || !request.file) {
-        if (request.file) {
-          fs.rmSync(request.file.path, { force: true });
-        }
+        discardUpload();
         response.status(400).json({ error: metadata.error || "A video file is required." });
         return;
       }
       if (!hasSupportedVideoSignature(request.file.path)) {
-        fs.rmSync(request.file.path, { force: true });
+        discardUpload();
         response.status(400).json({ error: "The uploaded file signature is not a supported video format." });
         return;
       }
@@ -5280,10 +5288,11 @@ export function createApp({ config, db, queue, auth, email, notificationService 
       try {
         const moduleId = metadata.moduleId;
         if (!moduleId) {
-          fs.rmSync(request.file.path, { force: true });
+          discardUpload();
           response.status(400).json({ error: "Choose the module this lesson belongs to." });
           return;
         }
+        let moduleRow = null;
         if (auth) {
           const moduleResult = await db.pool.query(`
             SELECT m.id,m.course_id,c.ownership_type,c.organisation_id
@@ -5292,13 +5301,13 @@ export function createApp({ config, db, queue, auth, email, notificationService 
             WHERE m.id=$1
           `, [moduleId]);
           if (!moduleResult.rows.length) {
-            fs.rmSync(request.file.path, { force: true });
+            discardUpload();
             response.status(400).json({ error: "A valid course module is required." });
             return;
           }
-          const moduleRow = moduleResult.rows[0];
+          moduleRow = moduleResult.rows[0];
           if (metadata.courseId && metadata.courseId !== moduleRow.course_id) {
-            fs.rmSync(request.file.path, { force: true });
+            discardUpload();
             response.status(400).json({ error: "The course does not match the selected module." });
             return;
           }
@@ -5312,33 +5321,72 @@ export function createApp({ config, db, queue, auth, email, notificationService 
             && membership.organisation_id === moduleRow.organisation_id);
           if (moduleRow.ownership_type !== "platform"
               && !organisationAdmin && !organisationInstructor) {
-            fs.rmSync(request.file.path, { force: true });
+            discardUpload();
             response.status(403).json({ error: "The organisation cannot upload to this course." });
             return;
           }
           if (moduleRow.ownership_type === "platform" && !platformAdmin) {
-            fs.rmSync(request.file.path, { force: true });
+            discardUpload();
             response.status(403).json({ error: "Platform content upload access is required." });
             return;
           }
         }
         const now = new Date().toISOString();
-        const lesson = await db.createLesson({
-          id: crypto.randomUUID(),
-          title: metadata.title,
-          description: metadata.description,
-          courseId: metadata.courseId,
-          moduleId,
-          createdBy: request.auth.user_id,
-          videoPath: request.file.path,
-          status: "queued",
-          createdAt: now,
-          updatedAt: now,
-        });
+        const lessonId = crypto.randomUUID();
+        const tenantPrefix = moduleRow?.organisation_id
+          ? `organisations/${moduleRow.organisation_id}`
+          : "platform";
+        const extension = path.extname(request.file.originalname).toLowerCase();
+        const contentType = {
+          ".mp4": "video/mp4",
+          ".mov": "video/quicktime",
+          ".webm": "video/webm",
+        }[extension];
+        let storedVideo = null;
+        let lesson;
+        try {
+          storedVideo = await mediaStorage.uploadFromPath({
+            sourcePath: request.file.path,
+            storageKey: `${tenantPrefix}/lessons/${lessonId}/source-video`,
+            contentType,
+          });
+          lesson = await db.createLesson({
+            id: lessonId,
+            title: metadata.title,
+            description: metadata.description,
+            courseId: metadata.courseId,
+            moduleId,
+            createdBy: request.auth.user_id,
+            videoPath: storedVideo.originalPath,
+            videoStorageKey: storedVideo.storageKey,
+            videoContentType: storedVideo.contentType,
+            videoSizeBytes: storedVideo.sizeBytes,
+            videoChecksumSha256: storedVideo.checksumSha256,
+            status: "queued",
+            createdAt: now,
+            updatedAt: now,
+          });
+        } catch (error) {
+          discardUpload();
+          if (storedVideo) {
+            try {
+              await mediaStorage.delete(storedVideo.originalPath || storedVideo.storageKey);
+            } catch (cleanupError) {
+              const code = typeof cleanupError?.code === "string"
+                && /^[A-Za-z0-9_-]{1,60}$/.test(cleanupError.code)
+                ? cleanupError.code
+                : "MEDIA_CLEANUP_FAILED";
+              console.error("Uploaded media cleanup failed.", { code });
+            }
+          }
+          next(error);
+          return;
+        }
+        if (mediaStorage.isRemote) discardUpload();
         queue.enqueue(lesson.id);
         response.status(202).json({ lesson: safeLesson(lesson) });
       } catch (error) {
-        fs.rmSync(request.file.path, { force: true });
+        discardUpload();
         next(error);
       }
     });

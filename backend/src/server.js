@@ -14,15 +14,19 @@ import { createAuth } from "./auth.js";
 import { createEmailDelivery } from "./email.js";
 import { createNotificationService } from "./notifications.js";
 import { runMigrations } from "./migrations.js";
+import { createMediaStorage } from "./media-storage.js";
 
 // Tests pass `db` (a throwaway schema), `queue` and `email` (recorders) to replace the defaults.
 export async function createBackend(config, {
   db: existingDb,
   queue: existingQueue,
   email: existingEmail,
+  mediaStorage: existingMediaStorage,
   runMigrations: shouldRunMigrations = true,
 } = {}) {
+  const mediaStorage = existingMediaStorage || createMediaStorage(config);
   fs.mkdirSync(config.dataDir, { recursive: true });
+  fs.mkdirSync(mediaStorage.stagingDir, { recursive: true });
   const db = existingDb || (config.databaseUrl
     ? createPostgresDatabase(config.databaseUrl)
     : createDatabase(config.databasePath));
@@ -37,6 +41,7 @@ export async function createBackend(config, {
     transcriber: createTranscriber(config),
     generator: createGeminiProvider(config),
     translator,
+    mediaStorage,
     maxProcessingChars: config.maxProcessingChars,
   });
   const email = existingEmail || createEmailDelivery(config);
@@ -82,8 +87,16 @@ export async function createBackend(config, {
       : "REQUEUE_FAILED";
     console.error("interrupted_lesson_requeue_failed", { code });
   });
-  const app = createApp({ config, db, queue, auth, email, notificationService: notifications });
-  return { app, db, queue, auth };
+  const app = createApp({
+    config,
+    db,
+    queue,
+    auth,
+    email,
+    mediaStorage,
+    notificationService: notifications,
+  });
+  return { app, db, queue, auth, mediaStorage };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

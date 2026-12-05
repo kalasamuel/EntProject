@@ -6,7 +6,8 @@
   `backend/src/transcribe.py` path; added production Node dependencies,
   isolated Python virtualenv/dependencies, ffmpeg and a non-root runtime.
 - Added root `.dockerignore` protections against local environments, test
-  data, credentials, generated files and bulky repository paths.
+  data, credentials, generated files and bulky repository paths; corrected
+  `.gitignore` exclusions for dependency trees, local data and build output.
 - Added a PostgreSQL-health-gated one-shot Compose migration service and made
   production backend startup skip automatic migrations; backend startup waits
   for successful migration completion.
@@ -65,4 +66,6 @@
 - Required `appmod-version-control` tooling was not exposed, no branch was
   provided, and no direct Git command was run. Branch preparation/final commit
   remain blocked on the mandated version-control tool.
+- The appmod plan/preview tools were also not exposed; planning artifacts were
+  prepared from direct repository inspection and reviewed locally.
 - No Phase 41 work was started.

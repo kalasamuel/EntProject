@@ -32,6 +32,11 @@ export function loadConfig(env = process.env) {
     databasePath: path.join(dataDir, "edtech.sqlite"),
     databaseUrl: env.DATABASE_URL || "",
     nodeEnv,
+    mediaStorageProvider: env.MEDIA_STORAGE_PROVIDER
+      || (nodeEnv === "production" ? "azure" : "local"),
+    azureStorageAccountUrl: env.AZURE_STORAGE_ACCOUNT_URL || "",
+    azureStorageAccountName: env.AZURE_STORAGE_ACCOUNT_NAME || "",
+    azureStorageContainer: env.AZURE_STORAGE_CONTAINER || "",
     trustProxyHops: nonNegativeInteger(env.TRUST_PROXY_HOPS || "0", "TRUST_PROXY_HOPS"),
     childMediaProcessingEnabled: nodeEnv !== "production"
       || env.CHILD_MEDIA_PROCESSING_ENABLED === "true",

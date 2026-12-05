@@ -71,6 +71,8 @@ jobs:
         run: docker compose config --quiet
         env:
           POSTGRES_PASSWORD: compose-validation-only
+          AZURE_STORAGE_ACCOUNT_URL: https://edtechci.blob.core.windows.net
+          AZURE_STORAGE_CONTAINER: edtech-media-ci
           FRONTEND_ORIGIN: https://example.invalid
           EMAIL_FROM: no-reply@example.invalid
           SMTP_EMAIL_HOST: smtp.example.invalid

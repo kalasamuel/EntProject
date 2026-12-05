@@ -2,7 +2,8 @@
 
 ## General
 
-- Plan generation: completed (repository and deployment artifact analysis)
+- Plan generation: completed from repository analysis; `appmod-get-plan` and
+  preview tools were not exposed, so the plan was created and reviewed locally.
 - Markdown preview: unavailable in the exposed tool set; plan and progress were
   reviewed directly.
 - Working branch: unavailable — no branch was supplied and the required

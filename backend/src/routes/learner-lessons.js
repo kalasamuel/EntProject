@@ -1,10 +1,16 @@
-import fs from "node:fs";
-import path from "node:path";
 import { canTeachLesson } from "../class-lessons.js";
 import { canOpenLesson, hideQuizAnswers, scoreQuiz } from "../learner-lessons.js";
 import { createSessionGuard, handleRouteError, httpError } from "./access.js";
 
-export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, uploadsDir }) {
+function pipeMedia(stream, response, next) {
+  stream.once("error", (error) => {
+    if (response.headersSent) response.destroy(error);
+    else next(error);
+  });
+  stream.pipe(response);
+}
+
+export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, mediaStorage }) {
   const requireSession = createSessionGuard(auth);
 
   // Sends 401/404 itself and returns null when the learner cannot open the lesson.
@@ -163,43 +169,53 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, uploa
     try {
       const opened = await openLesson(request, response);
       if (!opened) return;
-      const videoPath = path.resolve(opened.lesson.video_path);
-      if (!uploadsDir || !fs.existsSync(videoPath) || !fs.statSync(videoPath).isFile()) {
+      const videoKey = opened.lesson.video_path || opened.lesson.video_storage_key;
+      if (!videoKey) {
         response.status(404).json({ error: "Published lesson media not found." });
         return;
       }
-      const realUploadsRoot = fs.realpathSync(path.resolve(uploadsDir));
-      const realVideoPath = fs.realpathSync(videoPath);
-      const relativePath = path.relative(realUploadsRoot, realVideoPath);
-      if (!relativePath || relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
-        response.status(404).json({ error: "Published lesson media not found." });
-        return;
+      if (request.query.signed === "1" && opened.lesson.video_storage_key) {
+        const signedUrl = await mediaStorage.createSignedReadUrl(opened.lesson.video_storage_key);
+        if (signedUrl) {
+          response.redirect(302, signedUrl);
+          return;
+        }
       }
-      const stat = fs.statSync(videoPath);
+      const properties = await mediaStorage.getProperties(videoKey);
+      const size = properties.sizeBytes;
       const range = request.headers.range;
       response.setHeader("Accept-Ranges", "bytes");
-      response.setHeader("Content-Type", "video/mp4");
+      response.setHeader(
+        "Content-Type",
+        properties.contentType || opened.lesson.video_content_type || "video/mp4",
+      );
       if (!range) {
-        response.setHeader("Content-Length", stat.size);
-        fs.createReadStream(realVideoPath).pipe(response);
+        response.setHeader("Content-Length", size);
+        const { stream } = await mediaStorage.openReadStream(videoKey);
+        pipeMedia(stream, response, next);
         return;
       }
       const match = /^bytes=(\d*)-(\d*)$/.exec(range);
       if (!match) {
-        response.status(416).setHeader("Content-Range", `bytes */${stat.size}`).end();
+        response.status(416).setHeader("Content-Range", `bytes */${size}`).end();
         return;
       }
       const start = match[1] ? Number(match[1]) : 0;
-      const end = match[2] ? Math.min(Number(match[2]), stat.size - 1) : stat.size - 1;
-      if (!Number.isFinite(start) || start > end || start >= stat.size) {
-        response.status(416).setHeader("Content-Range", `bytes */${stat.size}`).end();
+      const end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+      if (!Number.isFinite(start) || start > end || start >= size) {
+        response.status(416).setHeader("Content-Range", `bytes */${size}`).end();
         return;
       }
       response.status(206);
-      response.setHeader("Content-Range", `bytes ${start}-${end}/${stat.size}`);
+      response.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
       response.setHeader("Content-Length", end - start + 1);
-      fs.createReadStream(realVideoPath, { start, end }).pipe(response);
+      const { stream } = await mediaStorage.openReadStream(videoKey, { start, end });
+      pipeMedia(stream, response, next);
     } catch (error) {
+      if (error?.statusCode === 404 || error?.code === "ENOENT") {
+        response.status(404).json({ error: "Published lesson media not found." });
+        return;
+      }
       handleRouteError(error, response, next);
     }
   });
@@ -228,33 +244,23 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, uploa
         WHERE id=$1 AND lesson_id=$2 AND approved_at IS NOT NULL
           AND role IN ('image','audio','subtitles','download')
       `, [request.params.mediaId, opened.lesson.id]);
-      if (!result.rows.length || !uploadsDir) {
+      if (!result.rows.length) {
         response.status(404).json({ error: "Approved lesson media not found." });
         return;
       }
-      const uploadsRoot = path.resolve(uploadsDir);
       const sourcePath = result.rows[0].original_path || result.rows[0].storage_key;
-      const mediaPath = path.resolve(
-        path.isAbsolute(sourcePath) ? sourcePath : path.join(uploadsRoot, sourcePath),
-      );
-      if (!fs.existsSync(mediaPath) || !fs.statSync(mediaPath).isFile()) {
-        response.status(404).json({ error: "Approved lesson media not found." });
-        return;
-      }
-      const realUploadsRoot = fs.realpathSync(uploadsRoot);
-      const realMediaPath = fs.realpathSync(mediaPath);
-      const relativePath = path.relative(realUploadsRoot, realMediaPath);
-      if (!relativePath || relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
-        response.status(404).json({ error: "Approved lesson media not found." });
-        return;
-      }
+      const properties = await mediaStorage.getProperties(sourcePath);
       response.setHeader("X-Content-Type-Options", "nosniff");
       response.setHeader("Content-Disposition", `attachment; filename="${result.rows[0].id}"`);
-      response.type(result.rows[0].content_type || "application/octet-stream");
-      response.sendFile(realMediaPath, (error) => {
-        if (error && !response.headersSent) next(error);
-      });
+      response.setHeader("Content-Length", properties.sizeBytes);
+      response.type(result.rows[0].content_type || properties.contentType || "application/octet-stream");
+      const { stream } = await mediaStorage.openReadStream(sourcePath);
+      pipeMedia(stream, response, next);
     } catch (error) {
+      if (error?.statusCode === 404 || error?.code === "ENOENT") {
+        response.status(404).json({ error: "Approved lesson media not found." });
+        return;
+      }
       handleRouteError(error, response, next);
     }
   });

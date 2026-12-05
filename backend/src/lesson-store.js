@@ -1,5 +1,3 @@
-import crypto from "node:crypto";
-import fs from "node:fs";
 
 // Scalar subqueries come back as JSON text on SQLite and as objects on PostgreSQL.
 function parseJson(value) {
@@ -20,6 +18,9 @@ function mapLesson(row) {
     module_title: row.module_title,
     editorial_status: row.editorial_status,
     published_lesson_version_id: row.published_lesson_version_id,
+    video_storage_key: row.video_storage_key,
+    video_content_type: row.video_content_type,
+    video_size_bytes: row.video_size_bytes,
     has_unpublished_changes: Boolean(row.latest_version_id)
       && row.latest_version_id !== row.published_lesson_version_id,
     review: row.latest_version_id ? {
@@ -103,9 +104,8 @@ export function createLessonStore(pool) {
         ]);
 
         let mediaId = null;
-        if (lesson.videoPath) {
-          const bytes = await fs.promises.readFile(lesson.videoPath);
-          const storageKey = `lesson://${lesson.id}/source-video`;
+        if (lesson.videoPath || lesson.videoStorageKey) {
+          const storageKey = lesson.videoStorageKey || `lesson://${lesson.id}/source-video`;
           const mediaResult = await client.query(`
             INSERT INTO lesson_media
               (lesson_id,media_type,storage_key,original_path,content_type,size_bytes,checksum_sha256)
@@ -119,12 +119,10 @@ export function createLessonStore(pool) {
           `, [
             lesson.id,
             storageKey,
-            lesson.videoPath,
-            lesson.videoPath.toLowerCase().endsWith(".mp4") ? "video/mp4"
-              : lesson.videoPath.toLowerCase().endsWith(".mov") ? "video/quicktime"
-              : "video/webm",
-            bytes.length,
-            crypto.createHash("sha256").update(bytes).digest("hex"),
+            lesson.videoOriginalPath ?? lesson.videoPath ?? null,
+            lesson.videoContentType || "application/octet-stream",
+            lesson.videoSizeBytes ?? null,
+            lesson.videoChecksumSha256 ?? null,
           ]);
           mediaId = mediaResult.rows[0].id;
         }
@@ -172,7 +170,19 @@ export function createLessonStore(pool) {
                (
                  SELECT original_path FROM lesson_media
                  WHERE lesson_id = l.id AND media_type = 'video' ORDER BY created_at ASC LIMIT 1
-               ) AS video_path
+               ) AS video_path,
+               (
+                 SELECT storage_key FROM lesson_media
+                 WHERE lesson_id = l.id AND media_type = 'video' ORDER BY created_at ASC LIMIT 1
+               ) AS video_storage_key,
+               (
+                 SELECT content_type FROM lesson_media
+                 WHERE lesson_id = l.id AND media_type = 'video' ORDER BY created_at ASC LIMIT 1
+               ) AS video_content_type,
+               (
+                 SELECT size_bytes FROM lesson_media
+                 WHERE lesson_id = l.id AND media_type = 'video' ORDER BY created_at ASC LIMIT 1
+               ) AS video_size_bytes
         FROM lessons l
         ${LATEST_VERSION_JOIN}
         WHERE l.id=$1

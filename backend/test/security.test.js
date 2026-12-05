@@ -63,6 +63,13 @@ testOnBackends("API rejects foreign origin and adds security headers", async (t,
 testOnBackends("production session cookies are Secure and retain their intended HttpOnly split", async (_t, { pool, startBackend }) => {
   const { baseUrl } = await startBackend(testConfig({ nodeEnv: "production" }), {
     email: { async send() { return { mode: "test" }; } },
+    mediaStorage: {
+      provider: "azure",
+      isRemote: true,
+      stagingDir: os.tmpdir(),
+      async checkReady() { throw new Error("storage is not configured in this test"); },
+      async getMetrics() { return { status: "unavailable", totalBytes: null, availableBytes: null }; },
+    },
   });
   const live = await fetch(`${baseUrl}/api/health/live`);
   assert.equal(live.status, 200);
@@ -70,7 +77,7 @@ testOnBackends("production session cookies are Secure and retain their intended 
   assert.equal(ready.status, 503);
   assert.deepEqual((await ready.json()).checks, {
     database: "ok",
-    mediaStorage: "unsupported_in_production",
+    mediaStorage: "unavailable",
   });
   const learner = await createMember(pool, { role: "learner" });
   const login = await fetch(`${baseUrl}/api/v1/auth/sessions`, {

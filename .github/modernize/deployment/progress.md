@@ -3,6 +3,8 @@
 ## General
 
 - Plan generation: completed (repository and deployment artifact analysis)
+- Markdown preview: unavailable in the exposed tool set; plan and progress were
+  reviewed directly.
 - Working branch: unavailable — no branch was supplied and the required
   `appmod-version-control` tool is not exposed in this environment.
 - Version control setup: pending / blocked on required tool availability.
@@ -14,9 +16,9 @@
 |---|---|
 | Planning artifacts | completed |
 | Version control setup | pending (tool unavailable) |
-| Deployment artifacts | pending |
-| Verification | pending |
-| Summary | pending |
+| Deployment artifacts | completed (Azure provider intentionally blocked) |
+| Verification | completed with local checks; external/provider blockers recorded |
+| Summary | completed |
 
 ## Known blockers
 
@@ -25,3 +27,8 @@
   media readiness or replace it with a fake.
 - Azure, SMTP, public TLS, and approved privacy/safeguarding services or
   credentials are not available in this local workspace.
+- Docker and Nginx executables, `pip-audit`, and PostgreSQL are unavailable
+  locally. The complete validation results and existing backend test failures
+  are recorded in `summary.md`.
+- The existing backend full suite reports 6 unrelated failures; the focused
+  deployment tests and migration parity tests passed.

@@ -47,15 +47,19 @@
    while preserving existing health-route compatibility.
 6. `backend/src/email.js` and focused tests: require a non-placeholder sender
    for production SMTP.
-7. `nginx.conf`: retain React/API/certificate routes, set upload limits,
-   streaming/upload proxy behavior, and secure headers. TLS remains at the
-   documented approved edge; no certificate or HTTPS success will be claimed.
+7. `nginx.conf` and `nginx-https.conf.example`: retain React/API/certificate
+   routes, set upload limits, streaming/upload proxy behavior, and secure
+   headers. TLS remains an operator-configured approved edge/template; no
+   certificate or HTTPS success will be claimed.
 8. `.github/workflows/deployment-readiness.yml`: install dependencies, run
    backend/frontend tests, run PostgreSQL migration tests, build frontend and
    Docker images, audit dependencies, and validate Compose/Nginx configuration.
 9. `docs/DEPLOYMENT.md`: document the migration process, HTTPS boundary,
    object-storage blocker and operational prerequisites.
 10. Add tests for readiness/liveness and production SMTP sender validation.
+11. Keep production readiness blocked while the only media provider is local
+    disk; a production health check must not represent that as compliant with
+    ADR-004.
 
 ## Explicitly out of scope / blocked
 

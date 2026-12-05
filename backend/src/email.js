@@ -31,6 +31,7 @@ export function createEmailDelivery(config, { logger = console } = {}) {
     host: config.smtpHost,
     port: config.smtpPort,
     secure: config.smtpSecure,
+    requireTLS: config.nodeEnv === "production" && !config.smtpSecure,
     auth: { user: config.smtpUser, pass: config.smtpPass },
   });
 

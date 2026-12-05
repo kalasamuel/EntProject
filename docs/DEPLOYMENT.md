@@ -30,43 +30,63 @@ The backend image installs Node production dependencies and Python
 processing remains disabled in production unless its existing safeguarding
 approval gate is explicitly cleared.
 
-Required environment variables:
+Required Compose environment variables:
 
 - `POSTGRES_PASSWORD`
-- `INSTRUCTOR_API_TOKEN`
-- `DATABASE_URL`
-- `FRONTEND_ORIGIN`
-- `GEMINI_API_KEY`
-- `EMAIL_DELIVERY_MODE` (defaults to `smtp` in the production Compose setup)
 - `EMAIL_FROM`, `SMTP_EMAIL_HOST`, `SMTP_EMAIL_USER`, and `SMTP_EMAIL_PASS`
   (required by the production Compose setup)
-- `SMTP_EMAIL_PORT` (defaults to 587) and `SMTP_EMAIL_SECURE` (set true for
-  implicit TLS, commonly port 465; port 587 uses SMTP STARTTLS)
+
+`SMTP_EMAIL_PORT` defaults to 587. Set `SMTP_EMAIL_SECURE=true` for implicit
+TLS, commonly on port 465; port 587 uses SMTP STARTTLS.
+
+Compose constructs the backend `DATABASE_URL` internally. For direct
+development migration commands, set `DATABASE_URL` explicitly. `FRONTEND_ORIGIN`
+and `GEMINI_API_KEY` may be supplied when needed; `PLATFORM_BOOTSTRAP_TOKEN`
+is only for controlled initial provisioning and does not replace session-based
+authentication. Never store real values in the repository.
 
 Configure all SMTP values and a real, non-local `EMAIL_FROM` in the deployment
 secret/configuration environment. Production does not permit local email
-simulation. The application validates configuration at startup; no provider
-connection or delivery is claimed until an operator verifies it.
-
-The shared instructor bearer token is not a production authentication mechanism.
+simulation; STARTTLS is required when implicit SMTP TLS is not selected. The
+application validates configuration at startup; no provider connection or
+delivery is claimed until an operator verifies it.
 
 ## HTTPS and proxy boundary
 
 The default repository Nginx configuration listens on HTTP only. Terminate
 TLS at an approved external load balancer or ingress before production use,
 and verify that it forwards the original client address and HTTPS scheme to
-the app. Do not expose the HTTP listener directly to the public internet.
+the app. The edge must strip any client-supplied forwarding headers and set
+trusted values itself. Do not expose the HTTP listener directly to the public
+internet.
 `nginx-https.conf.example` is an alternative for an approved certificate
 mounted read-only at `/etc/nginx/certs/{fullchain.pem,privkey.pem}`; install it
 as the container's `default.conf` and publish port 443 only after certificate
 issuance and renewal are configured. It redirects port 80 to HTTPS and enables
 HSTS. No TLS certificate is included or deployment success implied.
 
+An operator-controlled Compose override can mount the approved files without
+committing certificate material:
+
+```yaml
+services:
+  frontend:
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx-https.conf.example:/etc/nginx/conf.d/default.conf:ro
+      - ${TLS_CERT_DIR:?set TLS_CERT_DIR}:/etc/nginx/certs:ro
+```
+
+Keep the override and certificate/key files outside source control; validate
+the exact certificate chain, renewal, hostname and proxy boundary separately.
+
 ## Start
 
 ```powershell
-$env:POSTGRES_PASSWORD="<strong-random-password>"
-$env:INSTRUCTOR_API_TOKEN="<long-random-token>"
+# Load POSTGRES_PASSWORD and SMTP credentials from the approved secret manager
+# into this process; do not put real secrets in scripts or source control.
 $env:FRONTEND_ORIGIN="<staging-or-production-origin>"
 docker compose up -d --build
 docker compose ps

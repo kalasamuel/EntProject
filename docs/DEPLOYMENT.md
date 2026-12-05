@@ -33,8 +33,32 @@ approval gate is explicitly cleared.
 Required Compose environment variables:
 
 - `POSTGRES_PASSWORD`
+- `AZURE_STORAGE_ACCOUNT_URL`
+- `AZURE_STORAGE_CONTAINER`
 - `EMAIL_FROM`, `SMTP_EMAIL_HOST`, `SMTP_EMAIL_USER`, and `SMTP_EMAIL_PASS`
   (required by the production Compose setup)
+
+Production media uses a private Azure Blob container. Create the container
+before deployment, keep anonymous access disabled, and grant the backend
+workload identity `Storage Blob Data Contributor` plus the storage-account
+`Storage Blob Delegator` permission required to issue short-lived read SAS
+URLs. `DefaultAzureCredential` uses the hosting platform's managed/workload
+identity; a service principal may instead be supplied through the deployment
+secret manager using `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and
+`AZURE_CLIENT_SECRET`. Never put those values in a committed Compose file.
+
+The one-shot `migrate` service waits for PostgreSQL, applies schema migrations,
+checks the private media container, and imports legacy local media before the
+backend becomes healthy. It shares the existing backend data volume only to
+read legacy uploads. Local source files are retained after import until an
+operator approves their disposal. For a manual migration, set
+`MEDIA_STORAGE_PROVIDER=azure`, the Azure account/container variables, and
+`DATABASE_URL`, then run `npm run db:migrate:media` from `backend/`.
+
+Local development defaults to private local-disk storage. Production rejects
+local-disk storage. Learner video playback is authenticated and proxied through
+the API by default; `?signed=1` requests a five-minute, read-only Azure SAS
+redirect after the same server-side lesson-enrolment check.
 
 `SMTP_EMAIL_PORT` defaults to 587. Set `SMTP_EMAIL_SECURE=true` for implicit
 TLS, commonly on port 465; port 587 uses SMTP STARTTLS.

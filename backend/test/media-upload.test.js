@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -77,4 +78,62 @@ testOnBackends("lesson uploads use tenant-scoped private media keys", async (t, 
   assert.equal(Number(stored.rows[0].size_bytes), 12);
   assert.equal(objects.has(stored.rows[0].storage_key), true);
 
+});
+
+testOnBackends("organisation administrators delete approved attachments without deleting source videos", async (t, { pool, startBackend }) => {
+  const admin = await createMember(pool, { role: "organisation_admin" });
+  const { moduleId } = await createCourseModule(pool, {
+    organisationId: admin.organisationId,
+  });
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "edtech-media-delete-"));
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  const uploadsDir = path.join(dataDir, "uploads");
+  await fs.mkdir(uploadsDir);
+  const attachmentPath = path.join(uploadsDir, "handout.pdf");
+  await fs.writeFile(attachmentPath, "handout");
+  const { baseUrl, db } = await startBackend(testConfig({ dataDir }), {
+    queue: { enqueue() {} },
+  });
+  const lesson = await db.createLesson({
+    id: crypto.randomUUID(),
+    title: "Media deletion test",
+    moduleId,
+    createdBy: admin.userId,
+    createdAt: new Date().toISOString(),
+  });
+  const attachment = await pool.query(`
+    INSERT INTO lesson_media
+      (lesson_id,media_type,storage_key,original_path,content_type,role,approved_at)
+    VALUES ($1,'download','organisations/test/handout.pdf',$2,'application/pdf','download',now())
+    RETURNING id
+  `, [lesson.id, attachmentPath]);
+  const source = await pool.query(`
+    INSERT INTO lesson_media (lesson_id,media_type,storage_key,role)
+    VALUES ($1,'video','platform/source-video','source')
+    RETURNING id
+  `, [lesson.id]);
+  const session = await signIn(baseUrl, admin.email);
+
+  const protectedSource = await fetch(
+    `${baseUrl}/api/v1/lessons/${lesson.id}/media/${source.rows[0].id}`,
+    { method: "DELETE", headers: session.headers },
+  );
+  assert.equal(protectedSource.status, 409);
+
+  const deletion = await fetch(
+    `${baseUrl}/api/v1/lessons/${lesson.id}/media/${attachment.rows[0].id}`,
+    { method: "DELETE", headers: session.headers },
+  );
+  assert.equal(deletion.status, 204);
+  await assert.rejects(fs.access(attachmentPath));
+  const remaining = await pool.query(
+    "SELECT id FROM lesson_media WHERE id=$1",
+    [attachment.rows[0].id],
+  );
+  assert.equal(remaining.rows.length, 0);
+  const audit = await pool.query(
+    "SELECT action FROM audit_logs WHERE resource_id=$1",
+    [attachment.rows[0].id],
+  );
+  assert.ok(audit.rows.some((row) => row.action === "lesson_media_deleted"));
 });

@@ -17,10 +17,19 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
-    command: ["node", "src/migrate.js"]
+    command: ["node", "src/production-migrate.js"]
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://edtech_app:${POSTGRES_PASSWORD}@postgres:5432/edtech
+      DATA_DIR: /app/data
+      MEDIA_STORAGE_PROVIDER: azure
+      AZURE_STORAGE_ACCOUNT_URL: ${AZURE_STORAGE_ACCOUNT_URL:?set AZURE_STORAGE_ACCOUNT_URL}
+      AZURE_STORAGE_CONTAINER: ${AZURE_STORAGE_CONTAINER:?set AZURE_STORAGE_CONTAINER}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
+    volumes:
+      - backend-data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -38,6 +47,9 @@ services:
       MEDIA_STORAGE_PROVIDER: azure
       AZURE_STORAGE_ACCOUNT_URL: ${AZURE_STORAGE_ACCOUNT_URL:?set AZURE_STORAGE_ACCOUNT_URL}
       AZURE_STORAGE_CONTAINER: ${AZURE_STORAGE_CONTAINER:?set AZURE_STORAGE_CONTAINER}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost}
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
       CHILD_MEDIA_PROCESSING_ENABLED: ${CHILD_MEDIA_PROCESSING_ENABLED:-false}

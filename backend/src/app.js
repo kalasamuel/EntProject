@@ -2598,6 +2598,69 @@ export function createApp({
       }
     });
 
+    app.delete("/api/v1/lessons/:lessonId/media/:mediaId", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const result = await db.pool.query(`
+          SELECT lm.id,lm.storage_key,lm.original_path,lm.role,lm.media_type,
+                 l.organisation_id,c.ownership_type
+          FROM lesson_media lm
+          JOIN lessons l ON l.id=lm.lesson_id
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE lm.id=$1 AND lm.lesson_id=$2
+        `, [request.params.mediaId, request.params.lessonId]);
+        if (!result.rows.length) {
+          response.status(404).json({ error: "Lesson media not found." });
+          return;
+        }
+        const media = result.rows[0];
+        const platformAdmin = session.memberships.some((membership) =>
+          membership.role === "platform_admin");
+        if (!platformAdmin
+            && (media.ownership_type === "platform"
+              || !canManageOrg(session, media.organisation_id))) {
+          response.status(403).json({ error: "Lesson media editing access is required." });
+          return;
+        }
+        if (!["audio", "image", "subtitles", "download", "transcript"].includes(media.role)
+            || media.media_type === "video") {
+          response.status(409).json({ error: "Source lesson video and protected media cannot be deleted here." });
+          return;
+        }
+        const expectedPrefix = media.organisation_id
+          ? `organisations/${media.organisation_id}/`
+          : "platform/";
+        if (mediaStorage.isRemote && !media.storage_key.startsWith(expectedPrefix)) {
+          response.status(409).json({ error: "Media storage ownership does not match the lesson." });
+          return;
+        }
+        await mediaStorage.delete(media.original_path || media.storage_key);
+        const deleted = await db.pool.query(
+          "DELETE FROM lesson_media WHERE id=$1 AND lesson_id=$2 RETURNING id",
+          [media.id, request.params.lessonId],
+        );
+        if (!deleted.rows.length) {
+          response.status(404).json({ error: "Lesson media not found." });
+          return;
+        }
+        await db.pool.query(`
+          INSERT INTO audit_logs
+            (organisation_id,actor_id,action,resource_type,resource_id,metadata_json)
+          VALUES ($1,$2,'lesson_media_deleted','lesson_media',$3,$4::jsonb)
+        `, [
+          media.organisation_id,
+          session.user_id,
+          media.id,
+          JSON.stringify({ role: media.role }),
+        ]);
+        response.status(204).end();
+      } catch (error) {
+        next(error);
+      }
+    });
+
     app.get("/api/v1/lessons/:lessonId/reviews", async (request, response, next) => {
       try {
         const session = await requireSession(request, response);
@@ -5030,6 +5093,7 @@ export function createApp({
           ORDER BY created_at,id
         `,[lessonId]);
         const videoKey = row.video_path || row.video_storage_key;
+        const videoExists = Boolean(videoKey);
         const videoBytes = videoKey
           ? (await mediaStorage.getProperties(videoKey)).sizeBytes
           : 0;

@@ -96,6 +96,7 @@ and 36 recognized route URLs when counting that alias.
 | 36 | Certificate issuance, eligibility and verification | APPROVED |
 | 37 | Offline-first installable PWA and private offline learning | IMPLEMENTED AND VERIFIED — awaiting user approval |
 | 38 | Notifications, email, account verification and invitations | IMPLEMENTED AND VERIFIED — awaiting user approval |
+| 39 | Security, privacy and operational hardening | IMPLEMENTED AND VERIFIED — awaiting user approval |
 
 ## Verification evidence
 
@@ -121,6 +122,10 @@ and 36 recognized route URLs when counting that alias.
   production-safe email delivery, account verification and password recovery
   screens, and invitation notifications. Test results and environment limits
   are recorded in [PHASE-38-VERIFICATION.md](./PHASE-38-VERIFICATION.md).
+- Phase 39 added focused security controls, operational metrics/readiness,
+  private-media containment, safer token handling, and database/media backup
+  verification. Privacy, security-review evidence, and unresolved deployment
+  approvals are recorded in [VERIFICATION-REPORT.md](./VERIFICATION-REPORT.md).
 
 See the [route map](./ROUTE-MAP.md), [component map](./REACT-CONVERSION-MAP.md),
 [functionality register](./FUNCTIONALITY.md), and

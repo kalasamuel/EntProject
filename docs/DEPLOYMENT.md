@@ -40,6 +40,15 @@ environment. Production does not permit local email simulation.
 
 The shared instructor bearer token is not a production authentication mechanism.
 
+## HTTPS and proxy boundary
+
+The repository Nginx configuration listens on HTTP only. Terminate TLS at an
+approved external load balancer or ingress before production use, and verify
+that it forwards the original client address and HTTPS scheme to the app. Do
+not expose the HTTP listener directly to the public internet. Configure
+certificate issuance/renewal and HSTS at the TLS-terminating edge after the
+HTTPS deployment is verified.
+
 ## Start
 
 ```powershell
@@ -82,3 +91,38 @@ Minimum alerts:
 
 Application logs must not contain passwords, provider keys, reset tokens,
 learner content, or private notification bodies.
+
+## Database and media backups
+
+Back up both PostgreSQL and the configured upload/media directory. Supply the
+database URI through `EDTECH_BACKUP_DATABASE_URL` using the deployment secret
+manager, and select an approved encrypted-at-rest destination:
+
+```powershell
+$env:EDTECH_BACKUP_DATABASE_URL = "<secret PostgreSQL connection URI>"
+.\backend\scripts\backup-postgres.ps1 `
+  -BackupDirectory "<approved encrypted backup path>" `
+  -MediaDirectory "<configured upload directory>" `
+  -RetentionDays 30 `
+  -EncryptionAtRestConfirmed
+```
+
+`-EncryptionAtRestConfirmed` is an operator assertion; the script does not
+encrypt or verify the destination. The script creates checksums and applies a
+configurable file-retention default, but it does not schedule backups or define
+an approved retention policy. Configure scheduling, off-site protection,
+monitoring, restore ownership, retention, and RPO/RTO separately. Do not place
+unapproved learner data in backups.
+
+Restore only into a newly created, empty, isolated PostgreSQL database and an
+empty media directory. The script verifies checksums and refuses non-empty
+database/media targets; it does not use destructive `--clean` options.
+
+```powershell
+$env:EDTECH_RESTORE_DATABASE_URL = "<isolated disposable PostgreSQL URI>"
+.\backend\scripts\restore-postgres.ps1 `
+  -DumpFile "<backup dump path>" `
+  -MediaArchive "<matching media archive path>" `
+  -MediaRestoreDirectory "<empty isolated media path>" `
+  -ConfirmTargetIsDisposable
+```

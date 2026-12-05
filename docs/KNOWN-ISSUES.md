@@ -16,6 +16,10 @@
 | KI-17-01 | Medium | Open | Lesson editor save creates a deterministic Digital Foundations hierarchy for the current prototype page rather than selecting an existing course/module. | Add explicit course/module selectors in a later content-navigation phase. |
 | KI-18-01 | Medium | Open | The in-process worker queue is not yet a separately deployed durable broker; PostgreSQL records persist stage and retry state but queue delivery is managed by the application process. | Introduce Redis/BullMQ or Azure Service Bus as operational throughput requires. |
 | KI-19-01 | Medium | Open | The learner dashboard does not yet calculate prerequisite/assessment-based course completion from configurable course rules. | Implement configurable progression in Phase 20/assessment workflow. |
+| KI-39-01 | High | Open | Backup encryption, scheduling, approved retention, and RPO/RTO are not enforced or established by the backup scripts; an operator confirmation is not proof of encryption. | Select and verify encrypted backup storage and approve scheduling, retention, ownership, and recovery objectives before production data is backed up. |
+| KI-39-02 | High | Open | The repository Nginx configuration serves HTTP only; no HTTPS termination or HSTS is configured here. | Terminate TLS at an approved edge before production use; verify secure cookies, certificate renewal, and forwarded-proxy settings. |
+| KI-39-03 | High | Open | Controller/processor responsibilities, lawful basis, guardian/school authorization, retention/deletion, rights handling, incident response, and provider transfer locations remain unapproved. | Obtain qualified Ugandan legal/data-protection and institutional safeguarding approval before processing real learner or child data. |
+| KI-39-04 | Medium | Open | PostgreSQL integration test cases remain skipped when `TEST_DATABASE_URL` is unset; the isolated backup drill does not replace the full PostgreSQL application suite. | Configure a disposable PostgreSQL test database in CI and run the complete backend PostgreSQL test suite. |
 
 ## Resolved
 

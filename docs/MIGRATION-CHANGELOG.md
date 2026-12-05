@@ -380,3 +380,19 @@ Significant React migration decisions and source adjustments are recorded here.
 - Added a restore procedure script for database administrator use.
 - Added privacy/data-protection and safeguarding assessment documentation.
 - Added foreign-origin, security-header, rate-limit, and secret-placeholder tests.
+
+## Phase 39 — Security, privacy and operational hardening
+
+- Moved newly generated verification, recovery, and invitation tokens into
+  URL fragments; invitation previews now submit tokens in a POST body while
+  the legacy GET endpoint remains available for compatibility.
+- Bounded authentication/rate-limit state, sanitized provider and queue error
+  logging, and added readiness plus authorized queue-operational metrics.
+- Disabled child-media AI processing by default in production, constrained
+  private video paths to the uploads directory, and marked API responses
+  non-cacheable.
+- Hardened reverse-proxy headers and access logging, and added a safer
+  PostgreSQL/media backup and isolated restore workflow with checksums.
+- Expanded the privacy assessment and recorded unresolved legal, safeguarding,
+  HTTPS, backup-encryption, retention, and recovery-policy decisions. Phase 39
+  verification evidence is in `docs/VERIFICATION-REPORT.md`.

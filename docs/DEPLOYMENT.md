@@ -143,24 +143,26 @@ Pop-Location
 - Email: send a test message through the configured adapter using an approved
   test account
 
-## Production blocker: media storage
+## Media-storage deployment checks
 
-ADR-004 requires private Azure Blob Storage, server-controlled signed/private
-access, tenant-scoped object keys, streaming, deletion and lifecycle controls.
-The repository currently implements local-disk upload and media serving only;
-it has no Azure provider, SAS flow, object-key migration, or complete object
-deletion lifecycle. The production readiness endpoint deliberately reports
-`mediaStorage: unsupported_in_production` and HTTP 503 rather than treating a
-local writable volume as production media storage. Consequently the Compose
-frontend health dependency will remain blocked. Do not expose this deployment
-or use real learner/child media until a reviewed Azure implementation and
-tenant-ownership tests exist. Do not turn this gate off by changing the health
-check or setting an unsupported provider value.
+The backend now supports private Azure Blob Storage in production and local
+disk storage for development. Lesson uploads are mediated by the authenticated
+API and stored under tenant-scoped object keys. Learner playback is authorized
+against lesson access before proxy streaming or issuing a short-lived,
+read-only SAS URL. Range requests are supported. Approved lesson attachments
+can be deleted with tenant ownership checks; source lesson videos are protected
+from that deletion endpoint. The one-shot production migration service imports
+legacy local files and retains the originals.
 
-Existing local media paths also need an approved migration/import and
-verification process before any Blob cutover. Signed URL lifetime, access
-scope, streaming behavior and delete/retention semantics must be reviewed
-against ADR-004 and the privacy/safeguarding approvals before implementation.
+Before production use, verify the private container, managed/workload identity
+permissions, migration results and representative upload, range-stream,
+signed-read, and attachment-deletion flows in the actual Azure environment.
+These cloud checks have not been performed by the repository test suite.
+Configure Azure Blob lifecycle, backup, retention, recovery and monitoring
+separately; the database/local-media backup scripts do not back up Azure blobs.
+Keep the production readiness check enabled and do not use real learner/child
+media until the privacy and safeguarding approvals described above are
+complete.
 
 ## Monitoring
 

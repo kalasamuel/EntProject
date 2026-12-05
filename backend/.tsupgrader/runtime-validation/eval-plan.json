@@ -1,0 +1,60 @@
+{
+  "generatedOnPlatform": "win32",
+  "projectType": "server",
+  "setup": [
+    {
+      "command": "npm",
+      "args": ["ci"]
+    }
+  ],
+  "assertions": [
+    {
+      "name": "backend-syntax-check",
+      "kind": "process",
+      "command": "node",
+      "args": ["--check", "src/server.js"],
+      "verificationMethod": "exit-code",
+      "expected": "0",
+      "timeoutSeconds": 60
+    },
+    {
+      "name": "tests-pass",
+      "kind": "process",
+      "command": "npm",
+      "args": ["test"],
+      "verificationMethod": "test-results",
+      "expected": "0",
+      "timeoutSeconds": 600
+    },
+    {
+      "name": "api-liveness",
+      "kind": "http-probe",
+      "startCommand": "node",
+      "startArgs": ["src/server.js"],
+      "env": {
+        "NODE_ENV": "test",
+        "PORT": "3101",
+        "DATA_DIR": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend\\.tsupgrader\\runtime-validation\\server-data"
+      },
+      "url": "http://localhost:3101/api/health/live",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 120
+    },
+    {
+      "name": "api-readiness",
+      "kind": "http-probe",
+      "startCommand": "node",
+      "startArgs": ["src/server.js"],
+      "env": {
+        "NODE_ENV": "test",
+        "PORT": "3101",
+        "DATA_DIR": "D:\\computer_science\\Year 3\\Entrepreneurship\\Project\\EdTechNew\\backend\\.tsupgrader\\runtime-validation\\server-data"
+      },
+      "url": "http://localhost:3101/api/health/ready",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 120
+    }
+  ]
+}

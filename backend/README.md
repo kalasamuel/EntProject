@@ -43,6 +43,8 @@ runs the PostgreSQL migrations without starting the server.
 5. Install Node dependencies with `npm install`.
 6. Install Python dependencies with `python -m pip install -r requirements.txt`.
 7. Run `npm run dev`.
+8. Optionally run `npm run seed:content` to add the written lessons and draft
+   assessments for the five platform courses. See `content/README.md`.
 
 The Whisper model is downloaded by `faster-whisper` on first use. Local
 transcription avoids a per-minute API charge but still uses the host's CPU,

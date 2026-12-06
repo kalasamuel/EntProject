@@ -1,0 +1,484 @@
+{
+  "course": "Digital Problem Solving",
+  "modules": [
+    {
+      "title": "Plan a digital task",
+      "lessons": [
+        {
+          "key": "problem.break-into-steps",
+          "title": "Break a task into steps",
+          "description": "Use computational thinking to split a big task into small, ordered steps.",
+          "competencies": [],
+          "en": {
+            "title": "Break a task into steps",
+            "objectives": ["Break a task into small steps, spot repeated patterns and put the steps in order."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Big tasks feel hard until you split them up. Computational thinking is the way programmers solve problems, and anyone can use it: break the problem into parts, look for patterns, and write clear steps in order."
+              },
+              {
+                "heading": "Three ideas",
+                "content": "Decomposition means splitting a big task into smaller tasks. Patterns are steps that repeat, so you can do them the same way each time. An algorithm is a list of steps in the right order that anyone can follow to get the same result. A recipe is an algorithm; so are the instructions for sending mobile money."
+              },
+              {
+                "heading": "Example: registering members for a savings group",
+                "content": "Nabukeera must register 40 new members for her VSLA. She breaks the job into steps: collect each member's name and phone number, check they paid the joining fee, type them into a spreadsheet, and print the list for the meeting. She notices the same three questions repeat for every member, so she writes them on a card and asks them the same way each time. The job that looked huge is done in one afternoon."
+              },
+              {
+                "heading": "Try it",
+                "content": "Choose a task you do often, such as paying school fees by mobile money. Write the steps in order, numbered one to five or more. Give your list to a friend and see whether they can follow it without asking questions."
+              }
+            ],
+            "keyPoints": [
+              "Decomposition: split a big task into smaller ones.",
+              "Patterns: notice steps that repeat and do them the same way.",
+              "Algorithm: clear steps in order that anyone can follow."
+            ],
+            "quiz": [
+              {
+                "question": "What is decomposition?",
+                "options": ["Splitting a big task into smaller tasks", "Deleting old files", "Buying a new computer"],
+                "correctAnswerIndex": 0,
+                "explanation": "Decomposition breaks a big problem into parts you can handle."
+              },
+              {
+                "question": "Which is an example of an algorithm?",
+                "options": ["A recipe with numbered steps", "A photo of food", "A song"],
+                "correctAnswerIndex": 0,
+                "explanation": "A recipe is a list of steps in order that gives the same result."
+              },
+              {
+                "question": "You ask every new member the same three questions. What is this an example of?",
+                "options": ["A pattern", "A virus", "A password"],
+                "correctAnswerIndex": 0,
+                "explanation": "Steps that repeat the same way are a pattern."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okugabanyaamu omulimu mu mitendera",
+            "objectives": ["Okugabanyaamu omulimu mu mitendera emitono, okulaba ebiddiŋŋana, n'okutegeka emitendera mu nnyiriri."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Emirimu eminene girabika nga mizibu okutuusa lw'ogigabanyaamu. Computational thinking y'engeri abakola programs gye bagonjoolamu ebizibu, era buli muntu asobola okugikozesa: gabanyaamu ekizibu mu bitundu, noonya ebiddiŋŋana, era owandiike emitendera emirambulukufu mu nnyiriri."
+              },
+              {
+                "heading": "Ebirowoozo bisatu",
+                "content": "Decomposition kwe kugabanyaamu omulimu omunene mu mirimu emitono. Patterns ze mitendera egiddiŋŋana, kale osobola okugikola mu ngeri y'emu buli mulundi. Algorithm lwe lukalala lw'emitendera mu nnyiriri entuufu buli muntu lw'asobola okugoberera n'afuna ekivaamu kye kimu. Engeri y'okufumba emmere eri mu mitendera ye algorithm; ne by'ogoberera ng'osindika mobile money bwe bityo."
+              },
+              {
+                "heading": "Ekyokulabirako: okuwandiisa abammemba b'ekibiina ky'okutereka",
+                "content": "Nabukeera alina okuwandiisa abammemba abapya 40 mu VSLA ye. Agabanyaamu omulimu mu mitendera: okukuŋŋaanya erinnya n'ennamba y'essimu eya buli mmemba, okukakasa nti basasudde ssente ez'okwegatta, okubayingiza mu spreadsheet, n'okukuba olukalala ku lupapula olw'olukiiko. Alaba nti ebibuuzo bye bimu bisatu biddiŋŋana eri buli mmemba, n'abiwandiika ku kaadi n'abibuuza mu ngeri y'emu buli mulundi. Omulimu ogwalabika nga munene gumala olweggulo lumu."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Londa omulimu gw'okola emirundi mingi, nga okusasula ebisale by'essomero ku mobile money. Wandiika emitendera mu nnyiriri, ng'ogiwa ennamba okuva ku emu okutuuka ku ttaano oba okusingawo. Wa mukwano gwo olukalala lwo olabe oba asobola okulugoberera nga tabuuzizza kibuuzo."
+              }
+            ],
+            "keyPoints": [
+              "Decomposition: gabanyaamu omulimu omunene mu mitono.",
+              "Patterns: laba emitendera egiddiŋŋana ogikole mu ngeri y'emu.",
+              "Algorithm: emitendera emirambulukufu mu nnyiriri buli muntu gy'asobola okugoberera."
+            ],
+            "quiz": [
+              {
+                "question": "Decomposition kye ki?",
+                "options": ["Okugabanyaamu omulimu omunene mu mirimu emitono", "Okusangula fayiro enkadde", "Okugula kompyuta empya"],
+                "correctAnswerIndex": 0,
+                "explanation": "Decomposition egabanyaamu ekizibu ekinene mu bitundu by'osobola okukwata."
+              },
+              {
+                "question": "Kiki ku bino ekiri ekyokulabirako kya algorithm?",
+                "options": ["Engeri y'okufumba ng'erina emitendera egiriko ennamba", "Ekifaananyi ky'emmere", "Oluyimba"],
+                "correctAnswerIndex": 0,
+                "explanation": "Engeri y'okufumba lukalala lw'emitendera mu nnyiriri oluwa ekivaamu kye kimu."
+              },
+              {
+                "question": "Obuuza buli mmemba omupya ebibuuzo bye bimu bisatu. Kino kyakulabirako kya ki?",
+                "options": ["Pattern", "Virus", "Password"],
+                "correctAnswerIndex": 0,
+                "explanation": "Emitendera egiddiŋŋana mu ngeri y'emu ye pattern."
+              }
+            ]
+          }
+        },
+        {
+          "key": "problem.choose-the-right-tool",
+          "title": "Choose the right tool",
+          "description": "Match a task to the right digital tool: document, spreadsheet, email or chat.",
+          "competencies": [],
+          "en": {
+            "title": "Choose the right tool",
+            "objectives": ["Choose a suitable digital tool for a task and explain why."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Using the right tool saves time. You would not use a hoe to cut meat; in the same way, each digital tool is best for certain jobs."
+              },
+              {
+                "heading": "Which tool for which job",
+                "content": "A word processor such as Microsoft Word is best for letters, CVs and reports that people read. A spreadsheet such as Microsoft Excel is best for numbers, lists and anything you need to add up or sort. Email is best for formal messages and sending files to offices. WhatsApp or SMS is best for short, quick messages to people you know. A search engine is for finding information."
+              },
+              {
+                "heading": "Example: planning a community clean-up",
+                "content": "Ochieng organises a clean-up day in his trading centre. He uses Excel to list volunteers and the tools each brings, Word to write a letter to the sub-county asking for permission, email to send the letter, and a WhatsApp group to remind volunteers of the meeting time. Each tool does the job it is best at."
+              },
+              {
+                "heading": "Try it",
+                "content": "For each task, write which tool you would use: a list of 30 customers with what they owe; a letter applying for a market stall; a quick reminder to your neighbour; finding the opening hours of the district office."
+              }
+            ],
+            "keyPoints": [
+              "Word processors are for documents people read.",
+              "Spreadsheets are for numbers and lists.",
+              "Email suits formal messages; chat suits quick ones."
+            ],
+            "quiz": [
+              {
+                "question": "Which tool is best for adding up what 30 customers owe?",
+                "options": ["A spreadsheet", "A WhatsApp status", "The camera"],
+                "correctAnswerIndex": 0,
+                "explanation": "Spreadsheets add up and sort numbers for you."
+              },
+              {
+                "question": "Which tool is best for a formal letter to the sub-county?",
+                "options": ["A word processor", "A calculator", "A game"],
+                "correctAnswerIndex": 0,
+                "explanation": "A word processor makes a clear, printable letter."
+              },
+              {
+                "question": "Which is best for a quick reminder to a neighbour?",
+                "options": ["A spreadsheet", "WhatsApp or SMS", "A formal report"],
+                "correctAnswerIndex": 1,
+                "explanation": "Chat or SMS is fast for short messages."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okulonda ekikozesebwa ekituufu",
+            "objectives": ["Okulonda ekikozesebwa kya digital ekituufu ku mulimu n'okunnyonnyola lwaki."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Okukozesa ekikozesebwa ekituufu kikekkereza obudde. Tewandikozesezza nkumbi okusala ennyama; mu ngeri y'emu, buli kikozesebwa kya digital kisinga ku mirimu egimu."
+              },
+              {
+                "heading": "Kikozesebwa ki ku mulimu ki",
+                "content": "Word processor nga Microsoft Word esinga ku bbaluwa, CV n'alipoota abantu ze basoma. Spreadsheet nga Microsoft Excel esinga ku nnamba, enkalala, ne buli kintu ky'olina okugatta oba okusengeka. Email esinga ku bubaka obw'ekitiibwa n'okusindika fayiro eri ofiisi. WhatsApp oba SMS bisinga ku bubaka obumpi obw'amangu eri abantu b'omanyi. Search engine ya kunoonya mawulire."
+              },
+              {
+                "heading": "Ekyokulabirako: okutegeka okulongoosa ekitundu",
+                "content": "Ochieng ategeka olunaku lw'okulongoosa mu kabuga ke. Akozesa Excel okuwandiika olukalala lw'abeewaayo n'ebikozesebwa buli omu by'aleeta, Word okuwandiika ebbaluwa eri ggombolola ng'asaba olukusa, email okusindika ebbaluwa, n'ekibiina kya WhatsApp okujjukiza abeewaayo essaawa y'okusisinkana. Buli kikozesebwa kikola omulimu gwe kisinga okukola obulungi."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Ku buli mulimu, wandiika ekikozesebwa ky'wandikozesezza: olukalala lw'abaguzi 30 n'ebbanja lya buli omu; ebbaluwa esaba ekifo mu katale; okujjukiza muliraanwa wo mu bwangu; okunoonya essaawa ofiisi ya disitulikiti z'eggulirawo."
+              }
+            ],
+            "keyPoints": [
+              "Word processors za biwandiiko abantu bye basoma.",
+              "Spreadsheets za nnamba n'enkalala.",
+              "Email esaanira obubaka obw'ekitiibwa; chat esaanira obw'amangu."
+            ],
+            "quiz": [
+              {
+                "question": "Kikozesebwa ki ekisinga okugatta ebbanja ly'abaguzi 30?",
+                "options": ["Spreadsheet", "WhatsApp status", "Camera"],
+                "correctAnswerIndex": 0,
+                "explanation": "Spreadsheets zikugattira era zisengeka ennamba."
+              },
+              {
+                "question": "Kikozesebwa ki ekisinga ku bbaluwa ey'ekitiibwa eri ggombolola?",
+                "options": ["Word processor", "Calculator", "Omuzannyo"],
+                "correctAnswerIndex": 0,
+                "explanation": "Word processor ekola ebbaluwa erambulukufu esobola okukubibwa ku lupapula."
+              },
+              {
+                "question": "Kiki ekisinga okujjukiza muliraanwa wo mu bwangu?",
+                "options": ["Spreadsheet", "WhatsApp oba SMS", "Alipoota ey'ekitiibwa"],
+                "correctAnswerIndex": 1,
+                "explanation": "Chat oba SMS byangu ku bubaka obumpi."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Practical project",
+      "lessons": [
+        {
+          "key": "problem.household-budget",
+          "title": "A household budget in a spreadsheet",
+          "description": "Plan a month's income and spending in a spreadsheet and see what is left.",
+          "competencies": ["SHEET-01"],
+          "en": {
+            "title": "A household budget in a spreadsheet",
+            "objectives": ["Build a monthly budget in a spreadsheet that totals spending and shows what is left."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "A budget shows where your money goes before you spend it. A spreadsheet does the adding for you, and you can change the plan in seconds."
+              },
+              {
+                "heading": "Setting it up",
+                "content": "In A1 type Income and in B1 the amount you expect this month. From A3 down, list your spending items: rent, food, school fees, transport, airtime, savings. Put each amount in column B. In B10, type =SUM(B3:B9) to total your spending. In B11, type =B1-B10 to see what is left. If the result is negative, you plan to spend more than you earn."
+              },
+              {
+                "heading": "Example: Musoke's boda boda income",
+                "content": "Musoke earns about 600000 shillings a month riding a boda boda. He lists rent, food, fuel, phone, his children's school fees and 50000 for savings. The total comes to 640000, and B11 shows minus 40000. He sees it before the month starts, so he reduces airtime and finds a cheaper fuel station, and the plan balances."
+              },
+              {
+                "heading": "Try it",
+                "content": "Build your own budget in Excel or Google Sheets using the layout above. Use real or practice numbers. Change one amount and watch the total and the balance update. Save the file as Budget with this month's name."
+              }
+            ],
+            "keyPoints": [
+              "List income first, then each spending item.",
+              "=SUM totals the spending; =B1-B10 shows what is left.",
+              "A negative balance warns you before you overspend."
+            ],
+            "quiz": [
+              {
+                "question": "Income is in B1 and total spending is in B10. Which formula shows what is left?",
+                "options": ["=B1-B10", "=B10-B1", "=SUM(B1)"],
+                "correctAnswerIndex": 0,
+                "explanation": "Income minus spending gives what is left."
+              },
+              {
+                "question": "What does a negative balance mean?",
+                "options": ["You plan to spend more than you earn", "You saved a lot", "The spreadsheet is broken"],
+                "correctAnswerIndex": 0,
+                "explanation": "Negative means spending is higher than income."
+              },
+              {
+                "question": "Why use a spreadsheet for a budget instead of paper?",
+                "options": ["It adds up for you and updates when you change numbers", "It is the only legal way", "It makes money"],
+                "correctAnswerIndex": 0,
+                "explanation": "Formulas recalculate so you can test different plans quickly."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Budget y'awaka mu spreadsheet",
+            "objectives": ["Okukola budget y'omwezi mu spreadsheet egatta ssente ez'okusaasaanya era n'eraga ezisigalawo."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Budget ekulaga ssente zo gye zigenda nga tonnazisaasaanya. Spreadsheet ekugattira, era osobola okukyusa enteekateeka mu sekonda ntono."
+              },
+              {
+                "heading": "Okugitegeka",
+                "content": "Mu A1 wandiika Income ate mu B1 ssente z'osuubira omwezi guno. Okuva ku A3 okudda wansi, wandiika by'osaasaanyizaako: ennyumba, emmere, ebisale by'essomero, entambula, airtime, okutereka. Teeka omuwendo gwa buli kimu mu column B. Mu B10, wandiika =SUM(B3:B9) okugatta by'osaasaanya. Mu B11, wandiika =B1-B10 okulaba ezisigalawo. Ekivaamu bwe kiba kya kubulamu (negative), oteekateeka okusaasaanya okusinga by'ofuna."
+              },
+              {
+                "heading": "Ekyokulabirako: ssente za Musoke eza boda boda",
+                "content": "Musoke afuna nga shillings 600000 buli mwezi ng'avuga boda boda. Awandiika ennyumba, emmere, amafuta, essimu, ebisale by'essomero by'abaana be ne 50000 ez'okutereka. Omugatte guba 640000, era B11 eraga minus 40000. Akiraba ng'omwezi tegunnatandika, n'akendeeza ku airtime era n'afuna sitenseni y'amafuta etali ya bbeeyi, enteekateeka n'etereera."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Kola budget yo mu Excel oba Google Sheets ng'okozesa enteekateeka eri waggulu. Kozesa ennamba ez'amazima oba ez'okwegezaamu. Kyusa omuwendo gumu olabe omugatte n'ezisigalawo nga zikyuka. Tereka fayiro nga Budget n'erinnya ly'omwezi guno."
+              }
+            ],
+            "keyPoints": [
+              "Sooka owandiike by'oyingiza, olwo buli ky'osaasaanyizaako.",
+              "=SUM egatta by'osaasaanya; =B1-B10 eraga ezisigalawo.",
+              "Ekivaamu ekya negative kikulabula nga tonnasaasaanya kisukkiridde."
+            ],
+            "quiz": [
+              {
+                "question": "Ssente z'oyingiza ziri mu B1 ate omugatte gw'osaasaanya guli mu B10. Formula ki eraga ezisigalawo?",
+                "options": ["=B1-B10", "=B10-B1", "=SUM(B1)"],
+                "correctAnswerIndex": 0,
+                "explanation": "Z'oyingiza ng'oggyeko z'osaasaanya ziwa ezisigalawo."
+              },
+              {
+                "question": "Ekivaamu ekya negative kitegeeza ki?",
+                "options": ["Oteekateeka okusaasaanya okusinga by'ofuna", "Otereseeko nnyingi", "Spreadsheet eyonoonese"],
+                "correctAnswerIndex": 0,
+                "explanation": "Negative etegeeza nti by'osaasaanya bisinga by'oyingiza."
+              },
+              {
+                "question": "Lwaki okozesa spreadsheet ku budget mu kifo ky'olupapula?",
+                "options": ["Ekugattira era ekyuka bw'okyusa ennamba", "Y'engeri yokka ekkirizibwa mu mateeka", "Ekola ssente"],
+                "correctAnswerIndex": 0,
+                "explanation": "Formulas zibala buggya osobole okugezesa enteekateeka ez'enjawulo mangu."
+              }
+            ]
+          }
+        },
+        {
+          "key": "problem.job-application-email",
+          "title": "Apply for a job by email",
+          "description": "Prepare a CV and send a job application by email with the CV attached.",
+          "competencies": ["DOC-01", "EMAIL-01"],
+          "en": {
+            "title": "Apply for a job by email",
+            "objectives": ["Prepare a short CV and send a complete job application by email."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Many employers in Uganda now ask for applications by email. This project brings together what you have learnt: writing a document, saving it with a clear name, and sending it as an attachment."
+              },
+              {
+                "heading": "The steps",
+                "content": "First, read the advert carefully and note the email address, the job title and the deadline. Second, write a one-page CV in Word: your name and contacts, skills, work experience, education and two referees. Save it as a file named with your name, such as Sarah Nambi CV. Third, write the email: the subject is the job title, the body is a short cover letter of three or four sentences, and you attach the CV. Check everything, then send before the deadline."
+              },
+              {
+                "heading": "Example: applying to a hotel",
+                "content": "Nambi sees an advert for a receptionist at a hotel in Jinja. She updates her CV to show her customer service experience at a supermarket, saves it as Sarah Nambi CV, and writes an email with the subject Application for Receptionist. Her message greets the manager, says why she fits the job and mentions the attached CV. She checks the attachment, then sends it two days before the deadline."
+              },
+              {
+                "heading": "Try it",
+                "content": "Write a one-page CV in Word and save it with your name. Then write an application email for a job you would like, attach the CV, and send it to your trainer as practice. Ask your trainer for feedback on the subject, message and attachment."
+              }
+            ],
+            "keyPoints": [
+              "Read the advert for the email address, job title and deadline.",
+              "Name your CV file with your own name.",
+              "Use the job title as the subject and attach the CV before sending."
+            ],
+            "quiz": [
+              {
+                "question": "What is a good subject for a job application email?",
+                "options": ["Application for Receptionist", "hello", "CV"],
+                "correctAnswerIndex": 0,
+                "explanation": "Naming the job tells the employer exactly what the email is."
+              },
+              {
+                "question": "Which file name is best for your CV?",
+                "options": ["Document1", "Sarah Nambi CV", "final final new"],
+                "correctAnswerIndex": 1,
+                "explanation": "Your name in the file name helps the employer find it."
+              },
+              {
+                "question": "What should you check before sending the application?",
+                "options": ["That the CV is attached and the address is correct", "That your phone is charged", "That the advert has a photo"],
+                "correctAnswerIndex": 0,
+                "explanation": "A missing attachment or wrong address means the employer never sees your CV."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okusaba omulimu nga oyita ku email",
+            "objectives": ["Okutegeka CV ennyimpi n'okusindika okusaba omulimu okujjuvu ng'oyita ku email."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Abakozesa bangi mu Uganda kati basaba okusaba emirimu kuyite ku email. Pulojekiti eno egatta by'oyize: okuwandiika document, okugitereka n'erinnya erirambulukufu, n'okugisindika nga attachment."
+              },
+              {
+                "heading": "Emitendera",
+                "content": "Okusooka, soma ekirango n'obwegendereza owandiike endagiriro ya email, erinnya ly'omulimu n'olunaku olusembayo. Eky'okubiri, wandiika CV ey'olupapula lumu mu Word: erinnya lyo n'engeri y'okukutuukirira, obukugu, obumanyirivu mu mirimu, ebyenjigiriza n'abakukakasa babiri. Gitereke nga fayiro eriko erinnya lyo, nga Sarah Nambi CV. Eky'okusatu, wandiika email: subject ye linnya ly'omulimu, ekitundu ekikulu ye bbaluwa ennyimpi eya sentensi ssatu oba nnya, era ogattako CV. Kebera buli kimu, olwo osindike nga olunaku olusembayo terunnatuuka."
+              },
+              {
+                "heading": "Ekyokulabirako: okusaba omulimu mu wooteeri",
+                "content": "Nambi alaba ekirango ky'omukozi ow'oku receptionist mu wooteeri e Jinja. Atereeza CV ye okulaga obumanyirivu bwe mu kuweereza abaguzi mu supermarket, agitereka nga Sarah Nambi CV, era awandiika email ng'erina subject Application for Receptionist. Obubaka bwe bulamusa maneja, bwogera lwaki asaanira omulimu, era bwogera ku CV egattiddwako. Akebera attachment, olwo n'agisindika ng'ebula ennaku bbiri olunaku olusembayo okutuuka."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Wandiika CV ey'olupapula lumu mu Word ogitereke n'erinnya lyo. Olwo wandiika email esaba omulimu gw'wandyagadde, ogattekoko CV, ogisindikire omusomesa wo ng'okwegezaamu. Saba omusomesa wo akuwe endowooza ku subject, obubaka ne attachment."
+              }
+            ],
+            "keyPoints": [
+              "Soma ekirango ofune endagiriro ya email, erinnya ly'omulimu n'olunaku olusembayo.",
+              "Tuuma fayiro ya CV yo n'erinnya lyo.",
+              "Kozesa erinnya ly'omulimu nga subject era ogattekoko CV nga tonnasindika."
+            ],
+            "quiz": [
+              {
+                "question": "Subject ki ennungi ku email esaba omulimu?",
+                "options": ["Application for Receptionist", "hello", "CV"],
+                "correctAnswerIndex": 0,
+                "explanation": "Okwogera erinnya ly'omulimu kimanyisa omukozesa ddala email ky'eri."
+              },
+              {
+                "question": "Linnya ki erya fayiro erisinga ku CV yo?",
+                "options": ["Document1", "Sarah Nambi CV", "final final new"],
+                "correctAnswerIndex": 1,
+                "explanation": "Erinnya lyo mu linnya lya fayiro liyamba omukozesa okugifuna."
+              },
+              {
+                "question": "Kiki ky'olina okukebera nga tonnasindika kusaba?",
+                "options": ["Nti CV egattiddwako era endagiriro ntuufu", "Nti essimu yo ejjudde amasannyalaze", "Nti ekirango kirina ekifaananyi"],
+                "correctAnswerIndex": 0,
+                "explanation": "Attachment bw'ebulawo oba endagiriro nga nkyamu, omukozesa talaba CV yo."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "title": "Digital Problem Solving check",
+    "passMark": 70,
+    "questions": [
+      {
+        "type": "single_choice",
+        "prompt": "What is an algorithm? / Algorithm kye ki?",
+        "explanation": "Clear steps in order that give the same result. / Emitendera emirambulukufu mu nnyiriri egiwa ekivaamu kye kimu.",
+        "options": [
+          { "text": "Clear steps in the right order / Emitendera emirambulukufu mu nnyiriri entuufu", "correct": true },
+          { "text": "A kind of computer virus / Ekika kya virus wa kompyuta" },
+          { "text": "A spreadsheet cell / Cell ya spreadsheet" }
+        ]
+      },
+      {
+        "type": "ordering",
+        "prompt": "Put the job application steps in order. / Teeka emitendera gy'okusaba omulimu mu nnyiriri.",
+        "explanation": "Read the advert, write the CV, then write and send the email. / Soma ekirango, wandiika CV, olwo owandiike era osindike email.",
+        "options": [
+          { "text": "Read the advert / Soma ekirango", "correct": true },
+          { "text": "Write and save the CV / Wandiika era otereke CV", "correct": true },
+          { "text": "Write the email and attach the CV / Wandiika email ogattekoko CV", "correct": true },
+          { "text": "Check and send / Kebera era osindike", "correct": true }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "Which tool is best for tracking what 30 customers owe? / Kikozesebwa ki ekisinga okugoberera ebbanja ly'abaguzi 30?",
+        "explanation": "Spreadsheets handle lists of numbers. / Spreadsheets zikola ku nkalala z'ennamba.",
+        "options": [
+          { "text": "A spreadsheet / Spreadsheet", "correct": true },
+          { "text": "A WhatsApp status / WhatsApp status" },
+          { "text": "A photo / Ekifaananyi" }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "Income is in B1 and spending in B10. Which formula shows what is left? / Z'oyingiza ziri mu B1 ate z'osaasaanya mu B10. Formula ki eraga ezisigalawo?",
+        "explanation": "Income minus spending. / Z'oyingiza ng'oggyeko z'osaasaanya.",
+        "options": [
+          { "text": "=B1-B10", "correct": true },
+          { "text": "=B10-B1" },
+          { "text": "=B1+B10" }
+        ]
+      },
+      {
+        "type": "true_false",
+        "prompt": "A negative balance in your budget means you plan to spend more than you earn. / Ekivaamu ekya negative mu budget yo kitegeeza nti oteekateeka okusaasaanya okusinga by'ofuna.",
+        "explanation": "Spending is higher than income. / By'osaasaanya bisinga by'oyingiza.",
+        "options": [
+          { "text": "True / Kituufu", "correct": true },
+          { "text": "False / Si kituufu" }
+        ]
+      },
+      {
+        "type": "practical",
+        "prompt": "Build a monthly budget spreadsheet with income, at least five spending items, a =SUM total and a balance formula. Upload the file. / Kola spreadsheet ya budget y'omwezi ng'erimu by'oyingiza, waakiri ebintu bitaano by'osaasaanyizaako, omugatte gwa =SUM ne formula y'ezisigalawo. Teeka fayiro.",
+        "explanation": "A reviewer checks the items, the total and the balance formula. / Akebera atunuulira ebintu, omugatte ne formula y'ezisigalawo.",
+        "points": 3,
+        "rubric": {
+          "criteria": [
+            { "name": "Income and at least five spending items", "points": 1 },
+            { "name": "Spending totalled with =SUM", "points": 1 },
+            { "name": "Balance formula subtracts spending from income", "points": 1 }
+          ]
+        }
+      }
+    ]
+  }
+}

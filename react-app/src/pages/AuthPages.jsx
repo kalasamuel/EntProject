@@ -392,6 +392,19 @@ export function ForgotPasswordPage() {
   );
 }
 
+// A verification token works once. Sharing the request per token stops a second
+// run of the effect (React StrictMode in development) from using it up twice.
+const emailVerifications = new Map();
+function confirmEmail(token) {
+  if (!emailVerifications.has(token)) {
+    emailVerifications.set(token, apiRequest("/api/v1/auth/email-verification/confirm", {
+      method: "POST",
+      body: { token },
+    }));
+  }
+  return emailVerifications.get(token);
+}
+
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
   const { hash } = useLocation();
@@ -402,10 +415,7 @@ export function VerifyEmailPage() {
   useEffect(() => {
     if (!token) return undefined;
     let active = true;
-    apiRequest("/api/v1/auth/email-verification/confirm", {
-      method: "POST",
-      body: { token },
-    })
+    confirmEmail(token)
       .then(() => active && setStatus("verified"))
       .catch((requestError) => {
         if (!active) return;

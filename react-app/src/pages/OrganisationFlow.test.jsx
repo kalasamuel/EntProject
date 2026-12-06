@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
@@ -164,6 +165,30 @@ describe("account recovery", () => {
     renderAt("/pages/auth/verify-email.html#token=valid-token", <VerifyEmailPage />);
 
     expect(await screen.findByText("Your email address is verified. You can now sign in.")).toBeInTheDocument();
+  });
+
+  it("sends a verification token once when React runs the effect twice", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", routeFetch({
+      "POST /api/v1/auth/email-verification/confirm": () => {
+        calls += 1;
+        return calls === 1
+          ? jsonResponse({ message: "Email address verified." })
+          : jsonResponse({ error: "Verification token is invalid or expired." }, 400);
+      },
+    }));
+    render(
+      <StrictMode>
+        <LanguageProvider>
+          <MemoryRouter initialEntries={["/pages/auth/verify-email.html#token=strict-token"]}>
+            <VerifyEmailPage />
+          </MemoryRouter>
+        </LanguageProvider>
+      </StrictMode>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Email verified" })).toBeInTheDocument();
+    expect(calls).toBe(1);
   });
 
   it("submits a matching password reset and shows completion", async () => {

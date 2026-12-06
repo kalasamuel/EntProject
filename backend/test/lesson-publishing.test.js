@@ -96,3 +96,30 @@ testOnBackends("instructors submit edited lessons for review and organisation ad
   assert.equal((await call(reviewer, "POST", `/api/v1/lessons/${lessonId}/publish`)).status, 200);
   assert.equal((await live()).content.en.sections[0].heading, "Second draft");
 });
+
+testOnBackends("only platform admins review and publish lessons in platform courses", async (_t, { pool, startBackend }) => {
+  const config = testConfig();
+  const { baseUrl, db } = await startBackend(config, { queue: { enqueue() {}, resumeQueued() {} } });
+  const lessonId = await processedLesson({ db, pool, config });
+  const orgAdmin = await signIn(baseUrl, (await createMember(pool, { role: "organisation_admin" })).email);
+  const learner = await signIn(baseUrl, (await createMember(pool, { role: "learner" })).email);
+  const platformAdmin = await signIn(baseUrl, (await createMember(pool, { role: "platform_admin" })).email);
+  const post = (session, path, body = {}) => fetch(`${baseUrl}/api/v1/lessons/${lessonId}${path}`, {
+    method: "POST",
+    headers: session.json,
+    body: JSON.stringify(body),
+  });
+
+  for (const session of [orgAdmin, learner]) {
+    assert.equal((await post(session, "/reviews", { reviewType: "educational", decision: "approved" })).status, 403);
+    assert.equal((await post(session, "/publish")).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/v1/lessons/${lessonId}/translations`, { headers: session.headers })).status, 403);
+  }
+  assert.equal(await db.getPublishedLesson(lessonId), null);
+
+  assert.equal((await post(platformAdmin, "/reviews", { reviewType: "educational", decision: "approved" })).status, 201);
+  assert.equal((await post(platformAdmin, "/reviews", { reviewType: "language", decision: "approved" })).status, 201);
+  assert.equal((await post(platformAdmin, "/publish")).status, 200);
+  assert.ok(await db.getPublishedLesson(lessonId));
+  assert.equal((await post(learner, "/unpublish")).status, 403);
+});

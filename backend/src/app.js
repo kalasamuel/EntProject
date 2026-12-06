@@ -2478,7 +2478,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Translation access is required." });
           return;
         }
@@ -2520,7 +2520,7 @@ export function createApp({
         }
         const row = version.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Translation editing access is required." });
           return;
         }
@@ -2566,7 +2566,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Lesson media editing access is required." });
           return;
         }
@@ -2693,7 +2693,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Review access is required." });
           return;
         }
@@ -2738,7 +2738,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Reviewer access is required." });
           return;
         }
@@ -2853,7 +2853,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Publication authority is required." });
           return;
         }
@@ -2906,7 +2906,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Publication authority is required." });
           return;
         }

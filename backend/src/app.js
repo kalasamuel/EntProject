@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import multer from "multer";
+import { insertDraftAssessment } from "./assessment-store.js";
 import { validateBilingualContent } from "./lesson-content.js";
 import { createPlans } from "./plans.js";
 import { createBillingProvider } from "./billing.js";
@@ -3100,107 +3101,21 @@ export function createApp({
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
-          const assessment = await client.query(`
-            INSERT INTO assessments
-              (organisation_id,course_id,module_id,title,status,pass_mark,
-               attempt_limit,time_limit_minutes,eligibility_json)
-            VALUES ($1,$2,$3,$4,'draft',$5,$6,$7,$8::jsonb)
-            RETURNING *
-          `, [
+          const created = await insertDraftAssessment(client, {
             organisationId,
             courseId,
             moduleId,
             title,
             passMark,
             attemptLimit,
-            timeLimit,
-            JSON.stringify(request.body?.eligibility || {}),
-          ]);
-          const version = await client.query(`
-            INSERT INTO assessment_versions
-              (assessment_id,version,status,pass_mark,attempt_limit,
-               time_limit_minutes,eligibility_json,content_json,created_by)
-            VALUES ($1,1,'draft',$2,$3,$4,$5::jsonb,$6::jsonb,$7)
-            RETURNING *
-          `, [
-            assessment.rows[0].id,
-            passMark,
-            attemptLimit,
-            timeLimit,
-            JSON.stringify(request.body?.eligibility || {}),
-            JSON.stringify(request.body || {}),
-            session.user_id,
-          ]);
-
-          for (let position = 0; position < questions.length; position += 1) {
-            const question = questions[position];
-            const prompt = cleanText(question.prompt, 2000);
-            const questionType = ["single_choice","multiple_choice","true_false","ordering","practical"].includes(question.type)
-              ? question.type
-              : null;
-            if (!prompt || !questionType) {
-              throw Object.assign(new Error("Each question needs a prompt and supported type."), { status: 400 });
-            }
-            if (questionType === "practical") {
-              await client.query(`
-                INSERT INTO questions
-                  (assessment_version_id,prompt,question_type,position,points,explanation,metadata_json)
-                VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
-              `, [
-                version.rows[0].id,
-                prompt,
-                questionType,
-                position,
-                Number.isFinite(Number(question.points)) ? Number(question.points) : 1,
-                cleanText(question.explanation, 4000) || "",
-                JSON.stringify(question.rubric || {}),
-              ]);
-              continue;
-            }
-            if (!Array.isArray(question.options) || question.options.length < 2 || question.options.length > 20) {
-              throw Object.assign(new Error("Choice questions require 2 to 20 options."), { status: 400 });
-            }
-            const correctCount = question.options.filter((option) => option.correct === true).length;
-            if (questionType === "single_choice" || questionType === "true_false") {
-              if (correctCount !== 1) {
-                throw Object.assign(new Error("Single-choice and true/false questions require exactly one correct option."), { status: 400 });
-              }
-            } else if (questionType === "multiple_choice" && correctCount < 1) {
-              throw Object.assign(new Error("Multiple-choice questions require at least one correct option."), { status: 400 });
-            }
-            const questionResult = await client.query(`
-              INSERT INTO questions
-                (assessment_version_id,prompt,question_type,position,points,explanation,metadata_json)
-              VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
-              RETURNING *
-            `, [
-              version.rows[0].id,
-              prompt,
-              questionType,
-              position,
-              Number.isFinite(Number(question.points)) ? Number(question.points) : 1,
-              cleanText(question.explanation,4000) || "",
-              JSON.stringify(question.metadata || {}),
-            ]);
-            for (let optionPosition = 0; optionPosition < question.options.length; optionPosition += 1) {
-              const option = question.options[optionPosition];
-              await client.query(`
-                INSERT INTO question_options
-                  (question_id,text,is_correct,position)
-                VALUES ($1,$2,$3,$4)
-              `, [
-                questionResult.rows[0].id,
-                cleanText(option.text,1000) || "",
-                option.correct === true,
-                questionType === "ordering" ? optionPosition : optionPosition,
-              ]);
-            }
-          }
-          await client.query("COMMIT");
-          response.status(201).json({
-            assessment: assessment.rows[0],
-            version: version.rows[0],
+            timeLimitMinutes: timeLimit,
+            eligibility: request.body?.eligibility || {},
+            questions,
+            content: request.body || {},
+            createdBy: session.user_id,
           });
+          await client.query("COMMIT");
+          response.status(201).json(created);
         } catch (error) {
           await client.query("ROLLBACK");
           if (error.status) {

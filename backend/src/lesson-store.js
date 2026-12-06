@@ -234,18 +234,24 @@ export function createLessonStore(pool) {
       return store.getLesson(id, { publishedOnly: true });
     },
     // organisationIds limits the list; omit it to list every lesson.
-    async listLessons({ organisationIds } = {}) {
+    // platformOnly lists the lessons in platform courses, in course order.
+    async listLessons({ organisationIds, platformOnly = false } = {}) {
       if (organisationIds && !organisationIds.length) return [];
-      const filter = organisationIds
-        ? `WHERE l.organisation_id IN (${organisationIds.map((_id, index) => `$${index + 1}`).join(",")})`
-        : "";
+      const filter = platformOnly
+        ? "WHERE c.ownership_type='platform'"
+        : organisationIds
+          ? `WHERE l.organisation_id IN (${organisationIds.map((_id, index) => `$${index + 1}`).join(",")})`
+          : "";
       const result = await pool.query(`
-        SELECT l.*, ${LATEST_VERSION_COLUMNS}
+        SELECT l.*, ${LATEST_VERSION_COLUMNS},
+               c.title AS course_title, m.title AS module_title
         FROM lessons l
+        LEFT JOIN modules m ON m.id=l.module_id
+        LEFT JOIN courses c ON c.id=m.course_id
         ${LATEST_VERSION_JOIN}
         ${filter}
-        ORDER BY l.created_at DESC
-      `, organisationIds || []);
+        ORDER BY ${platformOnly ? "c.title, m.position, l.position" : "l.created_at DESC"}
+      `, platformOnly ? [] : organisationIds || []);
       return result.rows.map(mapLesson);
     },
     async listPublishedLessons() {

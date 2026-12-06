@@ -102,6 +102,8 @@ Lesson review (organisation admins, and platform admins):
 
 - `GET /api/v1/organisations/:id/lessons/review`: lessons waiting for review
   with both language versions, and the published lessons.
+- `GET /api/v1/platform/lessons/review`: the same queue for the platform
+  courses. Platform admins only; only they review and publish those lessons.
 - `POST /api/v1/lessons/:id/reviews`: `reviewType` `educational` approves the
   English version and `language` the Luganda version; `decision` is
   `approved`, `changes_requested` or `rejected`, with optional `comments`.
@@ -114,7 +116,10 @@ Classes:
 - `POST /api/v1/classes/:id/students`: add students by email. Students without
   an account get an invitation link.
 - `PUT` and `DELETE /api/v1/classes/:id/lessons/:lessonId`: assign or remove a
-  lesson.
+  lesson. Instructors can assign their organisation's lessons and published
+  platform lessons.
+- `GET /api/instructor/library`: published platform lessons that instructors
+  can assign to their classes.
 - `GET /api/v1/classes/:id/results`: quiz results for the class.
 
 Learners:

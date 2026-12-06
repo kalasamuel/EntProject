@@ -128,3 +128,21 @@ describe("organisation lesson review", () => {
     await vi.waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });
+
+describe("platform lesson review", () => {
+  it("loads the platform queue and shows each lesson's course and module", async () => {
+    const fetchMock = routedFetch({
+      "GET /api/v1/platform/lessons/review": [jsonResponse({
+        waiting: [{ ...waitingLesson(), instructorName: null, courseTitle: "Digital Safety", moduleTitle: "Protect your accounts" }],
+        published: [],
+      })],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<LessonReview endpoint="/api/v1/platform/lessons/review" intro="Platform lessons wait here." />);
+
+    expect(await screen.findByText("Digital Safety, Protect your accounts")).toBeInTheDocument();
+    expect(screen.getByText("Platform lessons wait here.")).toBeInTheDocument();
+    expect(screen.queryByText(/^From /)).not.toBeInTheDocument();
+    expect(fetchMock.callsTo(QUEUE)).toHaveLength(0);
+  });
+});

@@ -5495,6 +5495,31 @@ export function createApp({
     }
   });
 
+  // Published lessons from the platform courses, which instructors can assign to classes.
+  app.get("/api/instructor/library", requireInstructor, async (_request, response, next) => {
+    try {
+      const result = await db.pool.query(`
+        SELECT l.id, l.title, l.description, c.title AS course_title, m.title AS module_title
+        FROM lessons l
+        JOIN modules m ON m.id=l.module_id
+        JOIN courses c ON c.id=m.course_id
+        WHERE c.ownership_type='platform' AND l.status='published' AND l.published_lesson_version_id IS NOT NULL
+        ORDER BY c.title, m.position, l.position
+      `);
+      response.json({
+        lessons: result.rows.map((row) => ({
+          id: row.id,
+          title: row.title,
+          description: row.description,
+          courseTitle: row.course_title,
+          moduleTitle: row.module_title,
+        })),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/instructor/lessons", requireInstructor, async (request, response, next) => {
     try {
       const lessons = await db.listLessons(isPlatformAdminSession(request.auth)

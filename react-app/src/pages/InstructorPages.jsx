@@ -347,6 +347,7 @@ export function ClassDetailPage({ currentPath }) {
   const [detail, setDetail] = useState(null);
   const [results, setResults] = useState(null);
   const [lessons, setLessons] = useState([]);
+  const [library, setLibrary] = useState([]);
   const [inviteResults, setInviteResults] = useState([]);
   const [message, setMessage] = useState({ type: "", text: "" });
   const [version, setVersion] = useState(0);
@@ -360,11 +361,13 @@ export function ClassDetailPage({ currentPath }) {
       apiRequest(`/api/v1/classes/${encodeURIComponent(classId)}`),
       apiRequest(`/api/v1/classes/${encodeURIComponent(classId)}/results`),
       apiRequest("/api/instructor/lessons"),
-    ]).then(([classPayload, resultPayload, lessonPayload]) => {
+      apiRequest("/api/instructor/library").catch(() => ({ lessons: [] })),
+    ]).then(([classPayload, resultPayload, lessonPayload, libraryPayload]) => {
       if (!active) return;
       setDetail(classPayload.class);
       setResults(resultPayload);
       setLessons(lessonPayload.lessons || []);
+      setLibrary(libraryPayload.lessons || []);
     }).catch((requestError) => active && setMessage({ type: "error", text: requestError.message }));
     return () => { active = false; };
   }, [classId, version]);
@@ -437,6 +440,7 @@ export function ClassDetailPage({ currentPath }) {
   const assignedIds = new Set(detail?.lessons.map((lesson) => lesson.id));
   const assignable = lessons.filter((lesson) =>
     !assignedIds.has(lesson.id) && ["processing_complete", "published", "unpublished"].includes(lesson.status));
+  const assignableLibrary = library.filter((lesson) => !assignedIds.has(lesson.id));
   const students = results?.students || [];
   const classAverage = (() => {
     const values = students.flatMap((student) => Object.values(student.scores).filter(Boolean).map((score) => score.bestPercentage));
@@ -546,7 +550,7 @@ export function ClassDetailPage({ currentPath }) {
                   ))}
                   {!detail.lessons.length && <div className="activity-item"><span>No lessons assigned yet.</span></div>}
                 </div>
-                {assignable.length > 0 && detail.status === "active" && (
+                {assignable.length + assignableLibrary.length > 0 && detail.status === "active" && (
                   <div className="form-field">
                     <label className="form-label" htmlFor="assign-lesson">Assign a lesson</label>
                     <select
@@ -559,7 +563,18 @@ export function ClassDetailPage({ currentPath }) {
                       )}
                     >
                       <option value="">Choose a lesson</option>
-                      {assignable.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+                      {assignable.length > 0 && (
+                        <optgroup label="Your lessons">
+                          {assignable.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
+                        </optgroup>
+                      )}
+                      {assignableLibrary.length > 0 && (
+                        <optgroup label="Platform library">
+                          {assignableLibrary.map((lesson) => (
+                            <option key={lesson.id} value={lesson.id}>{lesson.courseTitle ? `${lesson.courseTitle}: ${lesson.title}` : lesson.title}</option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
                   </div>
                 )}

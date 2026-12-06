@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import LessonReview from "../components/LessonReview.jsx";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { AdminHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
@@ -533,64 +534,6 @@ export function LessonEditorPage({ currentPath }) {
 }
 
 export function TranslationsPage({ currentPath }) {
-  const rows = [
-    { lesson: "Introduction to Computers", language: "Luganda", status: "Language Review", version: "v0.3" },
-    { lesson: "Computer Components", language: "Luganda", status: "Draft", version: "v0.1" },
-  ];
-  const [course, setCourse] = useState("");
-  const [language, setLanguage] = useState("Luganda");
-  const [reviewStatus, setReviewStatus] = useState("");
-  const [reviewMessage, setReviewMessage] = useState("Review not yet submitted.");
-  const [apiLessons, setApiLessons] = useState([]);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/lessons", { credentials: "include" })
-      .then((response) => response.ok ? response.json() : { lessons: [] })
-      .then((payload) => {
-        if (active) setApiLessons(payload.lessons || []);
-      })
-      .catch(() => {
-        if (active) setApiLessons([]);
-      });
-    return () => { active = false; };
-  }, []);
-
-  async function submitReview(decision) {
-    const lesson = apiLessons[0];
-    if (!lesson) {
-      setReviewMessage(decision === "approved"
-        ? "Review saved as approved."
-        : "Changes requested; translation remains unpublished.");
-      return;
-    }
-    try {
-      const response = await fetch(`/api/v1/lessons/${lesson.id}/reviews`, {
-        method: "POST",
-        credentials: "include",
-        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          reviewType: "language",
-          decision,
-          comments: decision === "approved"
-            ? "Translation approved in the review interface."
-            : "Corrections requested in the review interface.",
-        }),
-      });
-      if (!response.ok) throw new Error("Review could not be saved.");
-      setReviewMessage(decision === "approved"
-        ? "Review saved as approved."
-        : "Changes requested; translation remains unpublished.");
-    } catch (error) {
-      setReviewMessage(error.message);
-    }
-  }
-  const visibleRows = rows.filter((row) =>
-    (!course || course === "Digital Foundations") &&
-    (!language || row.language === language) &&
-    (!reviewStatus || row.status === reviewStatus),
-  );
-
   return (
     <AdminLayout currentPath={currentPath}>
       <main className="page-main">
@@ -600,78 +543,13 @@ export function TranslationsPage({ currentPath }) {
             <h1>
               Translation <span className="text-purple">Management</span>
             </h1>
-            <p>Review draft translations before they become available to learners.</p>
+            <p>Review platform course lessons in English and Luganda before learners can open them.</p>
           </div>
         </div>
-
-        <div className="filter-row">
-          <select className="select-control" data-translation-course value={course} onChange={(event) => setCourse(event.target.value)} aria-label="Course">
-            <option value="">All courses</option>
-            <option value="Digital Foundations">Digital Foundations</option>
-          </select>
-          <select className="select-control" data-translation-language value={language} onChange={(event) => setLanguage(event.target.value)} aria-label="Language">
-            <option value="Luganda">Luganda</option>
-            <option value="English">English</option>
-          </select>
-          <select className="select-control" data-translation-status value={reviewStatus} onChange={(event) => setReviewStatus(event.target.value)} aria-label="Review status">
-            <option value="">All review statuses</option>
-            <option value="Draft">Draft</option>
-            <option value="Language Review">Language Review</option>
-            <option value="Approved">Approved</option>
-          </select>
-        </div>
-
-        <div className="table-wrap">
-          <table className="data-table admin-table">
-            <thead>
-              <tr>
-                <th>Lesson</th>
-                <th>Language</th>
-                <th>Status</th>
-                <th>Language reviewer</th>
-                <th>Educational reviewer</th>
-                <th>Version</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row) => (
-                <tr key={row.lesson} data-translation-row data-course="Digital Foundations" data-language={row.language} data-status={row.status}>
-                  <td>{row.lesson}</td>
-                  <td>{row.language}</td>
-                  <td><span className="tag">{row.status}</span></td>
-                  <td>Unassigned</td>
-                  <td>Pending</td>
-                  <td>{row.version}</td>
-                  <td><a className="btn btn-secondary" href="#review">Open</a></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <section className="section" id="review">
-          <div className="section-title">
-            <span className="eyebrow">Review panel</span>
-            <h2>Introduction to Computers</h2>
-          </div>
-          <div className="review-columns">
-            <div className="review-pane">
-              <span className="eyebrow">English source</span>
-              <p>A computer is a tool that receives information, works with it and gives us a useful result.</p>
-            </div>
-            <div className="review-pane card-blue">
-              <span className="eyebrow">Luganda draft</span>
-              <p>Translation content is pending language review. No unapproved translation is presented as final.</p>
-            </div>
-          </div>
-          <div className="cluster" style={{ marginTop: "var(--space-4)" }}>
-            <button className="btn btn-primary" type="button" data-review-action="approve" onClick={() => submitReview("approved")}>Approve</button>
-            <button className="btn btn-secondary" type="button" data-review-action="changes" onClick={() => submitReview("changes_requested")}>Request changes</button>
-            <button className="btn btn-secondary" type="button">Save review</button>
-          </div>
-          <p data-review-status role="status" style={{ marginTop: "var(--space-3)" }}>{reviewMessage}</p>
-        </section>
+        <LessonReview
+          endpoint="/api/v1/platform/lessons/review"
+          intro="Lessons for the platform courses wait here. Read both languages, approve each one or ask for changes, then publish. Instructors can then add published lessons to their classes."
+        />
       </main>
     </AdminLayout>
   );

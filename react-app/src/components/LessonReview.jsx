@@ -67,8 +67,12 @@ function LessonLanguage({ name, content }) {
   );
 }
 
-// The organisation admin's queue of lessons that instructors sent for review.
-export default function LessonReview({ organisationId }) {
+const INTRO = "Instructors send lessons here once they have checked the AI draft. Read both languages, approve each one or ask for changes, then publish the lesson.";
+
+// A queue of lessons waiting for review. Organisation admins see their
+// organisation's lessons; platform admins pass the platform queue endpoint.
+export default function LessonReview({ organisationId, endpoint, intro = INTRO }) {
+  const queuePath = endpoint || `/api/v1/organisations/${organisationId}/lessons/review`;
   const [queue, setQueue] = useState({ waiting: [], published: [] });
   const [loading, setLoading] = useState(true);
   const [openLesson, setOpenLesson] = useState(null);
@@ -79,9 +83,9 @@ export default function LessonReview({ organisationId }) {
   const [forbidden, setForbidden] = useState(false);
 
   const load = useCallback(async () => {
-    const payload = await apiRequest(`/api/v1/organisations/${organisationId}/lessons/review`);
+    const payload = await apiRequest(queuePath);
     setQueue({ waiting: payload.waiting || [], published: payload.published || [] });
-  }, [organisationId]);
+  }, [queuePath]);
 
   useEffect(() => {
     let active = true;
@@ -144,10 +148,7 @@ export default function LessonReview({ organisationId }) {
       <div className="section-title">
         <span className="eyebrow">Lesson review</span>
         <h2 id="lesson-review-heading">Lessons awaiting review</h2>
-        <p>
-          Instructors send lessons here once they have checked the AI draft. Read both
-          languages, approve each one or ask for changes, then publish the lesson.
-        </p>
+        <p>{intro}</p>
       </div>
 
       {notice && <p role="status">{notice}</p>}
@@ -166,6 +167,9 @@ export default function LessonReview({ organisationId }) {
               <article className="card" key={lesson.id}>
                 <span className="tag">{reviewSummary(lesson.review)}</span>
                 <h3>{lesson.title}</h3>
+                {lesson.courseTitle && (
+                  <p>{lesson.moduleTitle ? `${lesson.courseTitle}, ${lesson.moduleTitle}` : lesson.courseTitle}</p>
+                )}
                 {lesson.instructorName && <p>From {lesson.instructorName}</p>}
                 {lesson.description && <p>{lesson.description}</p>}
                 <div className="cluster">

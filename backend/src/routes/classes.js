@@ -375,11 +375,17 @@ export function registerClassRoutes(app, {
       const session = await requireSession(request, response);
       if (!session) return;
       const row = await loadClass(session, request.params.classId, { writable: true });
-      const lesson = await pool.query(
-        "SELECT id FROM lessons WHERE id=$1 AND organisation_id=$2",
-        [request.params.lessonId, row.organisation_id],
-      );
-      if (!lesson.rows.length) throw httpError(404, "Lesson not found in this organisation.", "LESSON_NOT_FOUND");
+      // The organisation's own lessons, or published lessons from the platform library.
+      const lesson = await pool.query(`
+        SELECT l.id FROM lessons l
+        LEFT JOIN modules m ON m.id=l.module_id
+        LEFT JOIN courses c ON c.id=m.course_id
+        WHERE l.id=$1 AND (
+          l.organisation_id=$2
+          OR (c.ownership_type='platform' AND l.status='published' AND l.published_lesson_version_id IS NOT NULL)
+        )
+      `, [request.params.lessonId, row.organisation_id]);
+      if (!lesson.rows.length) throw httpError(404, "Lesson not found in this organisation or the platform library.", "LESSON_NOT_FOUND");
       const assignment = await pool.query(`
         INSERT INTO class_lessons (class_id, lesson_id, assigned_by) VALUES ($1, $2, $3)
         ON CONFLICT (class_id, lesson_id) DO NOTHING

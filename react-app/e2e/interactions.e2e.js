@@ -43,7 +43,7 @@ test("demo login routes by role and learner tabs and assessment feedback update"
   await expect(page.locator(".feedback")).toContainText("Not quite.");
 });
 
-test("admin filters and review actions preserve unpublished translation status", async ({
+test("admin user filters work and translations show the lesson review queue", async ({
   page,
 }) => {
   await page.goto("/pages/admin/users.html");
@@ -54,10 +54,7 @@ test("admin filters and review actions preserve unpublished translation status",
   await expect(page.locator("[data-admin-row]")).toHaveCount(1);
 
   await page.goto("/pages/admin/translations.html");
-  await page.getByRole("combobox", { name: "Review status" }).selectOption("Draft");
-  await expect(page.locator("[data-translation-row]")).toHaveCount(1);
-  await page.getByRole("button", { name: "Request changes" }).click();
-  await expect(page.getByRole("status")).toContainText("translation remains unpublished");
+  await expect(page.getByRole("heading", { name: "Lessons awaiting review" })).toBeVisible();
 });
 
 test("instructor and organisation headers and programme colours match the source", async ({

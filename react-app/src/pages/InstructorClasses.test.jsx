@@ -85,6 +85,13 @@ describe("class detail", () => {
       "GET /api/instructor/lessons": jsonResponse({
         lessons: [{ id: "lesson-2", title: "Strong passwords", status: "processing_complete" }],
       }),
+      "GET /api/instructor/library": jsonResponse({
+        lessons: [
+          { id: "lesson-1", title: "Safe browsing", courseTitle: "Digital Safety" },
+          { id: "lesson-3", title: "Parts of a computer", courseTitle: "Digital Foundations" },
+        ],
+      }),
+      "PUT /api/v1/classes/class-1/lessons/lesson-3": jsonResponse({ ok: true }),
       "POST /api/v1/classes/class-1/students": jsonResponse({
         results: [{ email: "new@example.org", status: "invited", inviteUrl: "http://localhost/pages/auth/register.html#invite=xyz", delivery: { sent: true } }],
       }, 201),
@@ -93,7 +100,13 @@ describe("class detail", () => {
 
     expect(await screen.findByRole("heading", { name: "Evening group" })).toBeInTheDocument();
     expect(screen.getByText("80% (2 attempts)")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Strong passwords" })).toBeInTheDocument();
+    const yours = screen.getByRole("group", { name: "Your lessons" });
+    expect(within(yours).getByRole("option", { name: "Strong passwords" })).toBeInTheDocument();
+    const library = screen.getByRole("group", { name: "Platform library" });
+    expect(within(library).getAllByRole("option").map((option) => option.textContent))
+      .toEqual(["Digital Foundations: Parts of a computer"]);
+    fireEvent.change(screen.getByLabelText("Assign a lesson"), { target: { value: "lesson-3" } });
+    expect(await screen.findByText("Lesson assigned.")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Student emails"), { target: { value: "new@example.org" } });
     fireEvent.click(screen.getByRole("button", { name: "Add students" }));

@@ -370,6 +370,47 @@ export function registerClassRoutes(app, {
     }
   });
 
+  // One student's best score on each lesson assigned to the class.
+  app.get("/api/v1/classes/:classId/students/:learnerId", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      const detail = await classDetail(await loadClass(session, request.params.classId));
+      const student = detail.students.find((member) => member.userId === request.params.learnerId);
+      if (!student) throw httpError(404, "Student not found in this class.", "STUDENT_NOT_FOUND");
+      const scores = await quizAttempts.bestScores(detail.lessons.map((lesson) => lesson.id), [student.userId]);
+      const byLesson = new Map(scores.map((score) => [score.lessonId, score]));
+      const lessons = detail.lessons.map((lesson) => {
+        const score = byLesson.get(lesson.id);
+        return {
+          id: lesson.id,
+          title: lesson.title,
+          bestPercentage: score ? score.bestPercentage : null,
+          attempts: score ? score.attempts : 0,
+          lastAttemptAt: score ? score.lastAttemptAt : null,
+        };
+      });
+      const attempted = lessons.filter((lesson) => lesson.bestPercentage !== null);
+      response.json({
+        class: { id: detail.id, title: detail.title },
+        student: {
+          id: student.userId,
+          name: student.name,
+          email: student.email,
+          status: student.status,
+          joinedAt: student.joinedAt,
+        },
+        lessons,
+        averagePercentage: attempted.length
+          ? Math.round(attempted.reduce((total, lesson) => total + lesson.bestPercentage, 0) / attempted.length)
+          : null,
+        lessonsAttempted: attempted.length,
+      });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
   app.put("/api/v1/classes/:classId/lessons/:lessonId", async (request, response, next) => {
     try {
       const session = await requireSession(request, response);

@@ -2,6 +2,10 @@ import { canManageOrganisation, createSessionGuard, handleRouteError, httpError,
 
 const WAITING = ["pending_educational_review", "pending_language_review", "approved"];
 
+export function isWaitingForReview(lesson) {
+  return Boolean(lesson.review && !lesson.review.live && WAITING.includes(lesson.review.status));
+}
+
 // Review queues for organisation admins and platform admins. Approving,
 // requesting changes and publishing go through the /api/v1/lessons/:id/reviews,
 // publish and unpublish endpoints.
@@ -34,7 +38,7 @@ export function registerLessonReviewRoutes(app, { db, auth }) {
 
     const waiting = [];
     for (const lesson of lessons) {
-      if (!lesson.review || lesson.review.live || !WAITING.includes(lesson.review.status)) continue;
+      if (!isWaitingForReview(lesson)) continue;
       const full = await db.getLesson(lesson.id);
       waiting.push({ ...summary(lesson), content: full?.content || null });
     }

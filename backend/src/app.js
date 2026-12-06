@@ -14,6 +14,7 @@ import { classInvitationAcceptHook, registerClassRoutes } from "./routes/classes
 import { registerLearnerLessonRoutes } from "./routes/learner-lessons.js";
 import { registerSessionRoutes } from "./routes/session.js";
 import { registerLessonReviewRoutes } from "./routes/lesson-review.js";
+import { registerDashboardRoutes } from "./routes/dashboards.js";
 import { canOpenLesson, createQuizAttempts, hideQuizAnswers } from "./learner-lessons.js";
 import { createNotificationService } from "./notifications.js";
 import {
@@ -385,6 +386,7 @@ export function createApp({
   registerClassRoutes(app, { db, auth, plans, invitations, notifications, quizAttempts });
   registerLearnerLessonRoutes(app, { db, auth, quizAttempts, mediaStorage });
   registerLessonReviewRoutes(app, { db, auth });
+  registerDashboardRoutes(app, { db, auth });
 
   if (auth) {
     app.post("/api/v1/auth/register", async (request, response, next) => {
@@ -856,16 +858,47 @@ export function createApp({
           response.status(403).json({ error: "Organisation access is required." });
           return;
         }
-        const result = await db.pool.query(`
-          SELECT u.id,u.email,u.display_name,u.status,
-                 r.name AS role,om.status AS membership_status
-          FROM organisation_memberships om
-          JOIN users u ON u.id=om.user_id
-          JOIN roles r ON r.id=om.role_id
-          WHERE om.organisation_id=$1
-          ORDER BY u.display_name
-        `, [organisationId]);
-        response.json({ members: result.rows });
+        const [result, classes, attempts] = await Promise.all([
+          db.pool.query(`
+            SELECT u.id,u.email,u.display_name,u.status,
+                   r.name AS role,om.status AS membership_status,
+                   om.id AS membership_id,om.created_at AS joined_at
+            FROM organisation_memberships om
+            JOIN users u ON u.id=om.user_id
+            JOIN roles r ON r.id=om.role_id
+            WHERE om.organisation_id=$1
+            ORDER BY u.display_name
+          `, [organisationId]),
+          db.pool.query(`
+            SELECT cm.learner_id,c.title,
+                   (SELECT count(*) FROM class_lessons cl WHERE cl.class_id=c.id) AS lesson_count
+            FROM class_members cm
+            JOIN classes c ON c.id=cm.class_id
+            WHERE c.organisation_id=$1 AND c.status='active' AND cm.status='active'
+            ORDER BY c.title
+          `, [organisationId]),
+          db.pool.query(`
+            SELECT cm.learner_id,count(DISTINCT a.lesson_id) AS attempted
+            FROM class_members cm
+            JOIN classes c ON c.id=cm.class_id
+            JOIN class_lessons cl ON cl.class_id=c.id
+            JOIN lesson_quiz_attempts a ON a.lesson_id=cl.lesson_id AND a.learner_id=cm.learner_id
+            WHERE c.organisation_id=$1 AND c.status='active' AND cm.status='active'
+            GROUP BY cm.learner_id
+          `, [organisationId]),
+        ]);
+        const attempted = new Map(attempts.rows.map((row) => [row.learner_id, Number(row.attempted)]));
+        response.json({
+          members: result.rows.map((member) => {
+            const own = classes.rows.filter((row) => row.learner_id === member.id);
+            return {
+              ...member,
+              classes: own.map((row) => row.title),
+              lessons_assigned: own.reduce((total, row) => total + Number(row.lesson_count), 0),
+              lessons_attempted: attempted.get(member.id) || 0,
+            };
+          }),
+        });
       } catch (error) {
         next(error);
       }
@@ -4089,7 +4122,7 @@ export function createApp({
             FROM learner_competencies lc
             JOIN competencies co ON co.id=lc.competency_id
             JOIN competency_frameworks cf ON cf.id=co.framework_id
-            WHERE cf.organisation_id=$1 OR cf.organisation_id IS NULL
+            WHERE (cf.organisation_id=$1 OR cf.organisation_id IS NULL)
               AND EXISTS (
                 SELECT 1 FROM enrolments e
                 WHERE e.learner_id=lc.learner_id

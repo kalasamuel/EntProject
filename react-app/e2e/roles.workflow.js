@@ -15,6 +15,10 @@ const people = {
 
 test.describe.configure({ mode: "serial" });
 
+function summaryCard(page, title) {
+  return page.locator(".summary-card").filter({ has: page.getByText(title, { exact: true }) });
+}
+
 async function signIn(page, email) {
   await page.goto("/pages/auth/login.html");
   await page.getByLabel("Email address").fill(email);
@@ -155,6 +159,31 @@ test("platform admin, organisation, instructor and student complete the lesson w
   await test.step("the instructor sees the student's score", async () => {
     await instructor.reload();
     await expect(instructor.getByText("100% (1 attempt)")).toBeVisible();
+    await instructor.getByRole("link", { name: people.student.name }).click();
+    await expect(instructor.getByRole("heading", { name: people.student.name })).toBeVisible();
+    await expect(instructor.getByRole("cell", { name: "100%" })).toBeVisible();
+
+    await instructor.goto("/pages/instructor/dashboard.html");
+    await expect(instructor.getByRole("heading", { name: "Evening group" })).toBeVisible();
+    await expect(summaryCard(instructor, "Students")).toContainText("1");
+    await expect(instructor.getByText("100% average best score")).toBeVisible();
+  });
+
+  await test.step("the dashboards count the real organisation, learner and lessons", async () => {
+    await orgAdmin.goto("/pages/organisation/dashboard.html");
+    await expect(orgAdmin.getByText("Mukono Youth Centre")).toBeVisible();
+    await expect(summaryCard(orgAdmin, "Learners")).toContainText("1");
+    await expect(summaryCard(orgAdmin, "Instructors")).toContainText("1");
+    await orgAdmin.goto("/pages/organisation/reports.html");
+    await expect(orgAdmin.getByRole("heading", { name: "1 of 1 class learner took a lesson quiz" })).toBeVisible();
+    await orgAdmin.goto("/pages/organisation/learners.html");
+    await expect(orgAdmin.getByRole("row").filter({ hasText: people.student.email })).toContainText("Evening group");
+
+    await admin.goto("/pages/admin/dashboard.html");
+    await expect(admin.getByRole("heading", { name: "23 lessons waiting for review" })).toBeVisible();
+    await expect(summaryCard(admin, "Organisations")).toContainText("1");
+    await expect(summaryCard(admin, "Learners")).toContainText("1");
+    await expect(admin.getByRole("row").filter({ hasText: "Mukono Youth Centre" })).toContainText("NGO");
   });
 
   expect(pageErrors).toEqual([]);

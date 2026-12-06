@@ -40,12 +40,23 @@ test("learner tabs and assessment feedback update", async ({
 test("admin user filters work and translations show the lesson review queue", async ({
   page,
 }) => {
+  const people = [
+    { id: "u1", name: "Grace Atim", email: "grace@example.org", status: "active", createdAt: "2026-12-01T10:00:00Z", memberships: [{ organisationName: "Mukono Youth Centre", role: "organisation_admin" }] },
+    { id: "u2", name: "Peter Okello", email: "peter@example.org", status: "active", createdAt: "2026-12-02T10:00:00Z", memberships: [{ organisationName: "Mukono Youth Centre", role: "instructor" }] },
+  ];
+  await page.route("**/api/v1/admin/users?**", (route) => {
+    const role = new URL(route.request().url()).searchParams.get("role");
+    const users = role ? people.filter((person) => person.memberships.some((item) => item.role === role)) : people;
+    return route.fulfill({ json: { total: users.length, users } });
+  });
   await page.goto("/pages/admin/users.html");
-  await page.getByRole("searchbox", { name: "Search users" }).fill("Demo Teacher");
+  await expect(page.locator("[data-admin-row]")).toHaveCount(2);
+  await page.getByRole("searchbox", { name: "Search users" }).fill("Peter");
   await expect(page.locator("[data-admin-row]")).toHaveCount(1);
   await page.getByRole("searchbox", { name: "Search users" }).fill("");
-  await page.getByRole("combobox", { name: "Role" }).selectOption("admin");
+  await page.getByRole("combobox", { name: "Role" }).selectOption("organisation_admin");
   await expect(page.locator("[data-admin-row]")).toHaveCount(1);
+  await expect(page.locator("[data-admin-row]")).toContainText("Grace Atim");
 
   await page.goto("/pages/admin/translations.html");
   await expect(page.getByRole("heading", { name: "Lessons awaiting review" })).toBeVisible();

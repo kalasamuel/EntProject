@@ -5,7 +5,7 @@ import { OrganisationHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import organisationStyles from "../styles/legacy/pages/organisation.css?inline";
 import CopyLinkField from "../components/CopyLinkField.jsx";
-import { apiRequest } from "../lib/api.js";
+import { apiRequest, formatDate, useApi } from "../lib/api.js";
 import { PlanChoices } from "./AuthPages.jsx";
 import LessonReview from "../components/LessonReview.jsx";
 
@@ -38,55 +38,46 @@ function SummaryCard({ title, value, tone }) {
   );
 }
 
-export function DashboardPage({ currentPath }) {
-  const [summary, setSummary] = useState({
-    organisations: 0,
-    programmes: 0,
-    cohorts: 0,
-  });
-  const [organisationId, setOrganisationId] = useState(null);
-  const [organisationName, setOrganisationName] = useState("");
+// The first organisation the signed-in user manages, with a status for loading.
+function useOrganisation() {
+  const organisations = useApi("/api/v1/organisations");
+  const organisation = organisations.data?.organisations?.[0] || null;
+  return { status: organisations.status, error: organisations.error, organisation };
+}
 
-  useEffect(() => {
-    let active = true;
-    async function loadSummary() {
-      try {
-        const organisationsResponse = await fetch("/api/v1/organisations", { credentials: "include" });
-        if (!organisationsResponse.ok) return;
-        const organisationsPayload = await organisationsResponse.json();
-        const organisation = organisationsPayload.organisations?.[0];
-        if (!organisation) return;
-        if (active) {
-          setOrganisationId(organisation.id);
-          setOrganisationName(organisation.name || "");
-        }
-        const [programmesResponse, cohortsResponse] = await Promise.all([
-          fetch(`/api/v1/programmes?organisationId=${encodeURIComponent(organisation.id)}`, { credentials: "include" }),
-          fetch(`/api/v1/cohorts?organisationId=${encodeURIComponent(organisation.id)}`, { credentials: "include" }),
-        ]);
-        const programmesPayload = programmesResponse.ok ? await programmesResponse.json() : { programmes: [] };
-        const cohortsPayload = cohortsResponse.ok ? await cohortsResponse.json() : { cohorts: [] };
-        if (active) {
-          setSummary({
-            organisations: organisationsPayload.organisations.length,
-            programmes: programmesPayload.programmes.length,
-            cohorts: cohortsPayload.cohorts.length,
-          });
-        }
-      } catch {
-        // The existing dashboard layout remains visible while API data is unavailable.
-      }
-    }
-    loadSummary();
-    return () => { active = false; };
-  }, []);
+function percentOf(part, whole) {
+  return whole ? Math.round((part / whole) * 100) : 0;
+}
+
+function formatRange(start, end) {
+  const from = formatDate(start);
+  const to = formatDate(end);
+  if (from && to) return `${from} to ${to}`;
+  return from ? `From ${from}` : to ? `Until ${to}` : "No dates set";
+}
+
+export function DashboardPage({ currentPath }) {
+  const { organisation, status, error } = useOrganisation();
+  const id = organisation ? encodeURIComponent(organisation.id) : null;
+  const members = useApi(id && `/api/v1/organisations/${id}/members`);
+  const programmes = useApi(id && `/api/v1/programmes?organisationId=${id}`);
+  const cohorts = useApi(id && `/api/v1/cohorts?organisationId=${id}`);
+  const classes = useApi(id && `/api/v1/classes?organisationId=${id}`);
+  const analytics = useApi(id && `/api/v1/analytics/organisation/${id}`);
+
+  const people = members.data?.members || [];
+  const count = (role) => people.filter((member) => member.role === role && member.membership_status === "active").length;
+  const programmeList = programmes.data?.programmes || [];
+  const cohortList = cohorts.data?.cohorts || [];
+  const progressByCohort = new Map((analytics.data?.cohorts || []).map((cohort) => [cohort.id, Number(cohort.average_progress || 0)]));
+  const value = (state, number) => (state.status === "ready" ? String(number) : "-");
 
   return (
     <OrganisationLayout currentPath={currentPath}>
       <main className="page-main">
         <div className="organisation-top">
           <div>
-            <span className="eyebrow">{organisationName || "Your organisation"}</span>
+            <span className="eyebrow">{organisation?.name || "Your organisation"}</span>
             <h1>
               Organisation <span className="text-purple">Overview</span>
             </h1>
@@ -94,7 +85,7 @@ export function DashboardPage({ currentPath }) {
           </div>
           <div className="cluster">
             <Link className="btn btn-secondary" to="/pages/organisation/learners.html">
-              Add learners
+              View learners
             </Link>
             <Link className="btn btn-primary" to="/pages/organisation/programmes.html">
               Create programme
@@ -102,82 +93,57 @@ export function DashboardPage({ currentPath }) {
           </div>
         </div>
 
+        {status === "error" && <p className="card" role="alert">{error}</p>}
+        {status === "ready" && !organisation && <p className="card">You are not an admin of an organisation yet.</p>}
+
         <section className="summary-grid">
-          <SummaryCard title="Organisations" value={summary.organisations} tone="purple" />
-          <SummaryCard title="Active programmes" value={summary.programmes} tone="yellow" />
-          <SummaryCard title="Cohorts" value={summary.cohorts} tone="blue" />
-          <SummaryCard title="Completion rate" value="64%" tone="orange" />
+          <SummaryCard title="Learners" value={value(members, count("learner"))} tone="purple" />
+          <SummaryCard title="Instructors" value={value(members, count("instructor"))} tone="yellow" />
+          <SummaryCard title="Active classes" value={value(classes, (classes.data?.classes || []).length)} tone="blue" />
+          <SummaryCard title="Programmes" value={value(programmes, programmeList.length)} tone="orange" />
         </section>
 
-        {organisationId && <LessonReview organisationId={organisationId} />}
+        {organisation && <LessonReview organisationId={organisation.id} />}
 
         <section className="section">
           <div className="section-title">
             <span className="eyebrow">Programme overview</span>
             <h2>Learning at a glance</h2>
           </div>
+          {programmes.status === "ready" && !programmeList.length && (
+            <p className="card">
+              No programmes yet. <Link to="/pages/organisation/programmes.html">Create a programme</Link> to group courses into cohorts.
+            </p>
+          )}
           <div className="organisation-grid">
-            <article className="card programme-card card-yellow">
-              <span className="tag">Active</span>
-              <h2>Digital Foundations</h2>
-              <p>42 learners · Jan 10 to Mar 28</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: "72%" }} />
-              </div>
-              <p>72% progress</p>
-              <Link className="btn btn-primary" to="/pages/organisation/cohort-detail.html">
-                View programme
-              </Link>
-            </article>
-
-            <article className="card programme-card card-blue">
-              <span className="tag">Active</span>
-              <h2>Computer Basics</h2>
-              <p>31 learners · Feb 02 to Apr 18</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: "48%" }} />
-              </div>
-              <p>48% progress</p>
-              <Link className="btn btn-primary" to="/pages/organisation/cohort-detail.html">
-                View programme
-              </Link>
-            </article>
-
-            <article className="card programme-card">
-              <span className="tag">Upcoming</span>
-              <h2>Digital Safety</h2>
-              <p>13 learners · May 05 to Jun 20</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: "0%" }} />
-              </div>
-              <p>Not started</p>
-              <Link className="btn btn-secondary" to="/pages/organisation/programmes.html">
-                View programme
-              </Link>
-            </article>
+            {programmeList.map((programme, index) => {
+              const own = cohortList.filter((cohort) => cohort.programme_id === programme.id);
+              const learners = own.reduce((total, cohort) => total + Number(cohort.learner_count || 0), 0);
+              const progressValues = own.map((cohort) => progressByCohort.get(cohort.id)).filter((item) => item !== undefined);
+              const progress = progressValues.length
+                ? Math.round(progressValues.reduce((total, item) => total + item, 0) / progressValues.length)
+                : 0;
+              return (
+                <article key={programme.id} className={`card programme-card${index % 3 === 0 ? " card-yellow" : index % 3 === 1 ? " card-blue" : ""}`}>
+                  <span className="tag">{programme.status}</span>
+                  <h2>{programme.title}</h2>
+                  <p>
+                    {learners} learner{learners === 1 ? "" : "s"} in {own.length} cohort{own.length === 1 ? "" : "s"} · {formatRange(programme.starts_at, programme.ends_at)}
+                  </p>
+                  <div className="progress">
+                    <div className="progress-value" style={{ width: `${progress}%` }} />
+                  </div>
+                  <p>{learners ? `${progress}% average progress` : "No learners enrolled yet"}</p>
+                  <Link className="btn btn-primary" to="/pages/organisation/programmes.html">
+                    View programme
+                  </Link>
+                </article>
+              );
+            })}
           </div>
         </section>
 
-        <section className="section two-column">
-          <div>
-            <span className="eyebrow">Recent activity</span>
-            <h2>What changed</h2>
-            <div className="activity-list">
-              <div className="activity-item">
-                <i className="fas fa-user-plus" aria-hidden="true" />
-                <span>8 learners enrolled this week</span>
-              </div>
-              <div className="activity-item">
-                <i className="fas fa-certificate" aria-hidden="true" />
-                <span>5 certificates issued</span>
-              </div>
-              <div className="activity-item">
-                <i className="fas fa-chart-line" aria-hidden="true" />
-                <span>Assessment activity increased</span>
-              </div>
-            </div>
-          </div>
-
+        <section className="section">
           <div className="card card-blue">
             <span className="eyebrow">Quick actions</span>
             <h2>Keep programmes moving</h2>
@@ -504,35 +470,16 @@ export function CohortDetailPage({ currentPath }) {
 }
 
 export function LearnersPage({ currentPath }) {
-  const [members, setMembers] = useState([]);
-  const [cohorts, setCohorts] = useState([]);
-
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      try {
-        const organisationsResponse = await fetch("/api/v1/organisations", { credentials: "include" });
-        if (!organisationsResponse.ok) return;
-        const organisations = await organisationsResponse.json();
-        const organisation = organisations.organisations?.[0];
-        if (!organisation) return;
-        const [membersResponse, cohortsResponse] = await Promise.all([
-          fetch(`/api/v1/organisations/${organisation.id}/members`, { credentials: "include" }),
-          fetch(`/api/v1/cohorts?organisationId=${encodeURIComponent(organisation.id)}`, { credentials: "include" }),
-        ]);
-        const membersPayload = membersResponse.ok ? await membersResponse.json() : { members: [] };
-        const cohortsPayload = cohortsResponse.ok ? await cohortsResponse.json() : { cohorts: [] };
-        if (active) {
-          setMembers((membersPayload.members || []).filter((member) => member.role === "learner"));
-          setCohorts(cohortsPayload.cohorts || []);
-        }
-      } catch {
-        // Preserve the existing learner roster layout if the API is unavailable.
-      }
-    }
-    load();
-    return () => { active = false; };
-  }, []);
+  const { organisation, status, error } = useOrganisation();
+  const id = organisation ? encodeURIComponent(organisation.id) : null;
+  const members = useApi(id && `/api/v1/organisations/${id}/members`);
+  const learners = (members.data?.members || []).filter((member) => member.role === "learner");
+  const classNames = [...new Set(learners.flatMap((member) => member.classes || []))].sort();
+  const [query, setQuery] = useState("");
+  const [className, setClassName] = useState("");
+  const visible = learners.filter((member) =>
+    `${member.display_name} ${member.email}`.toLowerCase().includes(query.trim().toLowerCase()) &&
+    (!className || (member.classes || []).includes(className)));
 
   return (
     <OrganisationLayout currentPath={currentPath}>
@@ -543,51 +490,50 @@ export function LearnersPage({ currentPath }) {
             <h1>
               Manage <span className="text-purple">Learners</span>
             </h1>
-            <p>Review learner progress within your organisation.</p>
+            <p>Learners join when an instructor adds them to a class.</p>
           </div>
-          <button className="btn btn-primary" type="button">
-            Add learner
-          </button>
         </div>
 
         <div className="filter-row">
-          <input className="search-control" type="search" placeholder="Search learners" aria-label="Search learners" />
-          <select className="select-control" aria-label="Cohort">
-            <option>All cohorts</option>
-            {cohorts.map((cohort) => <option key={cohort.id}>{cohort.title}</option>)}
-          </select>
-          <select className="select-control" aria-label="Progress status">
-            <option>All progress</option>
-            <option>In progress</option>
-            <option>Completed</option>
+          <input className="search-control" type="search" placeholder="Search learners" aria-label="Search learners" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <select className="select-control" aria-label="Class" value={className} onChange={(event) => setClassName(event.target.value)}>
+            <option value="">All classes</option>
+            {classNames.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
         </div>
+
+        {(status === "error" || members.status === "error") && (
+          <p className="card" role="alert">{error || members.error}</p>
+        )}
 
         <div className="table-wrap">
           <table className="data-table organisation-table">
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Identifier</th>
-                <th>Cohort</th>
-                <th>Course</th>
-                <th>Progress</th>
+                <th>Email</th>
+                <th>Classes</th>
+                <th>Quizzes taken</th>
+                <th>Joined</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {members.map((member) => (
-                <tr key={member.id}>
+              {visible.map((member) => (
+                <tr key={member.membership_id || member.id}>
                   <td>{member.display_name}</td>
-                  <td>{member.id}</td>
-                  <td>{cohorts.find((cohort) => cohort.organisation_id === member.organisation_id)?.title || "Unassigned"}</td>
-                  <td>Programme courses</td>
-                  <td>-</td>
+                  <td>{member.email}</td>
+                  <td>{(member.classes || []).join(", ") || "No class"}</td>
+                  <td>{member.lessons_assigned ? `${member.lessons_attempted} of ${member.lessons_assigned} lessons` : "No lessons assigned"}</td>
+                  <td>{formatDate(member.joined_at)}</td>
                   <td><span className="tag">{member.membership_status}</span></td>
                 </tr>
               ))}
-              {!members.length && (
-                <tr><td colSpan="6">No learner members found.</td></tr>
+              {members.status === "ready" && !visible.length && (
+                <tr><td colSpan="6">{learners.length ? "No learners match these filters." : "No learners have joined yet."}</td></tr>
+              )}
+              {members.status === "loading" && organisation && (
+                <tr><td colSpan="6">Loading learners...</td></tr>
               )}
             </tbody>
           </table>
@@ -598,37 +544,20 @@ export function LearnersPage({ currentPath }) {
 }
 
 export function ReportsPage({ currentPath }) {
-  const [organisationId, setOrganisationId] = useState("");
-  const [report, setReport] = useState(null);
+  const { organisation } = useOrganisation();
+  const id = organisation ? encodeURIComponent(organisation.id) : null;
+  const analytics = useApi(id && `/api/v1/analytics/organisation/${id}`);
+  const certificates = useApi(id && `/api/v1/organisations/${id}/certificates`);
+  const metrics = analytics.data?.metrics;
+  const courses = analytics.data?.coursePerformance || [];
+  const issued = (certificates.data?.certificates || []).filter((item) => item.status === "valid");
+  const certificateHolders = new Set(issued.map((item) => item.learnerEmail)).size;
+  const members = useApi(id && `/api/v1/organisations/${id}/members`);
+  const classLearners = (members.data?.members || []).filter((member) => member.role === "learner" && member.lessons_assigned > 0);
+  const quizTakers = classLearners.filter((member) => member.lessons_attempted > 0).length;
 
-  useEffect(() => {
-    let active=true;
-    async function load() {
-      try {
-        const organisationResponse=await fetch("/api/v1/organisations",{credentials:"include"});
-        if(!organisationResponse.ok) return;
-        const organisations=await organisationResponse.json();
-        const organisation=organisations.organisations?.[0];
-        if(!organisation) return;
-        setOrganisationId(organisation.id);
-        const reportResponse=await fetch(`/api/v1/analytics/organisation/${organisation.id}`,{credentials:"include"});
-        if(!reportResponse.ok) return;
-        const reportPayload=await reportResponse.json();
-        if(active) setReport(reportPayload);
-      } catch {}
-    }
-    load();
-    return ()=>{active=false};
-  },[]);
-
-  function exportReport() {
-    if (!organisationId) return;
-    window.location.href=`/api/v1/reports/organisation/${organisationId}/learners.csv`;
-  }
-
-  function exportPdfReport() {
-    if (!organisationId) return;
-    window.location.href=`/api/v1/reports/organisation/${organisationId}/learners.pdf`;
+  function download(format) {
+    if (organisation) window.location.href = `/api/v1/reports/organisation/${id}/learners.${format}`;
   }
 
   return (
@@ -640,93 +569,97 @@ export function ReportsPage({ currentPath }) {
             <h1>
               Programme <span className="text-purple">Performance</span>
             </h1>
-            <p>Understand enrolment, engagement and achievement across your programmes.</p>
+            <p>Enrolment, completion and achievement across your programmes.</p>
           </div>
           <div className="cluster">
-            <button className="btn btn-secondary" type="button" onClick={exportReport}>
+            <button className="btn btn-secondary" type="button" onClick={() => download("csv")} disabled={!organisation}>
               Export CSV
             </button>
-            <button className="btn btn-primary" type="button" onClick={exportPdfReport}>
+            <button className="btn btn-primary" type="button" onClick={() => download("pdf")} disabled={!organisation}>
               Export PDF
             </button>
           </div>
         </div>
 
-        <div className="filter-row">
-          <select className="select-control" aria-label="Date range" defaultValue="this-term">
-            <option value="this-term">This term</option>
-            <option>Last 30 days</option>
-          </select>
-          <select className="select-control" aria-label="Programme" defaultValue="all">
-            <option value="all">All programmes</option>
-            <option>Digital Foundations</option>
-          </select>
-          <select className="select-control" aria-label="Cohort" defaultValue="all">
-            <option value="all">All cohorts</option>
-            <option>Kasubi Starters</option>
-          </select>
-          <select className="select-control" aria-label="Location" defaultValue="all">
-            <option value="all">All locations</option>
-            <option>Demo location</option>
-          </select>
-        </div>
+        {analytics.status === "error" && <p className="card" role="alert">{analytics.error}</p>}
 
         <section className="report-grid">
           <article className="card report-card card-yellow">
             <span className="eyebrow">Enrolment</span>
-            <h2>{report?.metrics?.totalEnrolledLearners ?? 0} learners enrolled</h2>
-            <p>Across organisation-specific active and completed enrolments.</p>
+            <h2>{metrics ? `${metrics.totalEnrolledLearners} learners enrolled` : "-"}</h2>
+            <p>{metrics ? `${metrics.activeLearners} with an active enrolment.` : "Learners enrolled in programmes, cohorts or courses."}</p>
             <div className="progress">
-              <div className="progress-value" style={{ width: "76%" }} />
+              <div className="progress-value" style={{ width: `${percentOf(metrics?.activeLearners, metrics?.totalEnrolledLearners)}%` }} />
             </div>
           </article>
 
           <article className="card report-card card-blue">
             <span className="eyebrow">Course completion</span>
-            <h2>{report?.metrics?.activeLearners ? `${report.metrics.completedLearners} completed` : "0 completed"}</h2>
-            <p>Completion is measured against enrolled programme learners.</p>
+            <h2>
+              {metrics
+                ? metrics.activeLearners
+                  ? `${percentOf(metrics.completedLearners, metrics.activeLearners)}% completed`
+                  : "No active learners yet"
+                : "-"}
+            </h2>
+            <p>{metrics ? `${metrics.completedLearners} of ${metrics.activeLearners} active learners completed a course.` : "Completed courses against active learners."}</p>
             <div className="progress">
-              <div className="progress-value" style={{ width: "64%" }} />
+              <div className="progress-value" style={{ width: `${percentOf(metrics?.completedLearners, metrics?.activeLearners)}%` }} />
             </div>
           </article>
 
           <article className="card report-card">
             <span className="eyebrow">Assessment outcomes</span>
-            <h2>{report?.metrics?.assessmentPassRate ?? 0}% pass rate</h2>
-            <p>Assessment results across available checkpoints.</p>
+            <h2>{metrics ? `${metrics.assessmentPassRate}% pass rate` : "-"}</h2>
+            <p>Share of recorded assessment attempts that passed.</p>
             <div className="progress">
-              <div className="progress-value" style={{ width: "82%" }} />
+              <div className="progress-value" style={{ width: `${Math.min(100, metrics?.assessmentPassRate || 0)}%` }} />
             </div>
           </article>
 
           <article className="card report-card card-blue">
             <span className="eyebrow">Certificate issuance</span>
-            <h2>{report?.metrics?.competencyLearners ?? 0} competency learners</h2>
-            <p>Completion records issued to eligible learners.</p>
+            <h2>{certificates.status === "ready" ? `${issued.length} certificate${issued.length === 1 ? "" : "s"} issued` : "-"}</h2>
+            <p>{metrics ? `${certificateHolders} of ${metrics.totalEnrolledLearners} enrolled learners hold one.` : "Valid certificates issued by your organisation."}</p>
             <div className="progress">
-              <div className="progress-value" style={{ width: "52%" }} />
+              <div className="progress-value" style={{ width: `${percentOf(certificateHolders, metrics?.totalEnrolledLearners)}%` }} />
             </div>
           </article>
         </section>
 
         <section className="section">
-          <div className="card">
-            <span className="eyebrow">Competency progress</span>
-            <h2>Skills learners are building</h2>
-            <div className="activity-list">
-              <div className="activity-item">
-                <span>Computer fundamentals</span>
-                <strong>78%</strong>
-              </div>
-              <div className="activity-item">
-                <span>File and productivity skills</span>
-                <strong>61%</strong>
-              </div>
-              <div className="activity-item">
-                <span>Digital safety habits</span>
-                <strong>49%</strong>
-              </div>
+          <div className="card card-yellow">
+            <span className="eyebrow">Class lessons</span>
+            <h2>
+              {members.status === "ready"
+                ? `${quizTakers} of ${classLearners.length} class learner${classLearners.length === 1 ? "" : "s"} took a lesson quiz`
+                : "-"}
+            </h2>
+            <p>Learners in instructors' classes with at least one lesson assigned.</p>
+            <div className="progress">
+              <div className="progress-value" style={{ width: `${percentOf(quizTakers, classLearners.length)}%` }} />
             </div>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="card">
+            <span className="eyebrow">Course progress</span>
+            <h2>Completion by course</h2>
+            {analytics.status === "ready" && !courses.length && <p>No learners are enrolled in a course yet.</p>}
+            <div className="activity-list">
+              {courses.map((course) => (
+                <div className="activity-item" key={course.id}>
+                  <span>{course.title} ({course.completed_learners} of {course.enrolled_learners} learners)</span>
+                  <strong>{Math.round(Number(course.completion_rate || 0))}%</strong>
+                </div>
+              ))}
+            </div>
+            {metrics && (
+              <p>
+                {metrics.competencyLearners} learner{metrics.competencyLearners === 1 ? "" : "s"} have competency records, with {metrics.achievedCompetencyRecords} competencies demonstrated.
+              </p>
+            )}
           </div>
         </section>
       </main>
@@ -735,16 +668,30 @@ export function ReportsPage({ currentPath }) {
 }
 
 export function CertificatesPage({ currentPath }) {
-  const handleExport = () => {
-    const csv = "Learner,Programme,Certificate ID,Status\nDemo learner,Digital Foundations,SKL-DEMO-001,Issued\n";
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
+  const { organisation } = useOrganisation();
+  const id = organisation ? encodeURIComponent(organisation.id) : null;
+  const certificates = useApi(id && `/api/v1/organisations/${id}/certificates`);
+  const rows = certificates.data?.certificates || [];
+  const [query, setQuery] = useState("");
+  const visible = rows.filter((row) =>
+    `${row.learnerName || ""} ${row.courseTitle || ""} ${row.programmeTitle || ""} ${row.certificateNumber || ""} ${row.verificationCode}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()));
+
+  function handleExport() {
+    const escape = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const lines = [["Learner", "Email", "Course or programme", "Certificate", "Issued", "Status"]];
+    for (const row of rows) {
+      lines.push([row.learnerName, row.learnerEmail, row.courseTitle || row.programmeTitle, row.certificateNumber || row.verificationCode, formatDate(row.issuedAt), row.status]);
+    }
+    const csv = lines.map((line) => line.map(escape).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "edtech-certificate-register-demo.csv";
+    link.download = "certificate-register.csv";
     link.click();
     URL.revokeObjectURL(url);
-  };
+  }
 
   return (
     <OrganisationLayout currentPath={currentPath}>
@@ -755,43 +702,36 @@ export function CertificatesPage({ currentPath }) {
             <h1>
               Certificates and <span className="text-purple">Achievements</span>
             </h1>
-            <p>Review completion records issued by your organisation.</p>
+            <p>Completion records issued by your organisation.</p>
           </div>
-          <button className="btn btn-primary" type="button" onClick={handleExport}>
+          <button className="btn btn-primary" type="button" onClick={handleExport} disabled={!rows.length}>
             Export register
           </button>
         </div>
 
         <div className="filter-row">
-          <input className="search-control" type="search" placeholder="Search certificates" aria-label="Search certificates" />
-          <select className="select-control" aria-label="Programme" defaultValue="all">
-            <option value="all">All programmes</option>
-            <option>Digital Foundations</option>
-          </select>
+          <input className="search-control" type="search" placeholder="Search certificates" aria-label="Search certificates" value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
 
-        <div className="organisation-grid">
-          <article className="card certificate-card">
-            <span className="eyebrow">Issued</span>
-            <h2>Computer Basics</h2>
-            <p>Demo learner C. · SKL-DEMO-001</p>
-            <p>Issued 14 November 2026</p>
-            <div className="certificate-actions">
-              <button className="btn btn-secondary" type="button">View certificate</button>
-              <button className="btn btn-secondary" type="button">Verify</button>
-            </div>
-          </article>
+        {certificates.status === "error" && <p className="card" role="alert">{certificates.error}</p>}
+        {certificates.status === "ready" && !visible.length && (
+          <p className="card">{rows.length ? "No certificates match this search." : "No certificates have been issued yet."}</p>
+        )}
 
-          <article className="card certificate-card card-blue">
-            <span className="eyebrow">Issued</span>
-            <h2>Digital Foundations</h2>
-            <p>Demo learner D. · SKL-DEMO-002</p>
-            <p>Issued 12 November 2026</p>
-            <div className="certificate-actions">
-              <button className="btn btn-secondary" type="button">View certificate</button>
-              <button className="btn btn-secondary" type="button">Verify</button>
-            </div>
-          </article>
+        <div className="organisation-grid">
+          {visible.map((row, index) => (
+            <article key={row.id} className={`card certificate-card${index % 2 ? " card-blue" : ""}`}>
+              <span className="eyebrow">{row.status === "valid" ? "Issued" : "Revoked"}</span>
+              <h2>{row.courseTitle || row.programmeTitle || "Certificate"}</h2>
+              <p>{row.learnerName} · {row.certificateNumber || row.verificationCode}</p>
+              <p>Issued {formatDate(row.issuedAt)}</p>
+              <div className="certificate-actions">
+                <a className="btn btn-secondary" href={`/verify-certificate/${encodeURIComponent(row.verificationCode)}`}>
+                  Verify
+                </a>
+              </div>
+            </article>
+          ))}
         </div>
       </main>
     </OrganisationLayout>

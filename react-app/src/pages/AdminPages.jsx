@@ -4,6 +4,7 @@ import LessonReview from "../components/LessonReview.jsx";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { AdminHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
+import { ROLE_LABELS, formatDate, useApi } from "../lib/api.js";
 import adminStyles from "../styles/legacy/pages/admin.css?inline";
 
 function AdminLayout({ currentPath, children }) {
@@ -44,7 +45,35 @@ function SummaryCard({ title, value, tone }) {
   );
 }
 
+const ORGANISATION_TYPES = {
+  school: "School",
+  ngo: "NGO",
+  training_centre: "Training centre",
+  other: "Other",
+};
+
+function titleCase(value) {
+  return value ? value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, " ") : "";
+}
+
+function LoadState({ state, empty, isEmpty }) {
+  if (state.status === "loading") return <p className="card" role="status">Loading...</p>;
+  if (state.status === "error") return <p className="card" role="alert">{state.error}</p>;
+  if (isEmpty) return <p className="card">{empty}</p>;
+  return null;
+}
+
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
 export function DashboardPage({ currentPath }) {
+  const summary = useApi("/api/v1/admin/summary");
+  const register = useApi("/api/v1/admin/organisations");
+  const figures = summary.data;
+  const value = (number) => (figures ? number.toLocaleString("en-GB") : "-");
+  const recent = (register.data?.organisations || []).slice(0, 5);
+
   return (
     <AdminLayout currentPath={currentPath}>
       <main className="page-main">
@@ -54,31 +83,36 @@ export function DashboardPage({ currentPath }) {
             <h1>
               Platform <span className="text-purple">Overview</span>
             </h1>
-            <p>Sample data for the EdTech prototype.</p>
           </div>
           <div className="cluster">
             <Link className="btn btn-secondary" to="/pages/admin/translations.html">
               Review translations
             </Link>
             <Link className="btn btn-primary" to="/pages/admin/organisations.html">
-              Add organisation
+              View organisations
             </Link>
           </div>
         </div>
 
+        {summary.status === "error" && <p className="card" role="alert">{summary.error}</p>}
+
         <section className="summary-grid">
-          <SummaryCard title="Sample organisations" value="12" tone="purple" />
-          <SummaryCard title="Sample learners" value="1,248" tone="yellow" />
-          <SummaryCard title="Published courses" value="6" tone="blue" />
-          <SummaryCard title="Issued certificates" value="328" tone="orange" />
+          <SummaryCard title="Organisations" value={value(figures?.organisations)} tone="purple" />
+          <SummaryCard title="Learners" value={value(figures?.usersByRole.learner)} tone="yellow" />
+          <SummaryCard title="Published courses" value={value(figures?.publishedCourses)} tone="blue" />
+          <SummaryCard title="Issued certificates" value={value(figures?.certificates)} tone="orange" />
         </section>
 
         <section className="section">
           <div className="admin-grid">
             <article className="card admin-card card-yellow">
               <span className="eyebrow">Content overview</span>
-              <h2>6 courses · 31 modules</h2>
-              <p>128 lessons across English and Luganda content.</p>
+              <h2>{figures ? `${plural(figures.courses, "course")} · ${plural(figures.modules, "module")}` : "-"}</h2>
+              <p>
+                {figures
+                  ? `${plural(figures.lessons, "lesson")}, ${figures.publishedLessons} published, in English and Luganda.`
+                  : "Loading content figures."}
+              </p>
               <Link className="btn btn-primary" to="/pages/admin/content-library.html">
                 Manage content
               </Link>
@@ -86,7 +120,7 @@ export function DashboardPage({ currentPath }) {
 
             <article className="card admin-card card-blue">
               <span className="eyebrow">Translation status</span>
-              <h2>18 lessons pending review</h2>
+              <h2>{figures ? `${plural(figures.lessonsWaitingForReview, "lesson")} waiting for review` : "-"}</h2>
               <p>Review language and educational quality before publishing.</p>
               <Link className="btn btn-primary" to="/pages/admin/translations.html">
                 Review queue
@@ -94,9 +128,13 @@ export function DashboardPage({ currentPath }) {
             </article>
 
             <article className="card admin-card">
-              <span className="eyebrow">Platform activity</span>
-              <h2>Recent operations</h2>
-              <p>3 organisations added · 12 lessons updated · 5 certificates verified.</p>
+              <span className="eyebrow">People</span>
+              <h2>{figures ? plural(figures.users, "user") : "-"}</h2>
+              <p>
+                {figures
+                  ? `${plural(figures.usersByRole.instructor, "instructor")} · ${plural(figures.usersByRole.organisation_admin, "organisation admin")}`
+                  : "Loading user figures."}
+              </p>
               <Link className="btn btn-secondary" to="/pages/admin/users.html">
                 View users
               </Link>
@@ -107,32 +145,31 @@ export function DashboardPage({ currentPath }) {
         <section className="section">
           <span className="eyebrow">Recent organisations</span>
           <h2>Register snapshot</h2>
-          <div className="table-wrap">
-            <table className="data-table admin-table">
-              <thead>
-                <tr>
-                  <th>Organisation</th>
-                  <th>Type</th>
-                  <th>Learners</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Demo Learning Organisation</td>
-                  <td>Training centre</td>
-                  <td>86</td>
-                  <td><span className="tag">Active</span></td>
-                </tr>
-                <tr>
-                  <td>Sample Community School</td>
-                  <td>School</td>
-                  <td>42</td>
-                  <td><span className="tag">Active</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <LoadState state={register} isEmpty={!recent.length} empty="No organisations have signed up yet." />
+          {recent.length > 0 && (
+            <div className="table-wrap">
+              <table className="data-table admin-table">
+                <thead>
+                  <tr>
+                    <th>Organisation</th>
+                    <th>Type</th>
+                    <th>Learners</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recent.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.name}</td>
+                      <td>{ORGANISATION_TYPES[row.type] || titleCase(row.type)}</td>
+                      <td>{row.learnerCount}</td>
+                      <td><span className="tag">{titleCase(row.status)}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       </main>
     </AdminLayout>
@@ -140,11 +177,9 @@ export function DashboardPage({ currentPath }) {
 }
 
 export function OrganisationsPage({ currentPath }) {
-  const rows = [
-    { name: "Demo Learning Organisation", type: "Training centre", learners: 86, programmes: 3, status: "Active" },
-    { name: "Sample Community School", type: "School", learners: 42, programmes: 2, status: "Active" },
-    { name: "Demo Skills NGO", type: "NGO", learners: 28, programmes: 1, status: "Pending" },
-  ];
+  const register = useApi("/api/v1/admin/organisations");
+  const rows = register.data?.organisations || [];
+  const statuses = [...new Set(rows.map((row) => row.status))];
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
@@ -163,72 +198,75 @@ export function OrganisationsPage({ currentPath }) {
             <h1>
               <span className="text-purple">Organisations</span>
             </h1>
-            <p>Manage fictional organisation records for this prototype.</p>
+            <p>Organisations that have signed up, with their learners, instructors and programmes.</p>
           </div>
-          <button className="btn btn-primary" type="button">
-            Add organisation
-          </button>
         </div>
 
         <div className="filter-row">
           <input className="search-control" data-admin-search type="search" placeholder="Search organisations" aria-label="Search organisations" value={query} onChange={(event) => setQuery(event.target.value)} />
           <select className="select-control" aria-label="Organisation type" value={type} onChange={(event) => setType(event.target.value)}>
             <option value="">All types</option>
-            <option value="School">School</option>
-            <option value="NGO">NGO</option>
-            <option value="Training centre">Training centre</option>
+            {Object.entries(ORGANISATION_TYPES).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
           </select>
           <select className="select-control" aria-label="Organisation status" value={status} onChange={(event) => setStatus(event.target.value)}>
             <option value="">All status</option>
-            <option value="Active">Active</option>
-            <option value="Pending">Pending</option>
+            {statuses.map((item) => <option key={item} value={item}>{titleCase(item)}</option>)}
           </select>
         </div>
 
-        <div className="table-wrap">
-          <table className="data-table admin-table">
-            <thead>
-              <tr>
-                <th>Organisation</th>
-                <th>Type</th>
-                <th>Registered learners</th>
-                <th>Programmes</th>
-                <th>Status</th>
-                <th>View</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row) => (
-                <tr key={row.name} data-admin-row>
-                  <td>{row.name}</td>
-                  <td>{row.type}</td>
-                  <td>{row.learners}</td>
-                  <td>{row.programmes}</td>
-                  <td><span className="tag">{row.status}</span></td>
-                  <td><button className="btn btn-secondary" type="button">View</button></td>
+        <LoadState
+          state={register}
+          isEmpty={!visibleRows.length}
+          empty={rows.length ? "No organisations match these filters." : "No organisations have signed up yet."}
+        />
+        {visibleRows.length > 0 && (
+          <div className="table-wrap">
+            <table className="data-table admin-table">
+              <thead>
+                <tr>
+                  <th>Organisation</th>
+                  <th>Type</th>
+                  <th>Learners</th>
+                  <th>Instructors</th>
+                  <th>Programmes</th>
+                  <th>Classes</th>
+                  <th>Status</th>
+                  <th>Joined</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {visibleRows.map((row) => (
+                  <tr key={row.id} data-admin-row>
+                    <td>{row.name}</td>
+                    <td>{ORGANISATION_TYPES[row.type] || titleCase(row.type)}</td>
+                    <td>{row.learnerCount}</td>
+                    <td>{row.instructorCount}</td>
+                    <td>{row.programmeCount}</td>
+                    <td>{row.classCount}</td>
+                    <td><span className="tag">{titleCase(row.status)}</span></td>
+                    <td>{formatDate(row.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </main>
     </AdminLayout>
   );
 }
 
 export function UsersPage({ currentPath }) {
-  const rows = [
-    { name: "Demo learner", role: "learner", roleLabel: "Learner", organisation: "Demo Learning Organisation", date: "10 Nov 2026" },
-    { name: "Demo Teacher", role: "instructor", roleLabel: "Instructor", organisation: "Demo Learning Organisation", date: "02 Nov 2026" },
-    { name: "Demo Administrator", role: "admin", roleLabel: "Administrator", organisation: "EdTech platform", date: "01 Nov 2026" },
-  ];
-  const [query, setQuery] = useState("");
   const [role, setRole] = useState("");
+  const users = useApi(`/api/v1/admin/users?limit=200${role ? `&role=${role}` : ""}`);
+  const rows = users.data?.users || [];
+  const [query, setQuery] = useState("");
   const visibleRows = rows.filter((row) =>
-    `${row.name} ${row.roleLabel} ${row.organisation}`
+    `${row.name} ${row.email} ${row.memberships.map((item) => item.organisationName || "").join(" ")}`
       .toLowerCase()
-      .includes(query.trim().toLowerCase()) &&
-    (!role || row.role === role),
+      .includes(query.trim().toLowerCase()),
   );
 
   return (
@@ -240,7 +278,11 @@ export function UsersPage({ currentPath }) {
             <h1>
               User <span className="text-purple">Management</span>
             </h1>
-            <p>Review roles and sample account status.</p>
+            <p>
+              {users.data
+                ? `${plural(users.data.total, "account")}${role ? ` with the ${ROLE_LABELS[role].toLowerCase()} role` : ""}.`
+                : "Accounts, their roles and organisations."}
+            </p>
           </div>
         </div>
 
@@ -248,36 +290,45 @@ export function UsersPage({ currentPath }) {
           <input className="search-control" data-admin-search type="search" placeholder="Search users" aria-label="Search users" value={query} onChange={(event) => setQuery(event.target.value)} />
           <select className="select-control" data-role-filter aria-label="Role" value={role} onChange={(event) => setRole(event.target.value)}>
             <option value="">All roles</option>
-            <option value="learner">Learner</option>
-            <option value="instructor">Instructor</option>
-            <option value="admin">Administrator</option>
+            {Object.entries(ROLE_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
           </select>
         </div>
 
-        <div className="table-wrap">
-          <table className="data-table admin-table">
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Role</th>
-                <th>Organisation</th>
-                <th>Status</th>
-                <th>Registration date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row) => (
-                <tr key={row.name} data-admin-row data-role={row.role}>
-                  <td>{row.name}</td>
-                  <td>{row.roleLabel}</td>
-                  <td>{row.organisation}</td>
-                  <td><span className="tag">Active</span></td>
-                  <td>{row.date}</td>
+        <LoadState
+          state={users}
+          isEmpty={!visibleRows.length}
+          empty={rows.length ? "No users match this search." : "No users have this role yet."}
+        />
+        {visibleRows.length > 0 && (
+          <div className="table-wrap">
+            <table className="data-table admin-table">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Organisation</th>
+                  <th>Status</th>
+                  <th>Registration date</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {visibleRows.map((row) => (
+                  <tr key={row.id} data-admin-row>
+                    <td>{row.name}</td>
+                    <td>{row.email}</td>
+                    <td>{[...new Set(row.memberships.map((item) => ROLE_LABELS[item.role] || item.role))].join(", ") || "None"}</td>
+                    <td>{row.memberships.map((item) => item.organisationName).filter(Boolean).join(", ") || "Platform"}</td>
+                    <td><span className="tag">{titleCase(row.status)}</span></td>
+                    <td>{formatDate(row.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </main>
     </AdminLayout>
   );
@@ -331,26 +382,6 @@ export function ContentLibraryPage({ currentPath }) {
           ))}
         </div>
 
-        <section className="section">
-          <div className="section-title">
-            <span className="eyebrow">Module and lesson hierarchy</span>
-            <h2>Digital Foundations</h2>
-          </div>
-          <div className="module-list">
-            <details open>
-              <summary>Module 1 · Introduction to Computers · 5 lessons</summary>
-              <p>Introduction to Computers · Computer Components · Hardware and Software</p>
-            </details>
-            <details>
-              <summary>Module 2 · Working with Files · 4 lessons</summary>
-              <p>Folder structure and file organisation lessons.</p>
-            </details>
-            <details>
-              <summary>Module 3 · Digital Communication · 5 lessons</summary>
-              <p>Communication and information literacy lessons.</p>
-            </details>
-          </div>
-        </section>
       </main>
     </AdminLayout>
   );
@@ -556,14 +587,12 @@ export function TranslationsPage({ currentPath }) {
 }
 
 export function CertificatesPage({ currentPath }) {
+  const registry = useApi("/api/v1/admin/certificates?limit=200");
+  const rows = registry.data?.certificates || [];
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
-  const rows = [
-    { id: "EDT-DEMO-001", learner: "Demo learner", organisation: "Demo Learning Organisation", course: "Computer Basics", issueDate: "14 Nov 2026", status: "Verified" },
-    { id: "EDT-DEMO-002", learner: "Demo learner B.", organisation: "Sample Community School", course: "Digital Foundations", issueDate: "12 Nov 2026", status: "Pending" },
-  ];
   const visibleRows = rows.filter((row) =>
-    `${row.id} ${row.learner} ${row.organisation} ${row.course}`
+    `${row.certificateNumber || ""} ${row.verificationCode} ${row.learnerName || ""} ${row.organisationName || ""} ${row.courseTitle || ""}`
       .toLowerCase()
       .includes(query.trim().toLowerCase()) &&
     (!status || row.status === status),
@@ -578,47 +607,58 @@ export function CertificatesPage({ currentPath }) {
             <h1>
               Certificate <span className="text-purple">Registry</span>
             </h1>
-            <p>Demo completion records; not a claim of national accreditation.</p>
+            <p>Completion certificates issued by organisations. They are not a claim of national accreditation.</p>
           </div>
         </div>
 
         <div className="filter-row">
-          <input className="search-control" data-admin-search type="search" placeholder="Search certificate ID or learner" aria-label="Search certificates" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <input className="search-control" data-admin-search type="search" placeholder="Search certificate number or learner" aria-label="Search certificates" value={query} onChange={(event) => setQuery(event.target.value)} />
           <select className="select-control" data-certificate-status aria-label="Certificate status" value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">All verification statuses</option>
-            <option value="Verified">Verified</option>
-            <option value="Pending">Pending</option>
+            <option value="">All statuses</option>
+            <option value="valid">Valid</option>
+            <option value="revoked">Revoked</option>
           </select>
         </div>
 
-        <div className="table-wrap">
-          <table className="data-table admin-table">
-            <thead>
-              <tr>
-                <th>Certificate ID</th>
-                <th>Learner</th>
-                <th>Organisation</th>
-                <th>Course</th>
-                <th>Issue date</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row) => (
-                <tr key={row.id} data-admin-row data-status={row.status}>
-                  <td>{row.id}</td>
-                  <td>{row.learner}</td>
-                  <td>{row.organisation}</td>
-                  <td>{row.course}</td>
-                  <td>{row.issueDate}</td>
-                  <td><span className="tag">{row.status}</span></td>
-                  <td><button className="btn btn-secondary" type="button">View</button></td>
+        <LoadState
+          state={registry}
+          isEmpty={!visibleRows.length}
+          empty={rows.length ? "No certificates match these filters." : "No certificates have been issued yet."}
+        />
+        {visibleRows.length > 0 && (
+          <div className="table-wrap">
+            <table className="data-table admin-table">
+              <thead>
+                <tr>
+                  <th>Certificate</th>
+                  <th>Learner</th>
+                  <th>Organisation</th>
+                  <th>Course</th>
+                  <th>Issue date</th>
+                  <th>Status</th>
+                  <th>Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {visibleRows.map((row) => (
+                  <tr key={row.id} data-admin-row data-status={row.status}>
+                    <td>{row.certificateNumber || row.verificationCode}</td>
+                    <td>{row.learnerName}</td>
+                    <td>{row.organisationName || "Platform"}</td>
+                    <td>{row.courseTitle || row.programmeTitle || ""}</td>
+                    <td>{formatDate(row.issuedAt)}</td>
+                    <td><span className="tag">{titleCase(row.status)}</span></td>
+                    <td>
+                      <a className="btn btn-secondary" href={`/verify-certificate/${encodeURIComponent(row.verificationCode)}`}>
+                        Verify
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </main>
     </AdminLayout>
   );

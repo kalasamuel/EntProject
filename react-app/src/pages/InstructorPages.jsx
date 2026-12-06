@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import CopyLinkField from "../components/CopyLinkField.jsx";
-import { apiRequest, organisationsWithRole, useSession } from "../lib/api.js";
+import { apiRequest, formatDate, organisationsWithRole, useApi, useSession } from "../lib/api.js";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { InstructorHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
@@ -39,9 +39,87 @@ function SummaryCard({ title, value, tone }) {
   );
 }
 
+const PASS_MARK = 70;
+
+function average(values) {
+  return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
+}
+
+function bestScores(result) {
+  return result.students.flatMap((student) =>
+    Object.values(student.scores).filter(Boolean).map((score) => score.bestPercentage));
+}
+
+function percentLabel(value) {
+  return value === null ? "No scores yet" : `${value}%`;
+}
+
+// The instructor's active classes with the quiz results of each.
+function useTeachingResults() {
+  const [state, setState] = useState({ status: "loading", classes: [], error: "" });
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/v1/classes")
+      .then(async (payload) => {
+        const classes = payload.classes || [];
+        const results = await Promise.all(classes.map((item) =>
+          apiRequest(`/api/v1/classes/${encodeURIComponent(item.id)}/results`)
+            .catch(() => ({ lessons: [], students: [] }))));
+        if (active) {
+          setState({
+            status: "ready",
+            classes: classes.map((item, index) => ({ ...item, results: results[index] })),
+            error: "",
+          });
+        }
+      })
+      .catch((error) => active && setState({ status: "error", classes: [], error: error.message }));
+    return () => { active = false; };
+  }, []);
+  return state;
+}
+
+// Students with a lesson not taken yet or a best score under the pass mark.
+function studentsNeedingAttention(classes, limit = 5) {
+  const list = [];
+  for (const item of classes) {
+    for (const student of item.results.students) {
+      const lessons = item.results.lessons;
+      const missing = lessons.filter((lesson) => !student.scores[lesson.id]).length;
+      const low = lessons.filter((lesson) => {
+        const score = student.scores[lesson.id];
+        return score && score.bestPercentage < PASS_MARK;
+      });
+      if (!missing && !low.length) continue;
+      const reasons = [];
+      if (low.length) reasons.push(`below ${PASS_MARK}% on ${low.length} lesson${low.length === 1 ? "" : "s"}`);
+      if (missing) reasons.push(`${missing} lesson${missing === 1 ? "" : "s"} not taken`);
+      list.push({
+        key: `${item.id}:${student.id}`,
+        classId: item.id,
+        className: item.title,
+        studentId: student.id,
+        name: student.name || student.email,
+        reason: reasons.join(", "),
+      });
+    }
+  }
+  return list.slice(0, limit);
+}
+
+function learnerDetailPath(classId, studentId) {
+  return `/pages/instructor/learner-detail.html?class=${encodeURIComponent(classId)}&student=${encodeURIComponent(studentId)}`;
+}
+
 export function DashboardPage({ currentPath }) {
   const session = useSession();
+  const teaching = useTeachingResults();
   const firstName = session.user?.name?.trim().split(/\s+/)[0] || "Teacher";
+  const classes = teaching.classes;
+  const ready = teaching.status === "ready";
+  const sum = (key) => classes.reduce((total, item) => total + item[key], 0);
+  const overall = average(classes.flatMap((item) => bestScores(item.results)));
+  const attention = studentsNeedingAttention(classes);
   return (
     <InstructorLayout currentPath={currentPath}>
       <main className="page-main">
@@ -63,11 +141,13 @@ export function DashboardPage({ currentPath }) {
           </div>
         </div>
 
+        {teaching.status === "error" && <p className="card" role="alert">{teaching.error}</p>}
+
         <section className="summary-grid">
-          <SummaryCard title="Classes assigned" value="4" tone="purple" />
-          <SummaryCard title="Total learners" value="86" tone="yellow" />
-          <SummaryCard title="Active assessments" value="12" tone="blue" />
-          <SummaryCard title="Completed learners" value="24" tone="orange" />
+          <SummaryCard title="Active classes" value={ready ? String(classes.length) : "-"} tone="purple" />
+          <SummaryCard title="Students" value={ready ? String(sum("studentCount")) : "-"} tone="yellow" />
+          <SummaryCard title="Lessons assigned" value={ready ? String(sum("lessonCount")) : "-"} tone="blue" />
+          <SummaryCard title="Average best score" value={ready ? percentLabel(overall) : "-"} tone="orange" />
         </section>
 
         <section className="section">
@@ -75,94 +155,59 @@ export function DashboardPage({ currentPath }) {
             <span className="eyebrow">Class overview</span>
             <h2>Your classes</h2>
           </div>
+          {teaching.status === "loading" && <p role="status">Loading classes...</p>}
+          {ready && !classes.length && (
+            <p className="card">
+              You have no active classes yet. <Link to="/pages/instructor/classes.html">Create a class</Link> to invite students.
+            </p>
+          )}
           <div className="instructor-grid">
-            <article className="card class-card card-yellow">
-              <span className="tag">Active</span>
-              <h2>Kasubi Digital Starters</h2>
-              <p>24 learners · Digital Foundations</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: "68%" }} />
-              </div>
-              <p>68% overall progress</p>
-              <Link className="btn btn-primary" to="/pages/instructor/class-detail.html">
-                View class
-              </Link>
-            </article>
-
-            <article className="card class-card card-blue">
-              <span className="tag">Active</span>
-              <h2>Community Cohort A</h2>
-              <p>31 learners · Computer Basics</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: "52%" }} />
-              </div>
-              <p>52% overall progress</p>
-              <Link className="btn btn-primary" to="/pages/instructor/class-detail.html">
-                View class
-              </Link>
-            </article>
-
-            <article className="card class-card">
-              <span className="tag">Upcoming</span>
-              <h2>New Centre Intake</h2>
-              <p>18 learners · Digital Safety</p>
-              <div className="progress">
-                <div className="progress-value" style={{ width: "0%" }} />
-              </div>
-              <p>Not started</p>
-              <Link className="btn btn-secondary" to="/pages/instructor/class-detail.html">
-                View class
-              </Link>
-            </article>
+            {classes.map((item, index) => {
+              const score = average(bestScores(item.results));
+              return (
+                <article key={item.id} className={`card class-card${index % 3 === 0 ? " card-yellow" : index % 3 === 1 ? " card-blue" : ""}`}>
+                  <span className="tag">Active</span>
+                  <h2>{item.title}</h2>
+                  <p>
+                    {item.studentCount} student{item.studentCount === 1 ? "" : "s"} · {item.lessonCount} lesson{item.lessonCount === 1 ? "" : "s"}
+                  </p>
+                  <div className="progress">
+                    <div className="progress-value" style={{ width: `${score || 0}%` }} />
+                  </div>
+                  <p>{score === null ? "No quiz scores yet" : `${score}% average best score`}</p>
+                  <Link className="btn btn-primary" to={`/pages/instructor/class-detail.html?id=${encodeURIComponent(item.id)}`}>
+                    View class
+                  </Link>
+                </article>
+              );
+            })}
           </div>
         </section>
 
-        <section className="section two-column">
-          <div>
-            <div className="section-title">
-              <span className="eyebrow">Instructional attention</span>
-              <h2>Learners to check in with</h2>
-            </div>
+        <section className="section">
+          <div className="section-title">
+            <span className="eyebrow">Instructional attention</span>
+            <h2>Learners to check in with</h2>
+          </div>
+          {ready && !attention.length && (
+            <p className="card">No one needs a check in right now. Students who miss a lesson or score under {PASS_MARK}% show here.</p>
+          )}
+          {attention.length > 0 && (
             <div className="attention-list">
-              <div className="attention-item">
-                <span>
-                  <strong>Alex N.</strong>
-                  <br />
-                  <small>Two lessons incomplete</small>
-                </span>
-                <Link className="btn btn-secondary" to="/pages/instructor/learner-detail.html">
-                  View
-                </Link>
-              </div>
-              <div className="attention-item">
-                <span>
-                  <strong>Demo learner B.</strong>
-                  <br />
-                  <small>Assessment attempts need review</small>
-                </span>
-                <Link className="btn btn-secondary" to="/pages/instructor/learner-detail.html">
-                  View
-                </Link>
-              </div>
+              {attention.map((item) => (
+                <div className="attention-item" key={item.key}>
+                  <span>
+                    <strong>{item.name}</strong>
+                    <br />
+                    <small>{item.className}: {item.reason}</small>
+                  </span>
+                  <Link className="btn btn-secondary" to={learnerDetailPath(item.classId, item.studentId)}>
+                    View
+                  </Link>
+                </div>
+              ))}
             </div>
-          </div>
-
-          <div>
-            <div className="section-title">
-              <span className="eyebrow">Recent activity</span>
-              <h2>What changed</h2>
-            </div>
-            <div className="activity-list">
-              <div className="activity-item">
-                <i className="fas fa-user-plus" aria-hidden="true" />
-                <span>New enrolment in Community Cohort A</span>
-              </div>
-              <div className="activity-item">
-                <i className="fas fa-check" aria-hidden="true" />
-                <span>Assessment completed by Alex N.</span>
-              </div>
-            </div>
-          </div>
+          )}
         </section>
       </main>
     </InstructorLayout>
@@ -602,7 +647,12 @@ export function ClassDetailPage({ currentPath }) {
                       const row = students.find((item) => item.id === student.userId);
                       return (
                         <tr key={student.id}>
-                          <td>{student.name || student.email}<br /><small>{student.email}</small></td>
+                          <td>
+                            {student.status === "active" && student.userId ? (
+                              <Link to={learnerDetailPath(classId, student.userId)}>{student.name || student.email}</Link>
+                            ) : (student.name || student.email)}
+                            <br /><small>{student.email}</small>
+                          </td>
                           <td><span className="tag">{student.status === "active" ? "Joined" : "Invited"}</span></td>
                           {results?.lessons.map((lesson) => {
                             const score = row?.scores[lesson.id];
@@ -654,94 +704,132 @@ export function ClassDetailPage({ currentPath }) {
 }
 
 export function LearnerDetailPage({ currentPath }) {
+  const [searchParams] = useSearchParams();
+  const classId = searchParams.get("class");
+  const studentId = searchParams.get("student");
+  const path = classId && studentId
+    ? `/api/v1/classes/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}`
+    : null;
+  const detail = useApi(path);
+  const data = detail.data;
+  const lastAttempt = data?.lessons
+    .map((lesson) => lesson.lastAttemptAt)
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+
   return (
     <InstructorLayout currentPath={currentPath}>
       <main className="page-main">
-        <div className="instructor-top">
-          <div>
-            <span className="eyebrow">Instructional profile</span>
-            <h1>
-              <span className="text-purple">Alex N.</span>
-            </h1>
-            <p>Demo learner profile · Kasubi Digital Starters</p>
-          </div>
-          <Link className="btn btn-secondary" to="/pages/instructor/class-detail.html">
-            Back to class
-          </Link>
-        </div>
-
-        <section className="summary-grid">
-          <SummaryCard title="Course progress" value="72%" tone="purple" />
-          <SummaryCard title="Lessons complete" value="16/22" tone="yellow" />
-          <SummaryCard title="Assessment average" value="86%" tone="blue" />
-          <SummaryCard title="Last activity" value="Today" tone="orange" />
-        </section>
-
-        <section className="section two-column">
-          <div className="card">
-            <span className="eyebrow">Enrolled course</span>
-            <h2>Digital Foundations</h2>
-            <p>English + Luganda support</p>
-            <div className="progress" style={{ margin: "var(--space-4) 0" }}>
-              <div className="progress-value" style={{ width: "72%" }} />
-            </div>
-            <h3>Demonstrated competencies</h3>
-            <div className="tag-row">
-              <span className="tag">Computer basics</span>
-              <span className="tag">File handling</span>
-              <span className="tag">Online safety</span>
-            </div>
-          </div>
-
-          <div>
-            <span className="eyebrow">Learning activity</span>
-            <h2>Recent activity</h2>
-            <div className="activity-list">
-              <div className="activity-item">
-                <i className="fas fa-check" aria-hidden="true" />
-                <span>Completed “Files and folders”</span>
+        {!path && (
+          <>
+            <h1>Learner details</h1>
+            <p>Open a student from a class in <Link to="/pages/instructor/classes.html">My Classes</Link> to see their scores.</p>
+          </>
+        )}
+        {path && detail.status === "loading" && <p role="status">Loading learner...</p>}
+        {path && detail.status === "error" && <p className="card" role="alert">{detail.error}</p>}
+        {data && (
+          <>
+            <div className="instructor-top">
+              <div>
+                <span className="eyebrow">Learner in {data.class.title}</span>
+                <h1>
+                  <span className="text-purple">{data.student.name || data.student.email}</span>
+                </h1>
+                <p>{data.student.email}</p>
               </div>
-              <div className="activity-item">
-                <i className="fas fa-star" aria-hidden="true" />
-                <span>Scored 86% in checkpoint</span>
-              </div>
-              <div className="activity-item">
-                <i className="fas fa-headphones" aria-hidden="true" />
-                <span>Listened to lesson audio</span>
-              </div>
+              <Link className="btn btn-secondary" to={`/pages/instructor/class-detail.html?id=${encodeURIComponent(data.class.id)}`}>
+                Back to class
+              </Link>
             </div>
-          </div>
-        </section>
 
-        <section className="card">
-          <span className="eyebrow">Instructor notes</span>
-          <h2>Teaching notes</h2>
-          <p>Keep notes focused on learning support and classroom follow-up.</p>
-          <textarea
-            className="form-control notes-area"
-            aria-label="Instructor notes"
-            placeholder="Add a private instructional note for this demo learner"
-          />
-          <button className="btn btn-primary" type="button" style={{ marginTop: "var(--space-4)" }}>
-            Save note
-          </button>
-        </section>
+            <section className="summary-grid">
+              <SummaryCard title="Lessons taken" value={`${data.lessonsAttempted}/${data.lessons.length}`} tone="purple" />
+              <SummaryCard title="Average best score" value={percentLabel(data.averagePercentage)} tone="yellow" />
+              <SummaryCard
+                title={`Passed (${PASS_MARK}% or more)`}
+                value={String(data.lessons.filter((lesson) => lesson.bestPercentage !== null && lesson.bestPercentage >= PASS_MARK).length)}
+                tone="blue"
+              />
+              <SummaryCard title="Last quiz" value={lastAttempt ? formatDate(lastAttempt) : "None yet"} tone="orange" />
+            </section>
+
+            <section className="section">
+              <h2>Lesson scores</h2>
+              <div className="table-wrap">
+                <table className="data-table instructor-table">
+                  <thead>
+                    <tr>
+                      <th>Lesson</th>
+                      <th>Best score</th>
+                      <th>Attempts</th>
+                      <th>Last attempt</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.lessons.map((lesson) => (
+                      <tr key={lesson.id}>
+                        <td>{lesson.title}</td>
+                        <td>{lesson.bestPercentage === null ? "Not taken" : `${lesson.bestPercentage}%`}</td>
+                        <td>{lesson.attempts}</td>
+                        <td>{formatDate(lesson.lastAttemptAt)}</td>
+                      </tr>
+                    ))}
+                    {!data.lessons.length && <tr><td colSpan={4}>No lessons are assigned to this class yet.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
       </main>
     </InstructorLayout>
   );
 }
 
 export function ReportsPage({ currentPath }) {
-  const handleExport = () => {
-    const csv = "Learner,Progress,Assessment\nDemo learner,64%,86%\n";
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
+  const teaching = useTeachingResults();
+  const [classId, setClassId] = useState("all");
+  const classes = teaching.classes.filter((item) => classId === "all" || item.id === classId);
+  const lessonRows = classes.flatMap((item) => item.results.lessons.map((lesson) => {
+    const scores = item.results.students
+      .map((student) => student.scores[lesson.id])
+      .filter(Boolean)
+      .map((score) => score.bestPercentage);
+    return {
+      key: `${item.id}:${lesson.id}`,
+      title: classId === "all" ? `${item.title}: ${lesson.title}` : lesson.title,
+      average: average(scores),
+      taken: scores.length,
+      students: item.results.students.length,
+    };
+  }));
+  const students = classes.flatMap((item) => item.results.students);
+  const participating = students.filter((student) => Object.values(student.scores).some(Boolean)).length;
+  const attempts = students.reduce((total, student) =>
+    total + Object.values(student.scores).filter(Boolean).reduce((sum, score) => sum + score.attempts, 0), 0);
+
+  function handleExport() {
+    const escape = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const rows = [["Class", "Student", "Email", "Lesson", "Best score", "Attempts"]];
+    for (const item of classes) {
+      for (const student of item.results.students) {
+        for (const lesson of item.results.lessons) {
+          const score = student.scores[lesson.id];
+          rows.push([item.title, student.name, student.email, lesson.title, score ? `${score.bestPercentage}%` : "", score ? score.attempts : 0]);
+        }
+      }
+    }
+    const csv = rows.map((row) => row.map(escape).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "edtech-demo-report.csv";
+    const name = classId === "all" ? "all-classes" : classes[0]?.title || "class";
+    link.download = `${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-report.csv`;
     link.click();
     URL.revokeObjectURL(url);
-  };
+  }
 
   return (
     <InstructorLayout currentPath={currentPath}>
@@ -752,96 +840,82 @@ export function ReportsPage({ currentPath }) {
             <h1>
               Teaching <span className="text-purple">Reports</span>
             </h1>
-            <p>Review participation and learning outcomes across your classes.</p>
+            <p>Quiz scores and participation across your classes.</p>
           </div>
-          <button className="btn btn-primary" type="button" onClick={handleExport}>
-            Export demo CSV
+          <button className="btn btn-primary" type="button" onClick={handleExport} disabled={!students.length}>
+            Export CSV
           </button>
         </div>
 
         <div className="filter-row">
-          <select className="select-control" aria-label="Class" defaultValue="all">
+          <select className="select-control" aria-label="Class" value={classId} onChange={(event) => setClassId(event.target.value)}>
             <option value="all">All classes</option>
-            <option>Kasubi Digital Starters</option>
-            <option>Community Cohort A</option>
-          </select>
-          <select className="select-control" aria-label="Course" defaultValue="all">
-            <option value="all">All courses</option>
-            <option>Digital Foundations</option>
-            <option>Computer Basics</option>
-          </select>
-          <select className="select-control" aria-label="Time period" defaultValue="this-term">
-            <option value="this-term">This term</option>
-            <option>Last 30 days</option>
+            {teaching.classes.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select>
         </div>
 
-        <section className="report-grid">
-          <article className="card report-card card-yellow">
-            <span className="eyebrow">Course completion</span>
-            <h2>Progress by class</h2>
-            <div className="metric-row">
-              <span>Kasubi Digital Starters</span>
-              <strong>68%</strong>
-            </div>
-            <div className="progress">
-              <div className="progress-value" style={{ width: "68%" }} />
-            </div>
-            <div className="metric-row">
-              <span>Community Cohort A</span>
-              <strong>52%</strong>
-            </div>
-            <div className="progress">
-              <div className="progress-value" style={{ width: "52%" }} />
-            </div>
-          </article>
+        {teaching.status === "loading" && <p role="status">Loading reports...</p>}
+        {teaching.status === "error" && <p className="card" role="alert">{teaching.error}</p>}
+        {teaching.status === "ready" && !teaching.classes.length && (
+          <p className="card">Reports appear once you have a class with students and lessons.</p>
+        )}
 
-          <article className="card report-card card-blue">
-            <span className="eyebrow">Assessment performance</span>
-            <h2>Average scores</h2>
-            <div className="metric-row">
-              <span>Foundations checkpoint</span>
-              <strong>86%</strong>
-            </div>
-            <div className="progress">
-              <div className="progress-value" style={{ width: "86%" }} />
-            </div>
-            <div className="metric-row">
-              <span>Safety checkpoint</span>
-              <strong>78%</strong>
-            </div>
-            <div className="progress">
-              <div className="progress-value" style={{ width: "78%" }} />
-            </div>
-          </article>
+        {classes.length > 0 && (
+          <section className="report-grid">
+            <article className="card report-card card-yellow">
+              <span className="eyebrow">Class results</span>
+              <h2>Average best score by class</h2>
+              {classes.map((item) => {
+                const score = average(bestScores(item.results));
+                return (
+                  <div key={item.id}>
+                    <div className="metric-row">
+                      <span>{item.title}</span>
+                      <strong>{percentLabel(score)}</strong>
+                    </div>
+                    <div className="progress">
+                      <div className="progress-value" style={{ width: `${score || 0}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </article>
 
-          <article className="card report-card">
-            <span className="eyebrow">Lesson completion</span>
-            <h2>Lessons completed</h2>
-            <div className="bars">
-              <div className="bar" style={{ height: "45%" }} />
-              <div className="bar" style={{ height: "70%" }} />
-              <div className="bar" style={{ height: "55%" }} />
-              <div className="bar" style={{ height: "82%" }} />
-              <div className="bar" style={{ height: "65%" }} />
-            </div>
-          </article>
+            <article className="card report-card card-blue">
+              <span className="eyebrow">Lesson quizzes</span>
+              <h2>Average best score by lesson</h2>
+              {!lessonRows.length && <p>No lessons are assigned yet.</p>}
+              {lessonRows.map((row) => (
+                <div key={row.key}>
+                  <div className="metric-row">
+                    <span>{row.title}</span>
+                    <strong>{percentLabel(row.average)}</strong>
+                  </div>
+                  <div className="progress">
+                    <div className="progress-value" style={{ width: `${row.average || 0}%` }} />
+                  </div>
+                  <small>{row.taken} of {row.students} students took it</small>
+                </div>
+              ))}
+            </article>
 
-          <article className="card report-card card-blue">
-            <span className="eyebrow">Participation</span>
-            <h2>Recent activity</h2>
-            <div className="activity-list">
-              <div className="activity-item">
-                <i className="fas fa-user-check" aria-hidden="true" />
-                <span>19 learners active this week</span>
+            <article className="card report-card">
+              <span className="eyebrow">Participation</span>
+              <h2>Students taking quizzes</h2>
+              <div className="metric-row">
+                <span>Students with at least one quiz</span>
+                <strong>{participating} of {students.length}</strong>
               </div>
-              <div className="activity-item">
-                <i className="fas fa-book-open" aria-hidden="true" />
-                <span>42 lessons completed</span>
+              <div className="progress">
+                <div className="progress-value" style={{ width: `${students.length ? Math.round((participating / students.length) * 100) : 0}%` }} />
               </div>
-            </div>
-          </article>
-        </section>
+              <div className="metric-row">
+                <span>Quiz attempts</span>
+                <strong>{attempts}</strong>
+              </div>
+            </article>
+          </section>
+        )}
       </main>
     </InstructorLayout>
   );

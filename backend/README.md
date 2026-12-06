@@ -123,6 +123,19 @@ Classes:
 - `GET /api/instructor/library`: published platform lessons that instructors
   can assign to their classes.
 - `GET /api/v1/classes/:id/results`: quiz results for the class.
+- `GET /api/v1/classes/:id/students/:learnerId`: one student's best score on
+  each lesson in the class.
+
+Dashboards (read only):
+
+- `GET /api/v1/admin/summary`, `/api/v1/admin/organisations`,
+  `/api/v1/admin/users` (`?role=`, `limit`, `offset`) and
+  `/api/v1/admin/certificates`: platform counts and registers. Platform admins
+  only.
+- `GET /api/v1/organisations/:id/members`: members with their classes and how
+  many assigned lessons they have taken a quiz on.
+- `GET /api/v1/organisations/:id/certificates`: certificates the organisation
+  issued. Organisation admins only.
 
 Learners:
 

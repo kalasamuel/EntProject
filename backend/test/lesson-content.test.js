@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   lessonTextValues,
+  validateBilingualContent,
   translateLessonContent,
   validateLessonContent,
 } from "../src/lesson-content.js";
@@ -78,4 +79,16 @@ test("builds timestamped WebVTT subtitles", () => {
     "WEBVTT\n\n1\n00:00:01.250 --> 00:00:02.500\nHello learners.\n",
   );
   assert.throws(() => toWebVtt([{ start: 2, end: 1, text: "Invalid" }]), /invalid subtitle segment/);
+});
+
+test("text lessons may leave out section times, but only when times are not required", () => {
+  const { startTime: _start, endTime: _end, ...untimed } = lesson.sections[0];
+  const text = { ...lesson, sections: [untimed, { ...untimed, heading: "Report it" }] };
+  assert.match(validateLessonContent(text), /timestamps/);
+  assert.equal(validateLessonContent(text, undefined, { requireTimes: false }), null);
+  const halfTimed = { ...text, sections: [{ ...untimed, startTime: 3 }] };
+  assert.match(validateLessonContent(halfTimed, undefined, { requireTimes: false }), /timestamps/);
+  const bilingual = { en: text, lg: { ...text, title: "Obukuumi" } };
+  assert.equal(validateBilingualContent(bilingual, { requireTimes: false }), undefined);
+  assert.match(validateBilingualContent(bilingual), /timestamps/);
 });

@@ -113,7 +113,7 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
           transcript: lesson.transcript,
           subtitles: lesson.subtitles,
           contentVersion: String(version.rows[0]?.version || "0"),
-          videoUrl: `/api/learner/lessons/${lesson.id}/video`,
+          videoUrl: lesson.video_storage_key || lesson.video_path ? `/api/learner/lessons/${lesson.id}/video` : null,
           quiz: { bestScore: best, attemptCount: attempts.length },
           previousLesson,
           nextLesson,

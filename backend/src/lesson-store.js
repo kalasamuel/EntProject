@@ -142,6 +142,46 @@ export function createLessonStore(pool) {
         client.release();
       }
     },
+    // A written lesson with no video and no AI processing. It starts as a draft
+    // or, for prepared content, already waiting for review.
+    async createTextLesson({ id = crypto.randomUUID(), moduleId, title, description = "", content, createdBy = null,
+      editorialStatus = "draft", provenance = {} }) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const moduleResult = await client.query(`
+          SELECT m.course_id,c.organisation_id,
+                 (SELECT COALESCE(max(position),-1)+1 FROM lessons WHERE module_id=m.id) AS next_position
+          FROM modules m
+          JOIN courses c ON c.id=m.course_id
+          WHERE m.id=$1
+        `, [moduleId]);
+        if (!moduleResult.rows.length) {
+          throw new Error("A valid course module is required.");
+        }
+        const moduleRow = moduleResult.rows[0];
+        const now = new Date().toISOString();
+        await client.query(`
+          INSERT INTO lessons
+            (id, organisation_id, module_id, course_id, title, description, status, editorial_status,
+             progress, progress_message, position, created_at, updated_at, created_by)
+          VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, 'processing_complete', $7, 100, '', $8, $9, $9, $10)
+        `, [id, moduleRow.organisation_id, moduleId, moduleRow.course_id, title, description,
+          editorialStatus, moduleRow.next_position, now, createdBy]);
+        await client.query(`
+          INSERT INTO lesson_versions
+            (lesson_id, version, status, editorial_status, content_json, provenance_json, created_by)
+          VALUES ($1, 1, 'draft', $2, $3::jsonb, $4::jsonb, $5)
+        `, [id, editorialStatus, JSON.stringify(content), JSON.stringify(provenance), createdBy]);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      return store.getLesson(id);
+    },
     async getLesson(id, options = {}) {
       const generation = (column) => `(
           SELECT gv.${column}

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import multer from "multer";
-import { validateLessonContent } from "./lesson-content.js";
+import { validateBilingualContent } from "./lesson-content.js";
 import { createPlans } from "./plans.js";
 import { createBillingProvider } from "./billing.js";
 import { registerOrganisationRoutes } from "./routes/organisations.js";
@@ -33,7 +33,11 @@ function hasSupportedVideoSignature(filePath) {
 }
 
 function safeLesson(lesson) {
-  const publicFields = { ...lesson, courseId: lesson.course_id };
+  const publicFields = {
+    ...lesson,
+    courseId: lesson.course_id,
+    has_video: Boolean(lesson.video_path || lesson.video_storage_key),
+  };
   delete publicFields.video_path;
   delete publicFields.video_storage_key;
   delete publicFields.video_content_type;
@@ -5515,6 +5519,10 @@ export function createApp({
     }
   });
 
+  function lessonHasVideo(lesson) {
+    return Boolean(lesson.video_storage_key || lesson.video_path);
+  }
+
   const EDITABLE_STATUSES = ["processing_complete", "published", "unpublished"];
 
   async function loadTeachableLesson(request, response) {
@@ -5553,7 +5561,7 @@ export function createApp({
         return;
       }
       if (body.content !== undefined) {
-        const contentError = validateBilingualContent(body.content);
+        const contentError = validateBilingualContent(body.content, { requireTimes: lessonHasVideo(lesson) });
         if (contentError) {
           response.status(400).json({ error: contentError });
           return;
@@ -5584,7 +5592,7 @@ export function createApp({
         response.status(409).json({ error: "A lesson cannot be reviewed before processing completes." });
         return;
       }
-      const contentError = validateBilingualContent(lesson.content);
+      const contentError = validateBilingualContent(lesson.content, { requireTimes: lessonHasVideo(lesson) });
       if (contentError) {
         response.status(409).json({ error: `The lesson is not ready for review: ${contentError}` });
         return;
@@ -5692,22 +5700,3 @@ export function createApp({
   return app;
 }
 
-function validateBilingualContent(content) {
-  if (!content || typeof content !== "object" || !content.en || !content.lg) {
-    return "Content must include English (en) and Luganda (lg) lessons.";
-  }
-  const languageError = validateLessonContent(content.en) || validateLessonContent(content.lg);
-  if (languageError) return languageError;
-  if (content.en.sections.length !== content.lg.sections.length) {
-    return "English and Luganda must have the same number of sections.";
-  }
-  if (content.en.quiz.length !== content.lg.quiz.length) {
-    return "English and Luganda must have the same number of quiz questions.";
-  }
-  const mismatch = content.en.quiz.findIndex((question, index) =>
-    question.correctAnswerIndex !== content.lg.quiz[index].correctAnswerIndex
-    || question.options.length !== content.lg.quiz[index].options.length);
-  if (mismatch >= 0) {
-    return `Quiz question ${mismatch + 1} must have the same options and answer in both languages.`;
-  }
-}

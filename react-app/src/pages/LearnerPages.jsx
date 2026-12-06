@@ -591,6 +591,13 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   ).length ?? 0;
   const bestScore = quizResult?.bestScore || lesson?.quiz?.bestScore || null;
 
+  const hasVideo = Boolean(lesson?.videoUrl);
+
+  function showSection(index) {
+    setActiveSectionIndex(index);
+    document.getElementById(`lesson-section-${index}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }
+
   function seekToSection(section, index) {
     setActiveSectionIndex(index);
     if (!Number.isFinite(section.startTime) || !videoRef.current) return;
@@ -703,7 +710,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
         } catch (videoError) {
           videoNote = ` The video was not saved: ${videoError.message}`;
         }
-      } else {
+      } else if (offlinePackage.lesson.videoUrl) {
         videoNote = " Video was skipped to protect this device's data or storage.";
       }
       try {
@@ -786,20 +793,22 @@ function PublishedLessonPage({ currentPath, lessonId }) {
         {content && lesson && (
           <div className="learner-video-lesson">
             <aside className="card learner-section-menu">
-              <h2>Video sections</h2>
-              <nav className="learner-section-menu__list" aria-label="Video sections">
+              <h2>{hasVideo ? "Video sections" : "Lesson sections"}</h2>
+              <nav className="learner-section-menu__list" aria-label={hasVideo ? "Video sections" : "Lesson sections"}>
                 {content.sections.map((section, index) => (
                   <button
                     className="learner-section-menu__item"
                     type="button"
                     key={`${section.heading}-${index}`}
                     aria-pressed={activeSectionIndex === index}
-                    disabled={!Number.isFinite(section.startTime)}
-                    onClick={() => seekToSection(section, index)}
+                    disabled={hasVideo && !Number.isFinite(section.startTime)}
+                    onClick={() => (hasVideo ? seekToSection(section, index) : showSection(index))}
                   >
-                    <span>{Number.isFinite(section.startTime)
-                      ? formatLessonTime(section.startTime)
-                      : "Time unavailable"}</span>
+                    {hasVideo && (
+                      <span>{Number.isFinite(section.startTime)
+                        ? formatLessonTime(section.startTime)
+                        : "Time unavailable"}</span>
+                    )}
                     {section.heading}
                   </button>
                 ))}
@@ -823,7 +832,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
               </div>
               <h1>{content.title}</h1>
               {lesson.description && <p>{lesson.description}</p>}
-              {!navigator.onLine && !offlineVideoUrl ? (
+              {!hasVideo ? null : !navigator.onLine && !offlineVideoUrl ? (
                 <p role="status">Video was not included in this offline package. Lesson text and exercises remain available.</p>
               ) : (
                 <video
@@ -871,13 +880,15 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                 {content.objectives.map((objective) => <li key={objective}>{objective}</li>)}
               </ul>
               {content.sections.map((section, index) => (
-                <section key={`${section.heading}-${index}`}>
+                <section key={`${section.heading}-${index}`} id={`lesson-section-${index}`}>
                   <h2>{section.heading}</h2>
-                  <p className="learner-section-time">
-                    {Number.isFinite(section.startTime) && Number.isFinite(section.endTime)
-                      ? `${formatLessonTime(section.startTime)} to ${formatLessonTime(section.endTime)}`
-                      : "Video timing unavailable"}
-                  </p>
+                  {hasVideo && (
+                    <p className="learner-section-time">
+                      {Number.isFinite(section.startTime) && Number.isFinite(section.endTime)
+                        ? `${formatLessonTime(section.startTime)} to ${formatLessonTime(section.endTime)}`
+                        : "Video timing unavailable"}
+                    </p>
+                  )}
                   <p>{section.content}</p>
                 </section>
               ))}

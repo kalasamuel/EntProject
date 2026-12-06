@@ -13,7 +13,9 @@ function copy(content) {
 
 // Edits the generated English and Luganda lesson. Sections and quiz questions are
 // added or removed in both languages together so the two versions stay matched.
+// Section times are only shown for lessons made from a video.
 export default function LessonContentEditor({ lesson, onSave, onCancel, saving = false }) {
+  const timed = lesson.has_video !== false;
   const [draft, setDraft] = useState(() => copy(lesson.content));
   const [title, setTitle] = useState(lesson.title);
   const [description, setDescription] = useState(lesson.description || "");
@@ -41,12 +43,9 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
       for (const { id } of LANGUAGES) {
         const sections = next[id].sections;
         const last = sections[sections.length - 1];
-        sections.push({
-          heading: "",
-          content: "",
-          startTime: last?.endTime ?? 0,
-          endTime: last?.endTime ?? 0,
-        });
+        sections.push(timed
+          ? { heading: "", content: "", startTime: last?.endTime ?? 0, endTime: last?.endTime ?? 0 }
+          : { heading: "", content: "" });
       }
     });
   }
@@ -176,6 +175,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
               />
             </div>
             <div className="cluster">
+              {timed && (
               <label>
                 Starts at (seconds){" "}
                 <input
@@ -189,6 +189,8 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
                   }))}
                 />
               </label>
+              )}
+              {timed && (
               <label>
                 Ends at (seconds){" "}
                 <input
@@ -202,6 +204,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
                   }))}
                 />
               </label>
+              )}
               <button
                 className="btn btn-secondary"
                 type="button"

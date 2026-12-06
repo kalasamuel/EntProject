@@ -59,3 +59,12 @@ export async function publishThroughReview({ pool, baseUrl, organisationId, inst
   await post(`/api/v1/lessons/${lessonId}/publish`, adminSession.headers);
   return adminSession;
 }
+
+// A written lesson with no video or time stamps, as the content seed creates them.
+export function textLesson(heading = "Check links") {
+  const content = bilingualLesson(heading);
+  for (const language of ["en", "lg"]) {
+    content[language].sections = content[language].sections.map(({ heading: title, content: body }) => ({ heading: title, content: body }));
+  }
+  return content;
+}

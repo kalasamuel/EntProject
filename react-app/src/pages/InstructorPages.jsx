@@ -40,6 +40,8 @@ function SummaryCard({ title, value, tone }) {
 }
 
 export function DashboardPage({ currentPath }) {
+  const session = useSession();
+  const firstName = session.user?.name?.trim().split(/\s+/)[0] || "Teacher";
   return (
     <InstructorLayout currentPath={currentPath}>
       <main className="page-main">
@@ -47,7 +49,7 @@ export function DashboardPage({ currentPath }) {
           <div>
             <span className="eyebrow">Instructor space</span>
             <h1>
-              Good Morning, <span className="text-purple">Teacher</span>
+              Good Morning, <span className="text-purple">{firstName}</span>
             </h1>
             <p>Here is a quick view of your teaching responsibilities.</p>
           </div>

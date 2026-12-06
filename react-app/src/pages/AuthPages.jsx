@@ -102,7 +102,7 @@ export function LoginPage() {
     <AuthLayout>
       <main className="auth-shell">
         <section className="auth-card">
-          <span className="eyebrow">Demo access</span>
+          <span className="eyebrow">Sign in</span>
           <h1>Welcome Back</h1>
           <p>Continue building your digital confidence.</p>
           <form className="auth-form" data-login-form onSubmit={handleSubmit}>

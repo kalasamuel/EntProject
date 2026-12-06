@@ -117,7 +117,7 @@ function SignOutButton() {
   }
 
   return (
-    <button className="btn btn-secondary" type="button" onClick={signOut}>
+    <button className="btn btn-secondary" type="button" onClick={signOut} style={{ whiteSpace: "nowrap" }}>
       {t("Sign out")}
     </button>
   );

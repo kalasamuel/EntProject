@@ -45,6 +45,7 @@ export function DashboardPage({ currentPath }) {
     cohorts: 0,
   });
   const [organisationId, setOrganisationId] = useState(null);
+  const [organisationName, setOrganisationName] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -55,7 +56,10 @@ export function DashboardPage({ currentPath }) {
         const organisationsPayload = await organisationsResponse.json();
         const organisation = organisationsPayload.organisations?.[0];
         if (!organisation) return;
-        if (active) setOrganisationId(organisation.id);
+        if (active) {
+          setOrganisationId(organisation.id);
+          setOrganisationName(organisation.name || "");
+        }
         const [programmesResponse, cohortsResponse] = await Promise.all([
           fetch(`/api/v1/programmes?organisationId=${encodeURIComponent(organisation.id)}`, { credentials: "include" }),
           fetch(`/api/v1/cohorts?organisationId=${encodeURIComponent(organisation.id)}`, { credentials: "include" }),
@@ -82,7 +86,7 @@ export function DashboardPage({ currentPath }) {
       <main className="page-main">
         <div className="organisation-top">
           <div>
-            <span className="eyebrow">Demo organisation · EdTech</span>
+            <span className="eyebrow">{organisationName || "Your organisation"}</span>
             <h1>
               Organisation <span className="text-purple">Overview</span>
             </h1>

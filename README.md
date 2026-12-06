@@ -64,11 +64,20 @@ Run these commands from `react-app/`:
 npm test
 npm run build
 npm run test:e2e
+npm run test:workflow
 ```
 
 Vitest covers React component behavior. Playwright covers route and
 interaction behavior, language controls, internal links/anchors, and the
-desktop/tablet/mobile visual capture matrix.
+desktop/tablet/mobile visual capture matrix. The visual capture is skipped
+while `docs/visual-baselines/manifest.json` is missing.
+
+`npm run test:workflow` starts the backend on a new SQLite database with the
+course content seeded, then walks through the roles in the browser: a platform
+admin publishes a lesson, an organisation signs up and invites an instructor,
+the instructor creates a class and assigns the lesson, and a student opens it
+and takes its quiz. Set `PLAYWRIGHT_CHROMIUM_PATH` to use a Chromium that is
+already installed.
 
 ## Project documentation
 

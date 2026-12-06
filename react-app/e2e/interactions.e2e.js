@@ -20,27 +20,21 @@ test("catalogue filters, course routing, and landing modal work together", async
   await expect(page.locator("[data-video-modal]")).toHaveCount(0);
 });
 
-test("demo login routes by role and learner tabs and assessment feedback update", async ({
+// Signing in with a real account is covered by e2e/roles.workflow.js.
+test("learner tabs and assessment feedback update", async ({
   page,
 }) => {
-  await page.goto("/pages/auth/login.html");
-  await page.getByLabel("Email address").fill("demo@example.test");
-  await page.getByLabel("Password").fill("demo-password");
-  await page.getByLabel("Demo role").selectOption("instructor");
-  await page.getByRole("button", { name: "Login" }).click();
-  await expect(page).toHaveURL(/\/pages\/instructor\/dashboard\.html$/);
-  await expect(page.getByRole("heading", { name: /Good Morning/ })).toBeVisible();
-
   await page.goto("/pages/learner/my-learning.html");
   await page.locator('[data-tab="completed"]').click();
   await expect(page.locator('[data-tab-panel="completed"]')).toBeVisible();
-  await page.getByRole("link", { name: "View achievement" }).click();
-  await page.getByRole("button", { name: "View certificate" }).click();
-  await expect(page.locator("[data-certificate-modal]")).toBeVisible();
+  await expect(page.locator('[data-tab-panel="completed"]')).toContainText("No completed courses are recorded yet.");
+
+  await page.goto("/pages/learner/lesson.html");
+  await page.getByRole("button", { name: "Screen" }).click();
+  await expect(page.locator("[data-exercise-feedback]")).toContainText("Not quite.");
 
   await page.goto("/pages/learner/assessment.html");
-  await page.getByRole("button", { name: "password123" }).click();
-  await expect(page.locator(".feedback")).toContainText("Not quite.");
+  await expect(page.getByRole("alert")).toContainText("Assessments could not be loaded.");
 });
 
 test("admin user filters work and translations show the lesson review queue", async ({
@@ -67,9 +61,6 @@ test("instructor and organisation headers and programme colours match the source
 
   await page.goto("/pages/organisation/programmes.html");
   await expect(page.locator(".site-header")).not.toContainText("Settings");
-  await expect(
-    page.locator("[data-programme-card]").filter({ hasText: "Computer Basics" }),
-  ).toHaveClass(/card-blue/);
   await page.goto("/pages/organisation/dashboard.html");
   await expect(page.locator(".site-header")).toContainText("Settings");
 

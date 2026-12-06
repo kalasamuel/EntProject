@@ -1,11 +1,16 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
+// The visual baseline manifest is not in the repository; without it, check
+// the legacy route list instead.
 const manifestPath = resolve(process.cwd(), "../docs/visual-baselines/manifest.json");
-const sourcePages = JSON.parse(readFileSync(manifestPath, "utf8"))
-  .captures.filter((capture) => capture.viewport === "desktop")
-  .map((capture) => `/${capture.page}`);
+const routeListPath = resolve(process.cwd(), "e2e/test-cases/testdata/inputs/legacy-routes.json");
+const sourcePages = existsSync(manifestPath)
+  ? JSON.parse(readFileSync(manifestPath, "utf8"))
+    .captures.filter((capture) => capture.viewport === "desktop")
+    .map((capture) => `/${capture.page}`)
+  : JSON.parse(readFileSync(routeListPath, "utf8")).filter((route) => route !== "/");
 
 test("all source pages expose working English and Luganda language controls", async ({
   page,

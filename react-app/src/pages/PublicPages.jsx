@@ -1063,7 +1063,7 @@ export function AboutPage({ currentPath }) {
           <div className="mission-visual">
             <img
               src="https://images.unsplash.com/photo-1528901166007-3784c7dd3653?w=700&h=700&fit=crop"
-              alt="Learners working together"
+              alt="African learners collaborating on a laptop"
             />
           </div>
         }

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import LessonReview from "../components/LessonReview.jsx";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { AdminHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent, useLanguage } from "../context/LanguageContext.jsx";
-import { ROLE_LABELS, formatDate, useApi } from "../lib/api.js";
+import { ROLE_LABELS, apiRequest, formatDate, useApi } from "../lib/api.js";
 import adminStyles from "../styles/legacy/pages/admin.css?inline";
 
 function AdminLayout({ currentPath, children }) {
@@ -18,15 +18,6 @@ function AdminLayout({ currentPath, children }) {
       </>
     </LocalizedContent>
   );
-}
-
-function contentCsrfHeaders(headers = {}) {
-  const csrfCookie = document.cookie
-    .split("; ")
-    .find((cookie) => cookie.startsWith("edtech_csrf="));
-  return csrfCookie
-    ? { ...headers, "X-CSRF-Token": decodeURIComponent(csrfCookie.split("=")[1]) }
-    : headers;
 }
 
 // Values are worked out at render time, so they are translated here.
@@ -340,20 +331,8 @@ export function UsersPage({ currentPath }) {
 }
 
 export function ContentLibraryPage({ currentPath }) {
-  const [courses, setCourses] = useState([]);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/courses/manage", { credentials: "include" })
-      .then((response) => response.ok ? response.json() : { courses: [] })
-      .then((payload) => {
-        if (active) setCourses(payload.courses || []);
-      })
-      .catch(() => {
-        if (active) setCourses([]);
-      });
-    return () => { active = false; };
-  }, []);
+  const library = useApi("/api/v1/courses/manage");
+  const courses = library.data?.courses || [];
 
   return (
     <AdminLayout currentPath={currentPath}>
@@ -371,116 +350,177 @@ export function ContentLibraryPage({ currentPath }) {
           </Link>
         </div>
 
+        <LoadState state={library} text="No courses yet. Create the first one." isEmpty={!courses.length} />
         <div className="admin-grid">
           {courses.map((course, index) => (
             <article
               key={course.id}
               className={`card admin-card${index % 3 === 0 ? " card-yellow" : index % 3 === 1 ? " card-blue" : ""}`}
             >
-              <span className="tag">{course.status === "published" ? "Published" : course.status}</span>
-              <h2>{course.title}</h2>
-              <p>{course.module_count} modules · {course.lesson_count} lessons · {(course.languages || ["en"]).join(" + ")}</p>
-              <Link className="btn btn-secondary" to="/pages/admin/lesson-editor.html">
+              <span className="tag">{titleCase(course.status)}</span>
+              <h2 data-preserve-language>{course.title}</h2>
+              <p>{`${plural(Number(course.module_count || 0), "module")} · ${plural(Number(course.lesson_count || 0), "lesson")}`}</p>
+              <Link className="btn btn-secondary" to={`/pages/admin/lesson-editor.html?course=${course.id}`}>
                 Edit
               </Link>
             </article>
           ))}
         </div>
-
       </main>
     </AdminLayout>
   );
 }
 
-export function LessonEditorPage({ currentPath }) {
-  const [message, setMessage] = useState("");
-  const [saving, setSaving] = useState(false);
+const REVIEW_STATUS = {
+  draft: "Draft",
+  pending_educational_review: "Waiting for English review",
+  pending_language_review: "Waiting for Luganda review",
+  changes_requested: "Changes requested",
+  approved: "Approved, ready to publish",
+  published: "Published",
+};
 
-  async function saveDraft(event) {
+function NewCourseForm({ onCreated }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function create(event) {
     event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      const payload = await apiRequest("/api/v1/courses", {
+        method: "POST",
+        body: {
+          title: form.get("course-title"),
+          description: form.get("course-description"),
+          difficulty: form.get("course-level"),
+          languages: ["en", "lg"],
+          status: "draft",
+        },
+      });
+      onCreated(payload.course.id);
+    } catch (requestError) {
+      setError(requestError.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="editor-form" onSubmit={create}>
+      <h2>New course</h2>
+      <div className="form-field">
+        <label className="form-label" htmlFor="course-title">Course title</label>
+        <input className="form-control" id="course-title" name="course-title" required maxLength={200} placeholder="For example: Using a smartphone for business" />
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="course-description">Who it is for and what they will be able to do</label>
+        <textarea className="form-control" id="course-description" name="course-description" maxLength={4000} />
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="course-level">Level</label>
+        <select className="form-control" id="course-level" name="course-level" defaultValue="beginner">
+          <option value="beginner">Beginner</option>
+          <option value="intermediate">Intermediate</option>
+          <option value="advanced">Advanced</option>
+        </select>
+      </div>
+      <p>The course starts as a draft. Learners see it once it is published.</p>
+      <button className="btn btn-primary" type="submit" disabled={busy}>Create course</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
+
+function LessonText({ language, content }) {
+  if (!content) return <p>{`No ${language} version yet.`}</p>;
+  return (
+    <div lang={language === "Luganda" ? "lg" : "en"} data-preserve-language>
+      <h3>{`${language}: ${content.title || ""}`}</h3>
+      {content.sections?.map((section, index) => (
+        <div key={index}>
+          <h4>{section.heading}</h4>
+          <p>{section.content}</p>
+        </div>
+      ))}
+      {content.quiz?.length > 0 && <p>{`Quiz: ${content.quiz.length} questions`}</p>}
+    </div>
+  );
+}
+
+export function LessonEditorPage({ currentPath }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const courseId = searchParams.get("course");
+  const lessonId = searchParams.get("lesson") || "";
+  const library = useApi(courseId ? null : "/api/v1/courses/manage");
+  const [state, setState] = useState({ status: courseId ? "loading" : "idle", error: "" });
+  const [course, setCourse] = useState(null);
+  const [modules, setModules] = useState([]);
+  const [statuses, setStatuses] = useState({});
+  const [queue, setQueue] = useState({ waiting: [], published: [] });
+  const [reload, setReload] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!courseId) return undefined;
+    let active = true;
+    setState({ status: "loading", error: "" });
+    apiRequest(`/api/v1/courses/${courseId}/content`)
+      .then(async (payload) => {
+        const queuePath = payload.course.ownership_type === "platform"
+          ? "/api/v1/platform/lessons/review"
+          : `/api/v1/organisations/${payload.course.organisation_id}/lessons/review`;
+        const [lessonList, reviewQueue] = await Promise.all([
+          apiRequest("/api/v1/lessons").catch(() => ({ lessons: [] })),
+          apiRequest(queuePath).catch(() => ({ waiting: [], published: [] })),
+        ]);
+        if (!active) return;
+        setCourse(payload.course);
+        setModules(payload.modules || []);
+        setStatuses(Object.fromEntries((lessonList.lessons || []).map((row) => [row.id, row])));
+        setQueue({ waiting: reviewQueue.waiting || [], published: reviewQueue.published || [] });
+        setState({ status: "ready", error: "" });
+      })
+      .catch((error) => active && setState({ status: "error", error: error.message }));
+    return () => { active = false; };
+  }, [courseId, reload]);
+
+  const lessons = modules.flatMap((module) => (module.lessons || []).map((lesson) => ({ ...lesson, moduleId: module.module_id })));
+  const lesson = lessons.find((item) => item.id === lessonId) || null;
+  const status = lesson ? statuses[lesson.id] : null;
+  const waiting = lesson ? queue.waiting.find((item) => item.id === lesson.id) : null;
+  const published = lesson ? queue.published.some((item) => item.id === lesson.id) : false;
+
+  function choose(next) {
+    setMessage("");
+    const params = {};
+    if (next.course) params.course = next.course;
+    if (next.lesson) params.lesson = next.lesson;
+    setSearchParams(params);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const body = {
+      title: form.get("lesson-title"),
+      description: form.get("lesson-description"),
+      objective: form.get("lesson-objective"),
+    };
     setSaving(true);
     setMessage("");
-    const form = new FormData(event.currentTarget);
     try {
-      const manageResponse = await fetch("/api/v1/courses/manage", { credentials: "include" });
-      const managePayload = manageResponse.ok ? await manageResponse.json() : { courses: [] };
-      let course = (managePayload.courses || []).find((item) => item.title === "Digital Foundations");
-      if (!course) {
-        const courseResponse = await fetch("/api/v1/courses", {
-          method: "POST",
-          credentials: "include",
-          headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({
-            title: "Digital Foundations",
-            description: "Platform digital literacy course",
-            learningObjectives: [String(form.get("lesson-objective") || "")],
-            category: "Digital literacy",
-            difficulty: "beginner",
-            targetAudience: "Adult learners",
-            estimatedDuration: "10 weeks",
-            languages: ["en", "lg"],
-            status: "draft",
-          }),
-        });
-        if (!courseResponse.ok) {
-          throw new Error("Unable to create or access the course.");
-        }
-        course = (await courseResponse.json()).course;
+      if (lesson) {
+        await apiRequest(`/api/v1/lessons/${lesson.id}`, { method: "PATCH", body });
+        setMessage("Lesson saved.");
+      } else {
+        const created = await apiRequest(`/api/v1/modules/${form.get("lesson-module")}/lessons`, { method: "POST", body });
+        choose({ course: courseId, lesson: created.lesson.id });
+        setMessage("Lesson created as a draft.");
       }
-      const contentResponse = await fetch(`/api/v1/courses/${course.id}/content`, { credentials: "include" });
-      const contentPayload = contentResponse.ok ? await contentResponse.json() : { modules: [] };
-      let moduleRow = (contentPayload.modules || []).find((item) =>
-        item.module_title === "Introduction to Computers");
-      if (!moduleRow) {
-        const moduleResponse = await fetch(`/api/v1/courses/${course.id}/modules`, {
-        method: "POST",
-        credentials: "include",
-        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          title: "Introduction to Computers",
-          description: "Core lesson module",
-          learningObjectives: [String(form.get("lesson-objective") || "")],
-          position: 0,
-        }),
-        });
-        if (!moduleResponse.ok) {
-          throw new Error("Unable to create or access the module.");
-        }
-        moduleRow = (await moduleResponse.json()).module;
-      }
-      const moduleId = moduleRow.id || moduleRow.module_id;
-      const lessonResponse = await fetch(`/api/v1/modules/${moduleId}/lessons`, {
-        method: "POST",
-        credentials: "include",
-        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          title: form.get("lesson-title"),
-          objective: form.get("lesson-objective"),
-          description: "Lesson draft created in the content editor.",
-          position: 0,
-          content: {
-            en: { text: form.get("lesson-english"), exercise: form.get("lesson-exercise") },
-          },
-        }),
-      });
-      if (!lessonResponse.ok) {
-        throw new Error("Unable to save the lesson draft.");
-      }
-      const lesson = (await lessonResponse.json()).lesson;
-      const luganda = form.get("lesson-luganda");
-      if (luganda) {
-        await fetch(`/api/v1/lessons/${lesson.id}/translations`, {
-          method: "POST",
-          credentials: "include",
-          headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({
-            language: "lg",
-            status: "draft",
-            content: { text: luganda },
-          }),
-        });
-      }
-      setMessage("Draft saved to PostgreSQL.");
+      setReload((value) => value + 1);
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -488,82 +528,187 @@ export function LessonEditorPage({ currentPath }) {
     }
   }
 
+  const heading = (
+    <div className="admin-top">
+      <div>
+        <span className="eyebrow">Content editor</span>
+        <h1>
+          {lesson ? "Edit" : "Add"} <span className="text-purple">Lesson</span>
+        </h1>
+        <p data-preserve-language>
+          {course ? (lesson ? `${course.title} · ${lesson.title}` : course.title) : "Choose a course to work on."}
+        </p>
+      </div>
+      <div className="cluster">
+        <Link className="btn btn-secondary" to="/pages/admin/content-library.html">All courses</Link>
+        <Link className="btn btn-primary" to="/pages/admin/translations.html">Review and publish</Link>
+      </div>
+    </div>
+  );
+
+  if (!courseId) {
+    const courses = library.data?.courses || [];
+    return (
+      <AdminLayout currentPath={currentPath}>
+        <main className="page-main">
+          {heading}
+          <div className="content-editor">
+            <section className="card">
+              <h2>Choose a course</h2>
+              <LoadState state={library} text="No courses yet. Create one with the form." isEmpty={!courses.length} />
+              <ul className="stack">
+                {courses.map((item) => (
+                  <li key={item.id}>
+                    <Link to={`/pages/admin/lesson-editor.html?course=${item.id}`} data-preserve-language>{item.title}</Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <aside className="card card-blue">
+              <NewCourseForm onCreated={(id) => choose({ course: id })} />
+            </aside>
+          </div>
+        </main>
+      </AdminLayout>
+    );
+  }
+
   return (
     <AdminLayout currentPath={currentPath}>
       <main className="page-main">
-        <div className="admin-top">
-          <div>
-            <span className="eyebrow">Content editor</span>
-            <h1>
-              Edit <span className="text-purple">Lesson</span>
-            </h1>
-            <p>Introduction to Computers · Draft content</p>
-          </div>
-          <div className="cluster">
-            <button className="btn btn-secondary" type="button">Preview</button>
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() => document.querySelector(".editor-form")?.requestSubmit()}
-            >
-              Save draft
-            </button>
-          </div>
-        </div>
+        {heading}
+        {state.status === "loading" && <p role="status">Loading the course...</p>}
+        {state.status === "error" && <p role="alert">{state.error}</p>}
+        {state.status === "ready" && (
+          <div className="content-editor">
+            <section className="card">
+              <div className="form-field">
+                <label className="form-label" htmlFor="lesson-picker">Lesson</label>
+                <select
+                  className="form-control"
+                  id="lesson-picker"
+                  value={lesson ? lesson.id : ""}
+                  onChange={(event) => choose({ course: courseId, lesson: event.target.value })}
+                >
+                  <option value="">New lesson</option>
+                  {modules.map((module) => (
+                    <optgroup key={module.module_id} label={module.module_title}>
+                      {(module.lessons || []).map((item) => (
+                        <option key={item.id} value={item.id}>{item.title}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
 
-        <div className="content-editor">
-          <section className="card">
-            <form className="editor-form" onSubmit={saveDraft}>
-              <div className="form-field">
-                <label className="form-label" htmlFor="lesson-title">Lesson information</label>
-                <input className="form-control" id="lesson-title" name="lesson-title" defaultValue="Introduction to Computers" />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="lesson-objective">Learning objective</label>
-                <textarea className="form-control" id="lesson-objective" name="lesson-objective" defaultValue="Identify what a computer is and describe one everyday use." />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="lesson-english">English content</label>
-                <textarea className="form-control" id="lesson-english" name="lesson-english" defaultValue="A computer is a tool that receives information, works with it and gives us a useful result." />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="lesson-luganda">Luganda content</label>
-                <textarea className="form-control" id="lesson-luganda" name="lesson-luganda" placeholder="Translation pending approval" />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="lesson-exercise">Exercise</label>
-                <textarea className="form-control" id="lesson-exercise" name="lesson-exercise" defaultValue="Which part helps you type words?" />
-              </div>
-              <div className="cluster">
-                <button className="btn btn-primary" type="submit" disabled={saving}>Save draft</button>
-                <button className="btn btn-secondary" type="button">Submit for review</button>
-              </div>
-            </form>
-          </section>
+              <form className="editor-form" key={lesson ? lesson.id : "new"} onSubmit={save}>
+                {!lesson && (
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="lesson-module">Module</label>
+                    <select className="form-control" id="lesson-module" name="lesson-module" required defaultValue={modules[0]?.module_id || ""}>
+                      {modules.map((module) => (
+                        <option key={module.module_id} value={module.module_id}>{module.module_title}</option>
+                      ))}
+                    </select>
+                    {!modules.length && <p>This course has no modules yet, so lessons cannot be added.</p>}
+                  </div>
+                )}
+                <div className="form-field">
+                  <label className="form-label" htmlFor="lesson-title">Lesson title</label>
+                  <input
+                    className="form-control"
+                    id="lesson-title"
+                    name="lesson-title"
+                    required
+                    maxLength={200}
+                    defaultValue={lesson?.title || ""}
+                    placeholder="For example: Sending money safely"
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label" htmlFor="lesson-description">Short description</label>
+                  <textarea
+                    className="form-control"
+                    id="lesson-description"
+                    name="lesson-description"
+                    maxLength={2000}
+                    defaultValue={lesson?.description || ""}
+                    placeholder="One or two sentences a learner reads before opening the lesson."
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label" htmlFor="lesson-objective">Learning objective</label>
+                  <textarea
+                    className="form-control"
+                    id="lesson-objective"
+                    name="lesson-objective"
+                    maxLength={1000}
+                    defaultValue={lesson?.objective || ""}
+                    placeholder="What the learner can do at the end, for example: send mobile money to the right number and check the confirmation SMS."
+                  />
+                </div>
+                <div className="cluster">
+                  <button className="btn btn-primary" type="submit" disabled={saving || (!lesson && !modules.length)}>
+                    {lesson ? "Save lesson" : "Create lesson"}
+                  </button>
+                </div>
+              </form>
+              {message && <p role="status" className="form-status">{message}</p>}
 
-          <aside className="card card-blue">
-            <span className="eyebrow">Content status</span>
-            <div className="status-list">
-              <div className="status-item">
-                <span>Translation</span>
-                <span className="tag">Pending</span>
-              </div>
-              <div className="status-item">
-                <span>Educational review</span>
-                <span className="tag">Draft</span>
-              </div>
-              <div className="status-item">
-                <span>Content version</span>
-                <strong>v0.3</strong>
-              </div>
-              <div className="status-item">
-                <span>Publication</span>
-                <span className="tag">Unpublished</span>
-              </div>
-            </div>
-          </aside>
-        </div>
-        {message && <p role="status" className="form-status">{message}</p>}
+              {lesson && (
+                <section aria-labelledby="lesson-text-heading">
+                  <h2 id="lesson-text-heading">Lesson text</h2>
+                  {waiting ? (
+                    <div className="two-column">
+                      <LessonText language="English" content={waiting.content?.en} />
+                      <LessonText language="Luganda" content={waiting.content?.lg} />
+                    </div>
+                  ) : published ? (
+                    <p>
+                      This lesson is live.{" "}
+                      <Link to={`/pages/learner/lesson.html?id=${lesson.id}`}>Open it as a learner sees it</Link>.
+                    </p>
+                  ) : (
+                    <p>This lesson has no reviewed text yet. Instructors add text by uploading a video or writing the lesson.</p>
+                  )}
+                  <p>The lesson text is changed by the instructor who wrote it and checked again in review, so it cannot be edited here.</p>
+                </section>
+              )}
+            </section>
+
+            <aside className="card card-blue">
+              <span className="eyebrow">Content status</span>
+              {lesson ? (
+                <div className="status-list">
+                  <div className="status-item">
+                    <span>Review</span>
+                    <span className="tag">{REVIEW_STATUS[status?.version_editorial_status || status?.editorial_status] || titleCase(status?.editorial_status || lesson.status)}</span>
+                  </div>
+                  <div className="status-item">
+                    <span>English approved</span>
+                    <strong>{formatDate(status?.english_approved_at) || "Not yet"}</strong>
+                  </div>
+                  <div className="status-item">
+                    <span>Luganda approved</span>
+                    <strong>{formatDate(status?.luganda_approved_at) || "Not yet"}</strong>
+                  </div>
+                  <div className="status-item">
+                    <span>Content version</span>
+                    <strong>{status?.version ? `v${status.version}` : "None yet"}</strong>
+                  </div>
+                  <div className="status-item">
+                    <span>Learners can open it</span>
+                    <span className="tag">{published ? "Yes" : "No"}</span>
+                  </div>
+                </div>
+              ) : (
+                <p>
+                  {`${plural(lessons.length, "lesson")} in ${plural(modules.length, "module")}. A new lesson starts as a draft and is published from the review page once English and Luganda are approved.`}
+                </p>
+              )}
+            </aside>
+          </div>
+        )}
       </main>
     </AdminLayout>
   );

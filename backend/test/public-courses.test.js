@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { seedContent } from "../src/content-seed.js";
-import { createMember, testConfig, testOnBackends } from "./helpers/backend.js";
+import { createMember, signIn, testConfig, testOnBackends } from "./helpers/backend.js";
 
 testOnBackends("the public catalogue lists platform courses with their real modules and lessons", async (_t, { pool, startBackend }) => {
   const { baseUrl, db } = await startBackend(testConfig(), { queue: { enqueue() {}, resumeQueued() {} } });
@@ -39,4 +39,28 @@ testOnBackends("the public catalogue lists platform courses with their real modu
   const own = await pool.query("SELECT id FROM courses WHERE title='Our own course'");
   assert.equal((await fetch(`${baseUrl}/api/v1/public/courses/${own.rows[0].id}`)).status, 404);
   assert.equal((await fetch(`${baseUrl}/api/v1/public/courses/not-a-course`)).status, 404);
+});
+
+testOnBackends("the admin lesson editor reads a course's modules and lessons and saves lesson details", async (_t, { pool, startBackend }) => {
+  const { baseUrl, db } = await startBackend(testConfig(), { queue: { enqueue() {}, resumeQueued() {} } });
+  await seedContent(db);
+  const admin = await signIn(baseUrl, (await createMember(pool, { role: "platform_admin" })).email);
+  const course = (await pool.query("SELECT id FROM courses WHERE title='Digital Safety'")).rows[0];
+
+  const content = await (await fetch(`${baseUrl}/api/v1/courses/${course.id}/content`, { headers: admin.headers })).json();
+  assert.deepEqual(content.modules.map((module) => [module.module_title, module.lessons.length]), [
+    ["Protect your accounts", 2],
+    ["Spot scams", 3],
+  ]);
+  const lesson = content.modules[0].lessons[0];
+  assert.equal(lesson.title, "Strong passwords and PINs");
+
+  const saved = await fetch(`${baseUrl}/api/v1/lessons/${lesson.id}`, {
+    method: "PATCH",
+    headers: { ...admin.headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Strong passwords and PINs", objective: "Make a PIN nobody can guess" }),
+  });
+  assert.equal(saved.status, 200);
+  const after = await (await fetch(`${baseUrl}/api/v1/courses/${course.id}/content`, { headers: admin.headers })).json();
+  assert.equal(after.modules[0].lessons[0].objective, "Make a PIN nobody can guess");
 });

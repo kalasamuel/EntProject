@@ -226,6 +226,8 @@ export function ClassesPage({ currentPath }) {
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
+  const [courseOptions, setCourseOptions] = useState([]);
+  const [organisationId, setOrganisationId] = useState("");
   const reload = () => setVersion((current) => current + 1);
 
   useEffect(() => {
@@ -248,6 +250,16 @@ export function ClassesPage({ currentPath }) {
   }, []);
 
   const organisations = organisationsWithRole(session.memberships, ["instructor", "organisation_admin"]);
+  const chosenOrganisation = organisationId || organisations[0]?.id || "";
+
+  useEffect(() => {
+    if (!chosenOrganisation) return undefined;
+    let active = true;
+    apiRequest(`/api/v1/classes/course-options?organisationId=${encodeURIComponent(chosenOrganisation)}`)
+      .then((payload) => active && setCourseOptions(payload.courses || []))
+      .catch(() => active && setCourseOptions([]));
+    return () => { active = false; };
+  }, [chosenOrganisation]);
 
   async function createClass(event) {
     event.preventDefault();
@@ -261,6 +273,7 @@ export function ClassesPage({ currentPath }) {
         body: {
           title: form.get("title"),
           description: form.get("description"),
+          courseId: form.get("courseId"),
           organisationId: form.get("organisationId") || undefined,
         },
       });
@@ -285,7 +298,7 @@ export function ClassesPage({ currentPath }) {
             <h1>
               My <span className="text-purple">Classes</span>
             </h1>
-            <p>Create classes, invite students and share lessons with them.</p>
+            <p>Create a class for a course, invite students and follow their progress.</p>
           </div>
           <select
             className="select-control"
@@ -320,11 +333,30 @@ export function ClassesPage({ currentPath }) {
             {organisations.length > 1 && (
               <div className="form-field">
                 <label className="form-label" htmlFor="class-organisation">Organisation</label>
-                <select className="select-control" id="class-organisation" name="organisationId" required>
+                <select
+                  className="select-control"
+                  id="class-organisation"
+                  name="organisationId"
+                  required
+                  value={chosenOrganisation}
+                  onChange={(event) => setOrganisationId(event.target.value)}
+                >
                   {organisations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select>
               </div>
             )}
+            <div className="form-field">
+              <label className="form-label" htmlFor="class-course">Course</label>
+              <select className="select-control" id="class-course" name="courseId" required defaultValue="">
+                <option value="" disabled>Choose the course this class will take</option>
+                {courseOptions.map((course) => (
+                  <option key={course.id} value={course.id} data-preserve-language>
+                    {course.ownership === "platform" ? course.title : `${course.title} (your organisation)`}
+                  </option>
+                ))}
+              </select>
+              <p className="form-note">Students who join the class are enrolled in this course and see all of its published lessons.</p>
+            </div>
             {error && <p className="form-status" role="alert">{error}</p>}
             <button className="btn btn-primary" type="submit" disabled={creating}>
               {creating ? "Creating..." : "Create class"}
@@ -342,11 +374,12 @@ export function ClassesPage({ currentPath }) {
             >
               <span className="tag">{item.status === "active" ? "Active" : "Archived"}</span>
               <h2>{item.title}</h2>
+              <p data-preserve-language>{item.courseTitle || "No course chosen yet"}</p>
               <p>
                 {item.studentCount} student{item.studentCount === 1 ? "" : "s"}
                 {item.invitedCount > 0 ? `, ${item.invitedCount} invited` : ""}
               </p>
-              <p>{item.lessonCount} lesson{item.lessonCount === 1 ? "" : "s"} assigned</p>
+              <p>{item.lessonCount} lesson{item.lessonCount === 1 ? "" : "s"}</p>
               <Link className="btn btn-primary" to={`/pages/instructor/class-detail.html?id=${encodeURIComponent(item.id)}`}>
                 View details
               </Link>
@@ -398,7 +431,7 @@ export function ClassDetailPage({ currentPath }) {
   const [detail, setDetail] = useState(null);
   const [results, setResults] = useState(null);
   const [lessons, setLessons] = useState([]);
-  const [library, setLibrary] = useState([]);
+  const [courseOptions, setCourseOptions] = useState([]);
   const [inviteResults, setInviteResults] = useState([]);
   const [message, setMessage] = useState({ type: "", text: "" });
   const [version, setVersion] = useState(0);
@@ -412,13 +445,16 @@ export function ClassDetailPage({ currentPath }) {
       apiRequest(`/api/v1/classes/${encodeURIComponent(classId)}`),
       apiRequest(`/api/v1/classes/${encodeURIComponent(classId)}/results`),
       apiRequest("/api/instructor/lessons"),
-      apiRequest("/api/instructor/library").catch(() => ({ lessons: [] })),
-    ]).then(([classPayload, resultPayload, lessonPayload, libraryPayload]) => {
+    ]).then(([classPayload, resultPayload, lessonPayload]) => {
       if (!active) return;
       setDetail(classPayload.class);
       setResults(resultPayload);
       setLessons(lessonPayload.lessons || []);
-      setLibrary(libraryPayload.lessons || []);
+      if (!classPayload.class.course) {
+        apiRequest(`/api/v1/classes/course-options?organisationId=${encodeURIComponent(classPayload.class.organisationId)}`)
+          .then((payload) => active && setCourseOptions(payload.courses || []))
+          .catch(() => {});
+      }
     }).catch((requestError) => active && setMessage({ type: "error", text: requestError.message }));
     return () => { active = false; };
   }, [classId, version]);
@@ -489,9 +525,18 @@ export function ClassDetailPage({ currentPath }) {
   }
 
   const assignedIds = new Set(detail?.lessons.map((lesson) => lesson.id));
+  // Lecturer uploads in the Class lessons course can be added as extra lessons.
   const assignable = lessons.filter((lesson) =>
-    !assignedIds.has(lesson.id) && ["processing_complete", "published", "unpublished"].includes(lesson.status));
-  const assignableLibrary = library.filter((lesson) => !assignedIds.has(lesson.id));
+    !assignedIds.has(lesson.id)
+    && lesson.course_id === detail?.uploadCourseId
+    && ["processing_complete", "published", "unpublished"].includes(lesson.status));
+  const saveSettings = (lesson, change) => run(
+    () => apiRequest(`/api/v1/classes/${classId}/lessons/${lesson.id}/settings`, {
+      method: "PATCH",
+      body: { hidden: lesson.hidden, opensAt: lesson.opensAt, ...change },
+    }),
+    "Lesson settings saved.",
+  );
   const students = results?.students || [];
   const classAverage = (() => {
     const values = students.flatMap((student) => Object.values(student.scores).filter(Boolean).map((score) => score.bestPercentage));
@@ -512,6 +557,7 @@ export function ClassDetailPage({ currentPath }) {
               <div>
                 <span className="eyebrow">{detail.status === "active" ? "Active class" : "Archived class"}</span>
                 <h1>{detail.title}</h1>
+                {detail.course && <p data-preserve-language>{detail.course.title}</p>}
                 {detail.description && <p>{detail.description}</p>}
               </div>
               <div className="cluster">
@@ -582,10 +628,76 @@ export function ClassDetailPage({ currentPath }) {
 
               <div className="card card-blue" aria-labelledby="class-lessons-heading">
                 <h2 id="class-lessons-heading">Lessons</h2>
-                <div className="activity-list">
-                  {detail.lessons.map((lesson) => (
+                {!detail.course && (
+                  <form
+                    className="stack"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const courseId = new FormData(event.currentTarget).get("courseId");
+                      run(
+                        () => apiRequest(`/api/v1/classes/${classId}`, { method: "PATCH", body: { courseId } }),
+                        "Course saved. The students are now enrolled in it.",
+                      );
+                    }}
+                  >
+                    <p>This class was made before classes had a course. Choose the course it takes so its students are enrolled and can be assessed.</p>
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="class-course-choice">Course</label>
+                      <select className="select-control" id="class-course-choice" name="courseId" required defaultValue="">
+                        <option value="" disabled>Choose a course</option>
+                        {courseOptions.map((course) => (
+                          <option key={course.id} value={course.id} data-preserve-language>{course.title}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <button className="btn btn-primary" type="submit">Save course</button>
+                  </form>
+                )}
+                {detail.course && (
+                  <>
+                    <p>Students see every published lesson in this course. Hide a lesson or choose the day it opens.</p>
+                    <div className="activity-list" aria-label="Course lessons">
+                      {detail.courseLessons.map((lesson) => (
+                        <div className="activity-item" key={lesson.id} data-course-lesson>
+                          <span>
+                            <strong data-preserve-language>{lesson.title}</strong>
+                            {lesson.moduleTitle && <><br /><small data-preserve-language>{lesson.moduleTitle}</small></>}
+                          </span>
+                          <span className="tag">
+                            {lesson.hidden
+                              ? "Hidden"
+                              : lesson.opensAt && new Date(lesson.opensAt) > new Date()
+                                ? `Opens ${formatDate(lesson.opensAt)}`
+                                : "Visible to students"}
+                          </span>
+                          {detail.status === "active" && (
+                            <span className="cluster">
+                              <button className="btn btn-secondary" type="button" onClick={() => saveSettings(lesson, { hidden: !lesson.hidden })}>
+                                {lesson.hidden ? "Show" : "Hide"}
+                              </button>
+                              <input
+                                className="form-control"
+                                type="date"
+                                style={{ maxWidth: "11rem" }}
+                                aria-label={`Opening date for ${lesson.title}`}
+                                value={lesson.opensAt ? lesson.opensAt.slice(0, 10) : ""}
+                                onChange={(event) => saveSettings(lesson, { opensAt: event.target.value || null })}
+                              />
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                      {!detail.courseLessons.length && (
+                        <div className="activity-item"><span>No lessons in this course are published yet.</span></div>
+                      )}
+                    </div>
+                  </>
+                )}
+                <h3>Extra lessons</h3>
+                <div className="activity-list" aria-label="Extra lessons">
+                  {detail.extraLessons.map((lesson) => (
                     <div className="activity-item" key={lesson.id}>
-                      <span>{lesson.title}</span>
+                      <span data-preserve-language>{lesson.title}</span>
                       <span className="tag">{lesson.published ? "Visible to students" : "Not published yet"}</span>
                       <button
                         className="btn btn-secondary"
@@ -599,33 +711,24 @@ export function ClassDetailPage({ currentPath }) {
                       </button>
                     </div>
                   ))}
-                  {!detail.lessons.length && <div className="activity-item"><span>No lessons assigned yet.</span></div>}
+                  {!detail.extraLessons.length && (
+                    <div className="activity-item"><span>Lessons you upload for this class appear here.</span></div>
+                  )}
                 </div>
-                {assignable.length + assignableLibrary.length > 0 && detail.status === "active" && (
+                {assignable.length > 0 && detail.status === "active" && (
                   <div className="form-field">
-                    <label className="form-label" htmlFor="assign-lesson">Assign a lesson</label>
+                    <label className="form-label" htmlFor="assign-lesson">Add one of your lessons</label>
                     <select
                       className="select-control"
                       id="assign-lesson"
                       value=""
                       onChange={(event) => event.target.value && run(
                         () => apiRequest(`/api/v1/classes/${classId}/lessons/${event.target.value}`, { method: "PUT" }),
-                        "Lesson assigned.",
+                        "Lesson added to the class.",
                       )}
                     >
                       <option value="">Choose a lesson</option>
-                      {assignable.length > 0 && (
-                        <optgroup label="Your lessons">
-                          {assignable.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
-                        </optgroup>
-                      )}
-                      {assignableLibrary.length > 0 && (
-                        <optgroup label="Platform library">
-                          {assignableLibrary.map((lesson) => (
-                            <option key={lesson.id} value={lesson.id}>{lesson.courseTitle ? `${lesson.courseTitle}: ${lesson.title}` : lesson.title}</option>
-                          ))}
-                        </optgroup>
-                      )}
+                      {assignable.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
                     </select>
                   </div>
                 )}

@@ -11,7 +11,7 @@ import {
 
 // One pass through the roles: a platform admin publishes a seeded lesson, an
 // organisation signs up and invites an instructor, the instructor makes a class
-// and assigns the lesson, and a student opens it and takes its quiz.
+// for its course, and a student opens the lesson and takes its quiz.
 
 const LESSON = "Strong passwords and PINs";
 
@@ -70,17 +70,19 @@ test("platform admin, organisation, instructor and student complete the lesson w
 
   const instructor = await newPage();
   let studentInvite;
-  await test.step("the instructor joins, makes a class and assigns the platform lesson", async () => {
+  await test.step("the instructor joins and makes a class for the course", async () => {
     await acceptAndSignIn(instructor, instructorInvite, people.instructor);
     await expect(instructor).toHaveURL(/\/pages\/instructor\/dashboard\.html$/);
 
-    studentInvite = await createClassWithStudent(instructor, { title: "Evening group", studentEmail: people.student.email });
+    studentInvite = await createClassWithStudent(instructor, {
+      title: "Evening group",
+      course: "Digital Safety",
+      studentEmail: people.student.email,
+    });
 
-    const picker = instructor.getByLabel("Assign a lesson");
-    const option = picker.locator("optgroup[label='Platform library'] option", { hasText: LESSON });
-    await expect(option).toHaveText(`Digital Safety: ${LESSON}`);
-    await picker.selectOption({ label: `Digital Safety: ${LESSON}` });
-    await expect(instructor.getByText("Lesson assigned.")).toBeVisible();
+    const courseLessons = instructor.getByLabel("Course lessons");
+    const row = courseLessons.locator("[data-course-lesson]").filter({ hasText: LESSON });
+    await expect(row).toContainText("Visible to students");
   });
 
   const student = await newPage();

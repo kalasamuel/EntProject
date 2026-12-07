@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { seedContent } from "../src/content-seed.js";
-import { createMember, signIn, testConfig, testOnBackends } from "./helpers/backend.js";
+import { createMember, signIn, testConfig, testOnBackends, lessonCourseId } from "./helpers/backend.js";
 import { processedLesson, publishThroughReview } from "./helpers/lessons.js";
 
 function call(baseUrl, method, path, headers, body) {
@@ -87,12 +87,14 @@ testOnBackends("instructors see one student's scores and organisation members sh
   const learner = await signIn(baseUrl, student.email);
 
   const lessonId = await processedLesson({ db, pool, config, organisationId: orgId });
-  const unattempted = await processedLesson({ db, pool, config, organisationId: orgId });
-  const classId = (await (await call(baseUrl, "POST", "/api/v1/classes", teacher.headers, { title: "Group A" })).json()).class.id;
+  const { rows: [{ module_id: moduleId }] } = await pool.query("SELECT module_id FROM lessons WHERE id=$1", [lessonId]);
+  const unattempted = await processedLesson({ db, pool, config, organisationId: orgId, moduleId });
+  const classId = (await (await call(baseUrl, "POST", "/api/v1/classes", teacher.headers, { title: "Group A", courseId: await lessonCourseId(pool, lessonId) })).json()).class.id;
   await call(baseUrl, "POST", `/api/v1/classes/${classId}/students`, teacher.headers, { email: student.email });
   await call(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`, teacher.headers);
   await call(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${unattempted}`, teacher.headers);
   await publishThroughReview({ pool, baseUrl, organisationId: orgId, instructorHeaders: teacher.headers, lessonId });
+  await publishThroughReview({ pool, baseUrl, organisationId: orgId, instructorHeaders: teacher.headers, lessonId: unattempted });
   await call(baseUrl, "POST", `/api/learner/lessons/${lessonId}/quiz-attempts`, learner.headers, { answers: [0] });
 
   const detail = await get(baseUrl, `/api/v1/classes/${classId}/students/${student.userId}`, teacher);

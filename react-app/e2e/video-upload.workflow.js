@@ -49,7 +49,11 @@ test("an uploaded video becomes a reviewed bilingual lesson that students can wa
   await test.step("the instructor joins and makes a class", async () => {
     await acceptAndSignIn(instructor, instructorInvite, people.instructor);
     await expect(instructor).toHaveURL(/\/pages\/instructor\/dashboard\.html$/);
-    studentInvite = await createClassWithStudent(instructor, { title: "Saturday group", studentEmail: people.student.email });
+    studentInvite = await createClassWithStudent(instructor, {
+      title: "Saturday group",
+      course: "Digital Safety",
+      studentEmail: people.student.email,
+    });
   });
 
   let lesson;
@@ -57,8 +61,8 @@ test("an uploaded video becomes a reviewed bilingual lesson that students can wa
     await instructor.goto("/pages/instructor/classes.html");
     const upload = instructor.locator("form").filter({ has: instructor.locator("#instructor-lesson-video") });
     await upload.getByLabel("Lesson title").fill(TITLE);
-    await upload.getByLabel("Module").selectOption({ index: 1 });
     await upload.getByLabel("Class (optional)").selectOption({ label: "Saturday group" });
+    await upload.getByLabel("Module").selectOption({ index: 1 });
     await upload.getByLabel("What is this video about? (optional)").fill("How to tell a real mobile money SMS from a fake one.");
     await instructor.locator("#instructor-lesson-video").setInputFiles(video("mobile-money.webm"));
     await upload.getByRole("button", { name: "Upload and create lesson" }).click();

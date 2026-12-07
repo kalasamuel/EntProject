@@ -135,3 +135,11 @@ export async function createCourseModule(pool, { organisationId = null } = {}) {
   );
   return { courseId: course.rows[0].id, moduleId: module.rows[0].id };
 }
+
+export async function lessonCourseId(pool, lessonId) {
+  const result = await pool.query(
+    "SELECT m.course_id FROM lessons l JOIN modules m ON m.id=l.module_id WHERE l.id=$1",
+    [lessonId],
+  );
+  return result.rows[0]?.course_id;
+}

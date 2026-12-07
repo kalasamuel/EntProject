@@ -1,8 +1,9 @@
 import { canTeachLesson } from "./class-lessons.js";
 
 // A learner reaches a published lesson through their organisation: an active
-// class it is assigned to, or an active enrolment in its course. Platform
-// course lessons are reached the same way, never just by signing in.
+// class (its course, unless the lecturer hid the lesson or it opens later, or
+// an extra lesson added to the class), or an active enrolment in its course.
+// Platform course lessons are reached the same way, never just by signing in.
 export async function canOpenLesson(pool, session, lesson) {
   if (canTeachLesson(session, lesson)) return true;
   const viaClass = await pool.query(`
@@ -10,7 +11,14 @@ export async function canOpenLesson(pool, session, lesson) {
     JOIN classes c ON c.id=cl.class_id AND c.status='active'
     JOIN class_members m ON m.class_id=c.id AND m.status='active'
     WHERE cl.lesson_id=$1 AND m.learner_id=$2
-    LIMIT 1
+    UNION ALL
+    SELECT 1 FROM lessons l
+    JOIN modules mo ON mo.id=l.module_id
+    JOIN classes c ON c.course_id=mo.course_id AND c.status='active'
+    JOIN class_members m ON m.class_id=c.id AND m.status='active'
+    LEFT JOIN class_lesson_settings s ON s.class_id=c.id AND s.lesson_id=l.id
+    WHERE l.id=$1 AND m.learner_id=$2
+      AND s.hidden IS NOT TRUE AND (s.opens_at IS NULL OR s.opens_at <= now())
   `, [lesson.id, session.user_id]);
   if (viaClass.rows.length) return true;
 
@@ -37,7 +45,7 @@ export async function canOpenLesson(pool, session, lesson) {
       ON cc.cohort_id=e.cohort_id AND cc.course_id=$2
     LEFT JOIN programme_courses pc
       ON pc.programme_id=e.programme_id AND pc.course_id=$2
-    WHERE e.learner_id=$1 AND ${organisationFilter} AND e.status='active'
+    WHERE e.learner_id=$1 AND ${organisationFilter} AND e.status='active' AND e.source<>'class'
       AND (e.course_id=$2 OR cc.course_id IS NOT NULL OR pc.course_id IS NOT NULL)
     LIMIT 1
   `, [session.user_id, row.id, ...organisationParam]);

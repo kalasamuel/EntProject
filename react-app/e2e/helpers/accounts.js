@@ -63,11 +63,14 @@ export async function signUpOrganisation(page, { name, type, admin, instructorEm
   return link.inputValue();
 }
 
-// Creates a class on the instructor's classes page, opens it and adds one
-// student by email. Returns the student's invitation link.
-export async function createClassWithStudent(page, { title, studentEmail }) {
+// Creates a class for a course on the instructor's classes page, opens it and
+// adds one student by email. Returns the student's invitation link.
+export async function createClassWithStudent(page, { title, course, studentEmail }) {
   await page.goto("/pages/instructor/classes.html");
   await page.getByLabel("Class name").fill(title);
+  const courseSelect = page.getByLabel("Course", { exact: true });
+  await expect(courseSelect.locator("option", { hasText: course }).first()).toBeAttached();
+  await courseSelect.selectOption({ label: course });
   await page.getByRole("button", { name: "Create class" }).click();
   const card = page.locator("[data-class-card]").filter({ hasText: title });
   await card.getByRole("link", { name: "View details" }).click();

@@ -714,5 +714,26 @@ export const phraseBook = {
         "Approved, ready to publish": "Likkiriziddwa, lyetegefu okufulumizibwa",
         "No courses yet. Create the first one.": "Tewannabaawo musomo. Kola ogusooka.",
         "No courses yet. Create one with the form.": "Tewannabaawo musomo. Kola gumu ng’okozesa foomu.",
-        "This course has no modules yet, so lessons cannot be added.": "Omusomo guno tegunnaba kuba na bitundu, n’olwekyo amasomo tegasobola kugattibwako."
+        "This course has no modules yet, so lessons cannot be added.": "Omusomo guno tegunnaba kuba na bitundu, n’olwekyo amasomo tegasobola kugattibwako.",
+        // Class course text. First drafts: a native Luganda speaker must review them.
+        "Choose the course this class will take": "Londa omusomo ekibiina kino kye kinaasoma",
+        "Students who join the class are enrolled in this course and see all of its published lessons.": "Abayizi abeegatta ku kibiina bawandiikibwa mu musomo guno era balaba amasomo gaagwo gonna agafulumiziddwa.",
+        "No course chosen yet": "Omusomo tegunnalondebwa",
+        "Hidden": "Kikwekeddwa",
+        "Show": "Laga",
+        "Hide": "Kweka",
+        "Extra lessons": "Amasomo ag’enjawulo",
+        "Lessons you upload for this class appear here.": "Amasomo g’oteeka ku kibiina kino galabikira wano.",
+        "Add one of your lessons": "Gattako erimu ku masomo go",
+        "Save course": "Tereka omusomo",
+        "This class was made before classes had a course. Choose the course it takes so its students are enrolled and can be assessed.": "Ekibiina kino kyakolebwa ng’ebibiina tebinnaba kuba na musomo. Londa omusomo gwe kisoma abayizi baakyo basobole okuwandiikibwa n’okukeberebwa.",
+        "Students see every published lesson in this course. Hide a lesson or choose the day it opens.": "Abayizi balaba buli ssomo erifulumiziddwa mu musomo guno. Kweka essomo oba londa olunaku lwe liggulibwawo.",
+        "Lesson settings saved.": "Enteekateeka z’essomo ziterekeddwa.",
+        "Course saved. The students are now enrolled in it.": "Omusomo guterekeddwa. Abayizi kati bawandiikiddwa mu gwo.",
+        "No lessons in this course are published yet.": "Tewali ssomo mu musomo guno lifulumiziddwa.",
+        "Lesson added to the class.": "Essomo ligattiddwa ku kibiina.",
+        "Create a class for a course, invite students and follow their progress.": "Kola ekibiina eky’omusomo, yita abayizi era ogoberere enkulaakulana yaabwe.",
+        "Visible to students": "Abayizi basobola okulaba",
+        "Course lessons": "Amasomo g’omusomo",
+        "Remove": "Ggyawo"
 };

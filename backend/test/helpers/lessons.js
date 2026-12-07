@@ -31,8 +31,9 @@ export async function processedLesson({
   organisationId,
   createdBy,
   targetLanguages = ["lg"],
+  moduleId: existingModuleId = null,
 }) {
-  const { moduleId } = await createCourseModule(pool, { organisationId });
+  const moduleId = existingModuleId || (await createCourseModule(pool, { organisationId })).moduleId;
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const videoPath = path.join(config.uploadsDir, `${crypto.randomUUID()}.webm`);
   fs.writeFileSync(videoPath, new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]));

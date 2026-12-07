@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createCourseModule, createMember, signIn, testConfig, testOnBackends } from "./helpers/backend.js";
+import { createCourseModule, createMember, signIn, testConfig, testOnBackends, lessonCourseId } from "./helpers/backend.js";
 import { textLesson } from "./helpers/lessons.js";
 
 function call(baseUrl, session, method, path, body) {
@@ -47,7 +47,7 @@ testOnBackends("learners open platform lessons only through their organisation",
     assert.equal(await open(member), 404, "signing in alone does not open a platform lesson");
   }
 
-  const classId = (await (await call(baseUrl, teacher, "POST", "/api/v1/classes", { title: "Group A" })).json()).class.id;
+  const classId = (await (await call(baseUrl, teacher, "POST", "/api/v1/classes", { title: "Group A", courseId })).json()).class.id;
   await call(baseUrl, teacher, "POST", `/api/v1/classes/${classId}/students`, { email: inClass.email });
   await call(baseUrl, teacher, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`);
   assert.equal(await open(inClass), 200, "the class gives access");
@@ -95,7 +95,7 @@ testOnBackends("a course is complete only when every published lesson in it is c
   const student = await createMember(pool, { role: "learner", organisationId: instructor.organisationId });
   const teacher = await signIn(baseUrl, instructor.email);
   const learner = await signIn(baseUrl, student.email);
-  const classId = (await (await call(baseUrl, teacher, "POST", "/api/v1/classes", { title: "Group A" })).json()).class.id;
+  const classId = (await (await call(baseUrl, teacher, "POST", "/api/v1/classes", { title: "Group A", courseId: await lessonCourseId(pool, first.lessonId) })).json()).class.id;
   await call(baseUrl, teacher, "POST", `/api/v1/classes/${classId}/students`, { email: student.email });
   for (const lessonId of [first.lessonId, second.id]) {
     await call(baseUrl, teacher, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`);

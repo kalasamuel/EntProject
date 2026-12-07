@@ -4,6 +4,7 @@ import path from "node:path";
 import express from "express";
 import multer from "multer";
 import { insertDraftAssessment } from "./assessment-store.js";
+import { canAssessLearner, classLessonIdsSql } from "./class-enrolment.js";
 import { validateLessonContent } from "./lesson-content.js";
 import { SUNBIRD_TARGET_LANGUAGES } from "./providers/sunbird-translate.js";
 import { createPlans } from "./plans.js";
@@ -890,7 +891,7 @@ export function createApp({
           `, [organisationId]),
           db.pool.query(`
             SELECT cm.learner_id,c.title,
-                   (SELECT count(*) FROM class_lessons cl WHERE cl.class_id=c.id) AS lesson_count
+                   (SELECT count(*) FROM (${classLessonIdsSql("c")}) taught) AS lesson_count
             FROM class_members cm
             JOIN classes c ON c.id=cm.class_id
             WHERE c.organisation_id=$1 AND c.status='active' AND cm.status='active'
@@ -900,8 +901,8 @@ export function createApp({
             SELECT cm.learner_id,count(DISTINCT a.lesson_id) AS attempted
             FROM class_members cm
             JOIN classes c ON c.id=cm.class_id
-            JOIN class_lessons cl ON cl.class_id=c.id
-            JOIN lesson_quiz_attempts a ON a.lesson_id=cl.lesson_id AND a.learner_id=cm.learner_id
+            JOIN lesson_quiz_attempts a ON a.learner_id=cm.learner_id
+              AND a.lesson_id IN (${classLessonIdsSql("c")})
             WHERE c.organisation_id=$1 AND c.status='active' AND cm.status='active'
             GROUP BY cm.learner_id
           `, [organisationId]),
@@ -3800,27 +3801,13 @@ export function createApp({
           response.status(404).json({ error:"Practical submission not found." });
           return;
         }
-        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin) {
-          const authorised = await db.pool.query(`
-            SELECT 1 FROM organisation_memberships om
-            JOIN roles r ON r.id=om.role_id
-            LEFT JOIN cohort_instructors ci ON ci.user_id=om.user_id
-            LEFT JOIN cohorts ch ON ch.id=ci.cohort_id
-            LEFT JOIN enrolments e ON e.cohort_id=ch.id AND e.learner_id=$3
-            WHERE om.user_id=$1
-              AND om.organisation_id=$2
-              AND om.status='active'
-              AND (
-                r.name='organisation_admin'
-                OR r.name='instructor' AND e.status='active'
-              )
-            LIMIT 1
-          `, [session.user_id,submission.rows[0].organisation_id,submission.rows[0].learner_id]);
-          if (!authorised.rows.length) {
-            response.status(403).json({ error:"Practical submission is outside the reviewer authority." });
-            return;
-          }
+        const reviewable = await canAssessLearner(db.pool, session, submission.rows[0].learner_id, {
+          courseId: submission.rows[0].course_id,
+          organisationId: submission.rows[0].organisation_id,
+        });
+        if (!reviewable) {
+          response.status(403).json({ error:"Practical submission is outside the reviewer authority." });
+          return;
         }
         const score = Number(request.body?.score);
         if (!Number.isFinite(score) || score<0 || score>100) {
@@ -4243,24 +4230,9 @@ export function createApp({
           [competency.rows[0].framework_id],
         );
         const organisationId = framework.rows[0]?.organisation_id;
-        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin) {
-          if (!organisationId || !session.memberships.some((membership) =>
-            membership.organisation_id === organisationId
-            && ["instructor","organisation_admin"].includes(membership.role))) {
-            response.status(403).json({ error:"Competency evidence is outside the assessor authority." });
-            return;
-          }
-          const learner = await db.pool.query(`
-            SELECT 1 FROM enrolments
-            WHERE learner_id=$1 AND organisation_id=$2
-              AND status='active'
-            LIMIT 1
-          `, [request.params.learnerId,organisationId]);
-          if (!learner.rows.length) {
-            response.status(403).json({ error:"Learner is not enrolled in the competency organisation." });
-            return;
-          }
+        if (!await canAssessLearner(db.pool, session, request.params.learnerId, { organisationId })) {
+          response.status(403).json({ error:"Only the learner's lecturers or organisation admin can record this skill." });
+          return;
         }
         const status = ["demonstrated","partially_demonstrated","not_demonstrated"].includes(request.body?.status)
           ? request.body.status

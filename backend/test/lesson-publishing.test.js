@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createCourseModule, createMember, signIn, testConfig, testOnBackends } from "./helpers/backend.js";
+import { createCourseModule, createMember, signIn, testConfig, testOnBackends, lessonCourseId } from "./helpers/backend.js";
 import { bilingualLesson, processedLesson, textLesson } from "./helpers/lessons.js";
 
 testOnBackends("instructors submit edited lessons for review and organisation admins publish them", async (_t, { pool, startBackend }) => {
@@ -149,7 +149,9 @@ testOnBackends("platform lessons are reviewed by platform admins and then assign
   assert.equal(waiting.courseTitle, "Test course");
   assert.equal(waiting.content.lg.title, "lg:Safe browsing");
 
-  const classId = (await (await call(teacher, "POST", "/api/v1/classes", { title: "Group P" })).json()).class.id;
+  const courseId = await lessonCourseId(pool, lesson.id);
+  await pool.query("UPDATE courses SET status='published' WHERE id=$1", [courseId]);
+  const classId = (await (await call(teacher, "POST", "/api/v1/classes", { title: "Group P", courseId })).json()).class.id;
   await call(teacher, "POST", `/api/v1/classes/${classId}/students`, { email: student.email });
   assert.deepEqual(await library(), []);
   assert.equal((await call(teacher, "PUT", `/api/v1/classes/${classId}/lessons/${lesson.id}`)).status, 404);

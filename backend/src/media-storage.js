@@ -227,6 +227,9 @@ function createAzureMediaStorage(config, {
 export function createMediaStorage(config, options) {
   const provider = config.mediaStorageProvider || (config.nodeEnv === "production" ? "azure" : "local");
   if (provider === "azure") return createAzureMediaStorage(config, options);
-  if (provider === "local" && config.nodeEnv !== "production") return createLocalMediaStorage(config);
+  // Demo hosting without Azure can opt in to local files, which a restart may lose.
+  if (provider === "local" && (config.nodeEnv !== "production" || config.allowLocalMediaInProduction === true)) {
+    return createLocalMediaStorage(config);
+  }
   throw new Error("Production media storage must use the configured private Azure Blob provider.");
 }

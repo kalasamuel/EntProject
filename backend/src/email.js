@@ -2,8 +2,8 @@ import nodemailer from "nodemailer";
 
 export function createEmailDelivery(config, { logger = console } = {}) {
   const mode = config.emailDeliveryMode || "local";
-  if (!["local", "smtp"].includes(mode)) {
-    throw new Error("EMAIL_DELIVERY_MODE must be 'local' or 'smtp'.");
+  if (!["local", "smtp", "brevo"].includes(mode)) {
+    throw new Error("EMAIL_DELIVERY_MODE must be 'local', 'smtp' or 'brevo'.");
   }
 
   if (mode === "local") {
@@ -18,14 +18,12 @@ export function createEmailDelivery(config, { logger = console } = {}) {
     };
   }
 
+  if (mode === "brevo") return createBrevoDelivery(config);
+
   if (!config.smtpHost || !config.smtpUser || !config.smtpPass) {
     throw new Error("SMTP_EMAIL_HOST, SMTP_EMAIL_USER, and SMTP_EMAIL_PASS are required in smtp mode.");
   }
-  if (config.nodeEnv === "production"
-    && (!config.emailFrom || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(config.emailFrom)
-      || config.emailFrom.endsWith("@localhost"))) {
-    throw new Error("A valid production EMAIL_FROM address is required for SMTP delivery.");
-  }
+  assertSender(config);
 
   const transporter = nodemailer.createTransport({
     host: config.smtpHost,
@@ -47,3 +45,39 @@ export function createEmailDelivery(config, { logger = console } = {}) {
     },
   };
 }
+
+function assertSender(config) {
+  if (config.nodeEnv === "production"
+    && (!config.emailFrom || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(config.emailFrom)
+      || config.emailFrom.endsWith("@localhost"))) {
+    throw new Error("A valid production EMAIL_FROM address is required for email delivery.");
+  }
+}
+
+// Brevo's HTTP API, for hosts that block outgoing SMTP ports.
+function createBrevoDelivery(config, fetchImpl = (...args) => globalThis.fetch(...args)) {
+  if (!config.brevoApiKey) {
+    throw new Error("BREVO_API_KEY is required in brevo mode.");
+  }
+  assertSender(config);
+  return {
+    async send({ to, subject, text }) {
+      const response = await fetchImpl("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: { "api-key": config.brevoApiKey, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          sender: { email: config.emailFrom, name: config.emailFromName || "EdTech" },
+          to: [{ email: to }],
+          subject,
+          textContent: text,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`Brevo email delivery failed with status ${response.status}.`);
+      }
+      return { accepted: true, mode: "brevo" };
+    },
+  };
+}
+
+export { createBrevoDelivery };

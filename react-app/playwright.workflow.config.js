@@ -38,6 +38,7 @@ export default defineConfig({
         DATABASE_URL: "",
         FRONTEND_ORIGIN: "http://127.0.0.1:5173",
         EMAIL_DELIVERY_MODE: "local",
+        BILLING_MODE: "manual",
         PLATFORM_BOOTSTRAP_TOKEN: process.env.WORKFLOW_BOOTSTRAP_TOKEN,
       },
     },

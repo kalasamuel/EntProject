@@ -184,6 +184,30 @@ test("platform admin, organisation, instructor and student complete the lesson w
     await expect(certificate).toContainText("Valid");
   });
 
+  await test.step("the organisation asks for the Small plan and the platform admin records the payment", async () => {
+    await orgAdmin.goto("/pages/organisation/settings.html");
+    const plan = orgAdmin.locator("section").filter({ has: orgAdmin.getByRole("heading", { name: "Plan and usage" }) });
+    await plan.getByRole("radio", { name: /^Small/ }).check();
+    await plan.getByRole("button", { name: "Change plan" }).click();
+    await expect(plan.getByRole("status")).toHaveText("The Small plan starts once it is paid for.");
+    await expect(plan.locator("[data-plan-status]")).toContainText("Waiting for payment");
+
+    await admin.goto("/pages/admin/subscriptions.html");
+    await expect(admin.locator("[data-subscription-row]").filter({ hasText: "Mukono Youth Centre" })).toContainText("Waiting for payment");
+    const form = admin.getByRole("form", { name: "Record a payment" });
+    await form.getByLabel("Organisation").selectOption({ label: "Mukono Youth Centre" });
+    await form.getByLabel("Plan").selectOption({ label: "Small (UGX 1,000,000 a year)" });
+    await expect(form.getByLabel("Amount paid (UGX)")).toHaveValue("1000000");
+    await form.getByLabel("Receipt or transaction number").fill("MM-2026-0042");
+    await form.getByRole("button", { name: "Record payment" }).click();
+    await expect(form.getByRole("status")).toContainText("Mukono Youth Centre is on the Small plan until");
+    await expect(admin.locator("[data-subscription-row]").filter({ hasText: "Mukono Youth Centre" })).toContainText("UGX 1,000,000, Mobile money");
+
+    await orgAdmin.reload();
+    await expect(plan.locator("[data-plan-status]")).toContainText("Active");
+    await expect(plan.locator("[data-plan-status]")).toContainText("Paid until");
+  });
+
   await test.step("the dashboards count the real organisation, learner and lessons", async () => {
     await orgAdmin.goto("/pages/organisation/dashboard.html");
     await expect(orgAdmin.getByText("Mukono Youth Centre")).toBeVisible();

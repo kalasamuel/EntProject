@@ -7,6 +7,7 @@ import organisationStyles from "../styles/legacy/pages/organisation.css?inline";
 import CopyLinkField from "../components/CopyLinkField.jsx";
 import { apiRequest, formatDate, useApi } from "../lib/api.js";
 import { PlanChoices } from "./AuthPages.jsx";
+import { PAYMENT_NOTE, subscriptionStatusLabel } from "../lib/subscription.js";
 import LessonReview from "../components/LessonReview.jsx";
 
 function OrganisationLayout({ currentPath, children }) {
@@ -1040,23 +1041,43 @@ function PlanAndUsage({ organisationId }) {
         method: "PUT",
         body: { planId: choice },
       });
-      setSubscription(payload.subscription);
+      const next = payload.subscription;
+      setSubscription(next);
       setUsage(payload.usage);
-      setMessage({ type: "status", text: `You are now on the ${payload.subscription.plan.name} plan.` });
+      const chosen = plans.find((plan) => plan.id === choice)?.name || "";
+      let text = `You are now on the ${next.plan.name} plan.`;
+      if (next.requestedPlan) text = `You asked for the ${chosen} plan. It starts once it is paid for.`;
+      else if (next.status === "pending_payment") text = `The ${chosen} plan starts once it is paid for.`;
+      setMessage({ type: "status", text });
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     }
   }
 
-  const limits = subscription?.plan.limits || {};
+  const limits = (subscription?.effectivePlan || subscription?.plan)?.limits || {};
+  const onFreeLimits = subscription && subscription.effectivePlan && subscription.effectivePlan.id !== subscription.plan.id;
   return (
     <section className="card settings-card card-blue" aria-labelledby="plan-heading">
       <h2 id="plan-heading">Plan and usage</h2>
       {subscription ? (
-        <p>
-          Current plan: <strong>{subscription.plan.name}</strong>{" "}
-          <span className="tag">{subscription.plan.priceLabel}</span>
-        </p>
+        <>
+          <p>
+            Current plan: <strong>{subscription.plan.name}</strong>{" "}
+            <span className="tag">{subscription.plan.priceLabel}</span>
+          </p>
+          <p data-plan-status>
+            Status: <strong>{subscriptionStatusLabel(subscription)}</strong>
+            {subscription.status === "active" && subscription.kind !== "demo" && subscription.currentPeriodEnd && (
+              <> · Paid until {formatDate(subscription.currentPeriodEnd)}</>
+            )}
+          </p>
+          {onFreeLimits && (
+            <p><small>Your organisation uses the {subscription.effectivePlan.name} limits until the {subscription.plan.name} plan is paid for.</small></p>
+          )}
+          {subscription.requestedPlan && (
+            <p><small>You asked to move to the {subscription.requestedPlan.name} plan. It starts once it is paid for.</small></p>
+          )}
+        </>
       ) : (
         <p>No plan selected yet.</p>
       )}
@@ -1075,7 +1096,7 @@ function PlanAndUsage({ organisationId }) {
       {plans.length > 0 && (
         <form onSubmit={changePlan}>
           <PlanChoices plans={plans} value={choice} onChange={setChoice} name="settingsPlan" />
-          <p><small>Payments are not enabled yet. Changing plan updates your limits straight away.</small></p>
+          <p><small>{PAYMENT_NOTE} Moving to the Free trial is immediate.</small></p>
           <button className="btn btn-secondary" type="submit" disabled={!choice || choice === subscription?.plan.id}>
             Change plan
           </button>

@@ -30,6 +30,12 @@
       "title": "Certificate Registry - EdTech"
     },
     {
+      "page": "pages/admin/subscriptions.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--admin--subscriptions.png",
+      "title": "Subscriptions - EdTech"
+    },
+    {
       "page": "pages/admin/content-library.html",
       "viewport": "desktop",
       "screenshot": "desktop/pages--admin--content-library.png",
@@ -246,6 +252,12 @@
       "title": "Certificate Registry - EdTech"
     },
     {
+      "page": "pages/admin/subscriptions.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--admin--subscriptions.png",
+      "title": "Subscriptions - EdTech"
+    },
+    {
       "page": "pages/admin/content-library.html",
       "viewport": "tablet",
       "screenshot": "tablet/pages--admin--content-library.png",
@@ -460,6 +472,12 @@
       "viewport": "mobile",
       "screenshot": "mobile/pages--admin--certificates.png",
       "title": "Certificate Registry - EdTech"
+    },
+    {
+      "page": "pages/admin/subscriptions.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--admin--subscriptions.png",
+      "title": "Subscriptions - EdTech"
     },
     {
       "page": "pages/admin/content-library.html",

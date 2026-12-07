@@ -100,7 +100,7 @@ test("capture all pages at the baseline viewports", async ({ browser }) => {
 
   for (const viewport of manifest.viewports) {
     const captures = manifest.captures.filter((capture) => capture.viewport === viewport.name);
-    expect(captures, `${viewport.name} baseline inventory`).toHaveLength(36);
+    expect(captures, `${viewport.name} baseline inventory`).toHaveLength(37);
 
     for (const capture of captures) {
       const page = await pageFor(roleFor(capture.page));

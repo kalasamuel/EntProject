@@ -45,6 +45,7 @@ const adminLinks = [
   ["Courses", "/pages/admin/content-library.html"],
   ["Translations", "/pages/admin/translations.html"],
   ["Certificates", "/pages/admin/certificates.html"],
+  ["Subscriptions", "/pages/admin/subscriptions.html"],
 ];
 
 function SiteLogo({ landing = false }) {

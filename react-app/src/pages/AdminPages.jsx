@@ -5,6 +5,7 @@ import PageFontLoader from "../components/PageFontLoader.jsx";
 import { AdminHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent, useLanguage } from "../context/LanguageContext.jsx";
 import { ROLE_LABELS, apiRequest, formatDate, useApi } from "../lib/api.js";
+import { isPaidPlan, subscriptionStatusLabel } from "../lib/subscription.js";
 import adminStyles from "../styles/legacy/pages/admin.css?inline";
 
 function AdminLayout({ currentPath, children }) {
@@ -222,6 +223,7 @@ export function OrganisationsPage({ currentPath }) {
                 <tr>
                   <th>Organisation</th>
                   <th>Type</th>
+                  <th>Plan</th>
                   <th>Learners</th>
                   <th>Instructors</th>
                   <th>Programmes</th>
@@ -235,6 +237,7 @@ export function OrganisationsPage({ currentPath }) {
                   <tr key={row.id} data-admin-row>
                     <td data-preserve-language>{row.name}</td>
                     <td>{ORGANISATION_TYPES[row.type] || titleCase(row.type)}</td>
+                    <td>{row.planName || "None"}</td>
                     <td>{row.learnerCount}</td>
                     <td>{row.instructorCount}</td>
                     <td>{row.programmeCount}</td>
@@ -873,6 +876,242 @@ export function CertificatesPage({ currentPath }) {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </main>
+    </AdminLayout>
+  );
+}
+
+const PAYMENT_METHODS = {
+  mobile_money: "Mobile money",
+  bank_transfer: "Bank transfer",
+  cash: "Cash",
+  other: "Other",
+};
+
+function formatShillings(amount) {
+  return `UGX ${Number(amount || 0).toLocaleString("en-GB")}`;
+}
+
+function RecordPaymentForm({ organisations, plans, onSaved }) {
+  const paidPlans = plans.filter(isPaidPlan);
+  const [organisationId, setOrganisationId] = useState("");
+  const [planId, setPlanId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("mobile_money");
+  const [reference, setReference] = useState("");
+  const [periodEnd, setPeriodEnd] = useState("");
+  const [message, setMessage] = useState({ type: "", text: "" });
+
+  function choosePlan(value) {
+    setPlanId(value);
+    const plan = plans.find((item) => item.id === value);
+    if (plan?.annualPriceUgx) setAmount(String(plan.annualPriceUgx));
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    setMessage({ type: "", text: "" });
+    try {
+      const payload = await apiRequest(`/api/v1/admin/organisations/${organisationId}/payments`, {
+        method: "POST",
+        body: {
+          planId,
+          amountUgx: Number(amount),
+          method,
+          reference,
+          ...(periodEnd ? { periodEnd: `${periodEnd}T23:59:59Z` } : {}),
+        },
+      });
+      const name = organisations.find((item) => item.organisationId === organisationId)?.organisationName || "";
+      setMessage({
+        type: "status",
+        text: `Payment recorded. ${name} is on the ${payload.subscription.plan.name} plan until ${formatDate(payload.subscription.currentPeriodEnd)}.`,
+      });
+      setReference("");
+      setPeriodEnd("");
+      onSaved();
+    } catch (requestError) {
+      setMessage({ type: "error", text: requestError.message });
+    }
+  }
+
+  return (
+    <form className="editor-form" aria-label="Record a payment" onSubmit={save}>
+      <h2>Record a payment</h2>
+      <p>Use this once the money has arrived. The plan starts straight away and lasts one year unless you set a date.</p>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-organisation">Organisation</label>
+        <select className="form-control" id="payment-organisation" value={organisationId} onChange={(event) => setOrganisationId(event.target.value)} required>
+          <option value="">Choose an organisation</option>
+          {organisations.map((row) => <option key={row.organisationId} value={row.organisationId}>{row.organisationName}</option>)}
+        </select>
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-plan">Plan</label>
+        <select className="form-control" id="payment-plan" value={planId} onChange={(event) => choosePlan(event.target.value)} required>
+          <option value="">Choose a plan</option>
+          {paidPlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} ({plan.priceLabel})</option>)}
+        </select>
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-amount">Amount paid (UGX)</label>
+        <input className="form-control" id="payment-amount" type="number" min="0" step="1" value={amount} onChange={(event) => setAmount(event.target.value)} required />
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-method">How they paid</label>
+        <select className="form-control" id="payment-method" value={method} onChange={(event) => setMethod(event.target.value)}>
+          {Object.entries(PAYMENT_METHODS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-reference">Receipt or transaction number</label>
+        <input className="form-control" id="payment-reference" maxLength={200} value={reference} onChange={(event) => setReference(event.target.value)} />
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-period-end">Paid until (optional)</label>
+        <input className="form-control" id="payment-period-end" type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
+      </div>
+      <button className="btn btn-primary" type="submit">Record payment</button>
+      {message.text && (
+        <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+      )}
+    </form>
+  );
+}
+
+function DemoAccessForm({ organisations, plans, onSaved }) {
+  const paidPlans = plans.filter(isPaidPlan);
+  const [organisationId, setOrganisationId] = useState("");
+  const [planId, setPlanId] = useState("");
+  const [days, setDays] = useState("30");
+  const [message, setMessage] = useState({ type: "", text: "" });
+
+  async function save(event) {
+    event.preventDefault();
+    setMessage({ type: "", text: "" });
+    try {
+      const payload = await apiRequest(`/api/v1/admin/organisations/${organisationId}/demo`, {
+        method: "POST",
+        body: { planId, days: Number(days) },
+      });
+      const name = organisations.find((item) => item.organisationId === organisationId)?.organisationName || "";
+      setMessage({
+        type: "status",
+        text: `${name} can use the ${payload.subscription.plan.name} plan until ${formatDate(payload.subscription.currentPeriodEnd)}.`,
+      });
+      onSaved();
+    } catch (requestError) {
+      setMessage({ type: "error", text: requestError.message });
+    }
+  }
+
+  return (
+    <form className="editor-form" aria-label="Give demo access" onSubmit={save}>
+      <h2>Give demo access</h2>
+      <p>Lets an organisation try a paid plan without paying. When the days run out it goes back to the Free trial limits.</p>
+      <div className="form-field">
+        <label className="form-label" htmlFor="demo-organisation">Organisation</label>
+        <select className="form-control" id="demo-organisation" value={organisationId} onChange={(event) => setOrganisationId(event.target.value)} required>
+          <option value="">Choose an organisation</option>
+          {organisations.map((row) => <option key={row.organisationId} value={row.organisationId}>{row.organisationName}</option>)}
+        </select>
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="demo-plan">Plan</label>
+        <select className="form-control" id="demo-plan" value={planId} onChange={(event) => setPlanId(event.target.value)} required>
+          <option value="">Choose a plan</option>
+          {paidPlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
+        </select>
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="demo-days">Number of days (1 to 90)</label>
+        <input className="form-control" id="demo-days" type="number" min="1" max="90" step="1" value={days} onChange={(event) => setDays(event.target.value)} required />
+      </div>
+      <button className="btn btn-secondary" type="submit">Give demo access</button>
+      {message.text && (
+        <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+      )}
+    </form>
+  );
+}
+
+export function SubscriptionsPage({ currentPath }) {
+  const register = useApi("/api/v1/admin/subscriptions");
+  const rows = register.data?.subscriptions || [];
+  const plans = register.data?.plans || [];
+  const [status, setStatus] = useState("");
+  const visibleRows = rows.filter((row) => !status || (row.subscription?.status || "none") === status);
+
+  return (
+    <AdminLayout currentPath={currentPath}>
+      <main className="page-main">
+        <div className="admin-top">
+          <div>
+            <span className="eyebrow">Plans and payments</span>
+            <h1>
+              <span className="text-purple">Subscriptions</span>
+            </h1>
+            <p>Record payments made by mobile money, bank or cash, and give demo access to organisations trying the platform.</p>
+          </div>
+        </div>
+
+        <div className="filter-row">
+          <select className="select-control" aria-label="Subscription status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="">All status</option>
+            <option value="active">Active</option>
+            <option value="pending_payment">Waiting for payment</option>
+            <option value="expired">Expired</option>
+          </select>
+        </div>
+
+        <LoadState
+          state={register}
+          isEmpty={!visibleRows.length}
+          text={rows.length ? "No organisations match this status." : "No organisations have signed up yet."}
+        />
+        {visibleRows.length > 0 && (
+          <div className="table-wrap">
+            <table className="data-table admin-table">
+              <thead>
+                <tr>
+                  <th>Organisation</th>
+                  <th>Plan</th>
+                  <th>Status</th>
+                  <th>Paid until</th>
+                  <th>Last payment</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleRows.map((row) => {
+                  const subscription = row.subscription;
+                  return (
+                    <tr key={row.organisationId} data-subscription-row>
+                      <td data-preserve-language>{row.organisationName}</td>
+                      <td>
+                        {subscription?.plan.name || "None"}
+                        {subscription?.requestedPlan && <><br /><small>Asked for {subscription.requestedPlan.name}</small></>}
+                      </td>
+                      <td><span className="tag">{subscriptionStatusLabel(subscription)}</span></td>
+                      <td>{subscription?.kind === "standard" ? formatDate(subscription.currentPeriodEnd) : ""}</td>
+                      <td>
+                        {row.lastPayment
+                          ? `${formatShillings(row.lastPayment.amountUgx)}, ${PAYMENT_METHODS[row.lastPayment.method] || row.lastPayment.method}, ${formatDate(row.lastPayment.paidAt)}`
+                          : "None"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {rows.length > 0 && (
+          <div className="subscription-forms">
+            <RecordPaymentForm organisations={rows} plans={plans} onSaved={register.reload} />
+            <DemoAccessForm organisations={rows} plans={plans} onSaved={register.reload} />
           </div>
         )}
       </main>

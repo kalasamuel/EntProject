@@ -38,6 +38,7 @@ const routes = [
   "/pages/admin/lesson-editor.html",
   "/pages/admin/translations.html",
   "/pages/admin/certificates.html",
+  "/pages/admin/subscriptions.html",
 ];
 
 test("all legacy paths render directly and survive refresh without page errors", async ({

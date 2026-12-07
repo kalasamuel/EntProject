@@ -19,6 +19,7 @@ import { registerLessonReviewRoutes } from "./routes/lesson-review.js";
 import { registerDashboardRoutes } from "./routes/dashboards.js";
 import { registerPublicCourseRoutes } from "./routes/public-courses.js";
 import { registerPracticalWorkRoutes } from "./routes/practical-work.js";
+import { registerSubscriptionRoutes } from "./routes/subscriptions.js";
 import { recalculateAttemptResult, recordPracticalCompetencies } from "./assessment-results.js";
 import { checkEligibility, issueCertificate, tryAutoIssue } from "./certificates.js";
 import { canOpenLesson, createQuizAttempts, hideQuizAnswers } from "./learner-lessons.js";
@@ -411,6 +412,7 @@ export function createApp({
   registerDashboardRoutes(app, { db, auth });
   registerPublicCourseRoutes(app, { db });
   registerPracticalWorkRoutes(app, { db, auth });
+  registerSubscriptionRoutes(app, { db, auth, plans });
 
   // A certificate that is due is issued without stopping the request that made it due.
   async function issueDueCertificate(learnerId, courseId) {

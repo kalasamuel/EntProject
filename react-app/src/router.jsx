@@ -53,6 +53,7 @@ import {
   DashboardPage as AdminDashboardPage,
   LessonEditorPage,
   OrganisationsPage as AdminOrganisationsPage,
+  SubscriptionsPage,
   TranslationsPage,
   UsersPage,
 } from "./pages/AdminPages.jsx";
@@ -97,6 +98,7 @@ const sourceRoutes = [
   "/pages/admin/lesson-editor.html",
   "/pages/admin/translations.html",
   "/pages/admin/certificates.html",
+  "/pages/admin/subscriptions.html",
 ];
 
 const migratedPages = {
@@ -283,6 +285,11 @@ const migratedPages = {
   "/pages/admin/certificates.html": {
     Page: AdminCertificatesPage,
     title: "Certificate Registry - EdTech",
+    bodyClass: "admin-page",
+  },
+  "/pages/admin/subscriptions.html": {
+    Page: SubscriptionsPage,
+    title: "Subscriptions - EdTech",
     bodyClass: "admin-page",
   },
 };

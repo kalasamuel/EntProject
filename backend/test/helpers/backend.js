@@ -22,6 +22,7 @@ export function testConfig(overrides = {}) {
     geminiApiKey: "",
     googleTranslateApiKey: "",
     emailDeliveryMode: "local",
+    billingMode: "none",
     ...overrides,
   };
 }

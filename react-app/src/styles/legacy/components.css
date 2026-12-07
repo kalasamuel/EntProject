@@ -271,3 +271,18 @@
   gap: var(--space-1);
   text-align: left;
 }
+
+.subscription-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--space-5);
+  margin-top: var(--space-7);
+}
+
+.subscription-forms .editor-form {
+  align-content: start;
+  padding: var(--space-5);
+  background: var(--white);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}

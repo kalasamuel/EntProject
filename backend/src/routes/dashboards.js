@@ -106,8 +106,11 @@ export function registerDashboardRoutes(app, { db, auth }) {
           (SELECT count(*) FROM organisation_memberships om JOIN roles r ON r.id=om.role_id
             WHERE om.organisation_id=o.id AND om.status='active' AND r.name='instructor') AS instructor_count,
           (SELECT count(*) FROM programmes p WHERE p.organisation_id=o.id) AS programme_count,
-          (SELECT count(*) FROM classes c WHERE c.organisation_id=o.id AND c.status='active') AS class_count
+          (SELECT count(*) FROM classes c WHERE c.organisation_id=o.id AND c.status='active') AS class_count,
+          pl.name AS plan_name
         FROM organisations o
+        LEFT JOIN organisation_subscriptions s ON s.organisation_id=o.id
+        LEFT JOIN plans pl ON pl.id=s.plan_id
         ORDER BY o.created_at DESC, o.name
       `);
       response.json({
@@ -121,6 +124,7 @@ export function registerDashboardRoutes(app, { db, auth }) {
           instructorCount: Number(row.instructor_count),
           programmeCount: Number(row.programme_count),
           classCount: Number(row.class_count),
+          planName: row.plan_name || null,
         })),
       });
     } catch (error) {

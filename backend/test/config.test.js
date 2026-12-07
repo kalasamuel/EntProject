@@ -9,10 +9,17 @@ test("loads local backend defaults and processing limits", () => {
   assert.equal(config.port, 3001);
   assert.equal(config.maxProcessingChars, 100000);
   assert.equal(config.geminiModel, "gemini-3.5-flash-lite");
+  assert.equal(config.sunbirdApiKey, "");
   assert.equal(config.whisperModel, "small.en");
   assert.equal(config.emailDeliveryMode, "local");
   assert.equal(config.mediaStorageProvider, "local");
   assert.match(config.databasePath, /edtech\.sqlite$/);
+});
+
+test("loads the Sunbird API key from the backend environment", () => {
+  const config = loadConfig({ SUNBIRD_AI_TRANSLATION: "configured" });
+
+  assert.equal(config.sunbirdApiKey, "configured");
 });
 
 test("defaults production email delivery to SMTP", () => {

@@ -1,5 +1,6 @@
 import { canTeachLesson } from "../class-lessons.js";
 import { canOpenLesson, hideQuizAnswers, scoreQuiz } from "../learner-lessons.js";
+import { SUNBIRD_TARGET_LANGUAGES } from "../providers/sunbird-translate.js";
 import { createSessionGuard, handleRouteError, httpError } from "./access.js";
 
 function pipeMedia(stream, response, next) {
@@ -129,7 +130,12 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
       const opened = await openLesson(request, response);
       if (!opened) return;
       const { session, lesson } = opened;
-      const language = request.body?.language === "lg" ? "lg" : "en";
+      const language = request.body?.language ?? "en";
+      if (typeof language !== "string"
+          || (language !== "en" && !Object.hasOwn(SUNBIRD_TARGET_LANGUAGES, language))
+          || !Object.hasOwn(lesson.content || {}, language)) {
+        throw httpError(400, "Choose a language included in this lesson.", "INVALID_LANGUAGE");
+      }
       const quiz = lesson.content?.[language]?.quiz;
       if (!Array.isArray(quiz) || !quiz.length) throw httpError(409, "This lesson has no quiz.", "NO_QUIZ");
       const answers = request.body?.answers;
@@ -222,13 +228,19 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
 
   app.get("/api/learner/lessons/:id/subtitles/:language.vtt", async (request, response, next) => {
     try {
-      if (!["en", "lg"].includes(request.params.language)) {
+      if (request.params.language !== "en"
+          && !Object.hasOwn(SUNBIRD_TARGET_LANGUAGES, request.params.language)) {
         response.status(404).json({ error: "Published subtitle track not found." });
         return;
       }
       const opened = await openLesson(request, response);
       if (!opened) return;
-      response.type("text/vtt").send(opened.lesson.subtitles?.[request.params.language] || "WEBVTT\n");
+      const subtitle = opened.lesson.subtitles?.[request.params.language];
+      if (typeof subtitle !== "string") {
+        response.status(404).json({ error: "Published subtitle track not found." });
+        return;
+      }
+      response.type("text/vtt").send(subtitle);
     } catch (error) {
       handleRouteError(error, response, next);
     }

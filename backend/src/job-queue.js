@@ -15,10 +15,15 @@ export function createJobQueue({ db, pipeline, onFailure, logger = console, enab
     processing = true;
     const lessonId = pending.shift();
     const startedAt = Date.now();
+    logger.info?.("lesson_job_started", { lessonId });
     Promise.resolve()
       .then(() => pipeline.process(lessonId))
       .then(() => {
         completedCount += 1;
+        logger.info?.("lesson_job_completed", {
+          lessonId,
+          durationMs: Date.now() - startedAt,
+        });
       })
       .catch(async (error) => {
         failedCount += 1;
@@ -26,7 +31,11 @@ export function createJobQueue({ db, pipeline, onFailure, logger = console, enab
         const code = typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(error.code)
           ? error.code
           : "LESSON_PROCESSING_FAILED";
-        logger.error("Lesson processing failed.", { code });
+        logger.error("lesson_job_failed", {
+          lessonId,
+          code,
+          durationMs: Date.now() - startedAt,
+        });
         if (onFailure) {
           try {
             await onFailure(lessonId, error);
@@ -59,6 +68,7 @@ export function createJobQueue({ db, pipeline, onFailure, logger = console, enab
 
       scheduled.add(lessonId);
       pending.push(lessonId);
+      logger.info?.("lesson_job_queued", { lessonId, pendingCount: pending.length });
       setImmediate(runNext);
     },
     async resumeQueued() {

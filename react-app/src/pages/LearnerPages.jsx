@@ -5,6 +5,7 @@ import { LearnerHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import learnerStyles from "../styles/legacy/pages/learner.css?inline";
 import { apiRequest } from "../lib/api.js";
+import { lessonLanguageName } from "../lib/lesson-languages.js";
 import {
   getOfflineLesson,
   ensureOfflineOwner,
@@ -546,6 +547,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
     setLoading(true);
     setError("");
     setLesson(null);
+    setLanguage("en");
     setQuizAnswers({});
     setQuizResult(null);
     fetch(`/api/learner/lessons/${encodeURIComponent(lessonId)}`, { credentials: "include" })
@@ -554,8 +556,9 @@ function PublishedLessonPage({ currentPath, lessonId }) {
         if (!response.ok) {
           throw new Error(payload.error || `Could not load lesson (${response.status}).`);
         }
-        if (!payload.lesson?.content?.en || !payload.lesson?.content?.lg) {
-          throw new Error("This lesson does not have complete English and Luganda content.");
+        const contentLanguages = Object.keys(payload.lesson?.content || {});
+        if (!payload.lesson?.content?.en || !contentLanguages.some((code) => code !== "en")) {
+          throw new Error("This lesson does not have complete English and selected-language content.");
         }
         if (active) setLesson(payload.lesson);
       })
@@ -816,8 +819,9 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                     value={language}
                     onChange={(event) => setLanguage(event.target.value)}
                   >
-                    <option value="en">English</option>
-                    <option value="lg">Luganda</option>
+                    {Object.keys(lesson.content || {}).map((code) => (
+                      <option key={code} value={code}>{lessonLanguageName(code)}</option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -845,7 +849,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                     kind="subtitles"
                     src={offlineSubtitleUrl || `/api/learner/lessons/${encodeURIComponent(lessonId)}/subtitles/${language}.vtt`}
                     srcLang={language}
-                    label={language === "en" ? "English" : "Luganda"}
+                    label={lessonLanguageName(language)}
                     default
                   />
                 </video>

@@ -4,6 +4,7 @@ import path from "node:path";
 import express from "express";
 import multer from "multer";
 import { validateLessonContent } from "./lesson-content.js";
+import { SUNBIRD_TARGET_LANGUAGES } from "./providers/sunbird-translate.js";
 import { createPlans } from "./plans.js";
 import { createBillingProvider } from "./billing.js";
 import { registerOrganisationRoutes } from "./routes/organisations.js";
@@ -92,6 +93,14 @@ function validateMetadata(body) {
   const description = typeof body.description === "string" ? body.description.trim() : "";
   const courseId = typeof body.courseId === "string" ? body.courseId.trim() : "";
   const moduleId = typeof body.moduleId === "string" ? body.moduleId.trim() : "";
+  const rawTargetLanguages = body.targetLanguages === undefined
+    ? ["lg"]
+    : Array.isArray(body.targetLanguages)
+      ? body.targetLanguages
+      : [body.targetLanguages];
+  const targetLanguages = [...new Set(rawTargetLanguages
+    .filter((language) => typeof language === "string")
+    .map((language) => language.trim().toLowerCase()))];
 
   if (!title || title.length > 200) {
     return { error: "Title is required and must be 200 characters or fewer." };
@@ -99,7 +108,15 @@ function validateMetadata(body) {
   if (description.length > 2000 || courseId.length > 200 || moduleId.length > 200) {
     return { error: "Description or course ID exceeds its allowed length." };
   }
-  return { title, description, courseId, moduleId };
+  if (targetLanguages.length === 0
+      || targetLanguages.length !== rawTargetLanguages.length
+      || targetLanguages.some((language) =>
+        !Object.hasOwn(SUNBIRD_TARGET_LANGUAGES, language))) {
+    return {
+      error: `Choose at least one supported translation language: ${Object.keys(SUNBIRD_TARGET_LANGUAGES).join(", ")}.`,
+    };
+  }
+  return { title, description, courseId, moduleId, targetLanguages };
 }
 
 function uploadMiddleware(config, mediaStorage) {
@@ -2923,8 +2940,8 @@ export function createApp({
             || !current.english_approved_at
             || !current.luganda_approved_at) {
           response.status(409).json({
-            error: "Publication requires English and Luganda approvals.",
-            required: ["english_approved","luganda_approved"],
+            error: "Publication requires English and selected-language approvals.",
+            required: ["english_approved","translations_approved"],
           });
           return;
         }
@@ -5370,6 +5387,13 @@ export function createApp({
         response.status(400).json({ error: metadata.error || "A video file is required." });
         return;
       }
+      if (!config.sunbirdApiKey && metadata.targetLanguages.some((language) => language !== "lg")) {
+        discardUpload();
+        response.status(400).json({
+          error: "Set SUNBIRD_AI_TRANSLATION in the backend environment to translate into the selected local languages.",
+        });
+        return;
+      }
       if (!hasSupportedVideoSignature(request.file.path)) {
         discardUpload();
         response.status(400).json({ error: "The uploaded file signature is not a supported video format." });
@@ -5445,6 +5469,7 @@ export function createApp({
             id: lessonId,
             title: metadata.title,
             description: metadata.description,
+            targetLanguages: metadata.targetLanguages,
             courseId: metadata.courseId,
             moduleId,
             createdBy: request.auth.user_id,
@@ -5553,7 +5578,7 @@ export function createApp({
         return;
       }
       if (body.content !== undefined) {
-        const contentError = validateBilingualContent(body.content);
+        const contentError = validateLessonLanguages(body.content, lesson.target_languages);
         if (contentError) {
           response.status(400).json({ error: contentError });
           return;
@@ -5584,7 +5609,7 @@ export function createApp({
         response.status(409).json({ error: "A lesson cannot be reviewed before processing completes." });
         return;
       }
-      const contentError = validateBilingualContent(lesson.content);
+      const contentError = validateLessonLanguages(lesson.content, lesson.target_languages);
       if (contentError) {
         response.status(409).json({ error: `The lesson is not ready for review: ${contentError}` });
         return;
@@ -5692,22 +5717,35 @@ export function createApp({
   return app;
 }
 
-function validateBilingualContent(content) {
-  if (!content || typeof content !== "object" || !content.en || !content.lg) {
-    return "Content must include English (en) and Luganda (lg) lessons.";
+function validateLessonLanguages(content, expectedTargetLanguages = []) {
+  if (!content || typeof content !== "object" || Array.isArray(content) || !content.en) {
+    return "Content must include an English (en) lesson.";
   }
-  const languageError = validateLessonContent(content.en) || validateLessonContent(content.lg);
-  if (languageError) return languageError;
-  if (content.en.sections.length !== content.lg.sections.length) {
-    return "English and Luganda must have the same number of sections.";
+  const targetLanguages = Object.keys(content).filter((language) => language !== "en");
+  if (targetLanguages.length === 0
+      || targetLanguages.some((language) =>
+        !Object.hasOwn(SUNBIRD_TARGET_LANGUAGES, language))) {
+    return "Content must include at least one supported local-language lesson.";
   }
-  if (content.en.quiz.length !== content.lg.quiz.length) {
-    return "English and Luganda must have the same number of quiz questions.";
+  if (expectedTargetLanguages.length > 0
+      && (targetLanguages.length !== expectedTargetLanguages.length
+        || expectedTargetLanguages.some((language) => !targetLanguages.includes(language)))) {
+    return "Content must include every local language selected for this lesson.";
   }
-  const mismatch = content.en.quiz.findIndex((question, index) =>
-    question.correctAnswerIndex !== content.lg.quiz[index].correctAnswerIndex
-    || question.options.length !== content.lg.quiz[index].options.length);
-  if (mismatch >= 0) {
-    return `Quiz question ${mismatch + 1} must have the same options and answer in both languages.`;
+  for (const language of ["en", ...targetLanguages]) {
+    const languageError = validateLessonContent(content[language]);
+    if (languageError) return `${language} lesson: ${languageError}`;
+    if (content.en.sections.length !== content[language].sections.length) {
+      return `English and ${language} must have the same number of sections.`;
+    }
+    if (content.en.quiz.length !== content[language].quiz.length) {
+      return `English and ${language} must have the same number of quiz questions.`;
+    }
+    const mismatch = content.en.quiz.findIndex((question, index) =>
+      question.correctAnswerIndex !== content[language].quiz[index].correctAnswerIndex
+      || question.options.length !== content[language].quiz[index].options.length);
+    if (mismatch >= 0) {
+      return `Quiz question ${mismatch + 1} must have the same answer and number of options in English and ${language}.`;
+    }
   }
 }

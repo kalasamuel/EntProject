@@ -1,9 +1,5 @@
 import { useState } from "react";
-
-const LANGUAGES = [
-  { id: "en", label: "English" },
-  { id: "lg", label: "Luganda" },
-];
+import { lessonLanguageName } from "../lib/lesson-languages.js";
 
 const lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 
@@ -11,13 +7,13 @@ function copy(content) {
   return JSON.parse(JSON.stringify(content));
 }
 
-// Edits the generated English and Luganda lesson. Sections and quiz questions are
-// added or removed in both languages together so the two versions stay matched.
+// Sections and quiz questions are added or removed in every available language.
 export default function LessonContentEditor({ lesson, onSave, onCancel, saving = false }) {
   const [draft, setDraft] = useState(() => copy(lesson.content));
   const [title, setTitle] = useState(lesson.title);
   const [description, setDescription] = useState(lesson.description || "");
   const [language, setLanguage] = useState("en");
+  const languages = Object.keys(draft).map((id) => ({ id, label: lessonLanguageName(id) }));
   const current = draft[language];
 
   function update(change) {
@@ -38,7 +34,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
 
   function addSection() {
     update((next) => {
-      for (const { id } of LANGUAGES) {
+      for (const { id } of languages) {
         const sections = next[id].sections;
         const last = sections[sections.length - 1];
         sections.push({
@@ -52,11 +48,11 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
   }
 
   function removeSection(index) {
-    update((next) => LANGUAGES.forEach(({ id }) => next[id].sections.splice(index, 1)));
+    update((next) => languages.forEach(({ id }) => next[id].sections.splice(index, 1)));
   }
 
   function addQuestion() {
-    update((next) => LANGUAGES.forEach(({ id }) => next[id].quiz.push({
+    update((next) => languages.forEach(({ id }) => next[id].quiz.push({
       question: "",
       options: ["", ""],
       correctAnswerIndex: 0,
@@ -65,14 +61,14 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
   }
 
   function removeQuestion(index) {
-    update((next) => LANGUAGES.forEach(({ id }) => next[id].quiz.splice(index, 1)));
+    update((next) => languages.forEach(({ id }) => next[id].quiz.splice(index, 1)));
   }
 
   function setOptions(index, text) {
     const options = text.split("\n");
     update((next) => {
       next[language].quiz[index].options = options;
-      for (const { id } of LANGUAGES) {
+      for (const { id } of languages) {
         const question = next[id].quiz[index];
         if (question.correctAnswerIndex >= Math.max(options.length, 1)) question.correctAnswerIndex = 0;
       }
@@ -80,13 +76,13 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
   }
 
   function setCorrectAnswer(index, value) {
-    update((next) => LANGUAGES.forEach(({ id }) => { next[id].quiz[index].correctAnswerIndex = value; }));
+    update((next) => languages.forEach(({ id }) => { next[id].quiz[index].correctAnswerIndex = value; }));
   }
 
   function submit(event) {
     event.preventDefault();
     const cleaned = copy(draft);
-    for (const { id } of LANGUAGES) {
+    for (const { id } of languages) {
       cleaned[id].quiz.forEach((question) => {
         question.options = question.options.map((option) => option.trim()).filter(Boolean);
       });
@@ -119,7 +115,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
       </div>
 
       <div role="tablist" aria-label="Lesson language" className="cluster">
-        {LANGUAGES.map(({ id, label }) => (
+        {languages.map(({ id, label }) => (
           <button
             key={id}
             type="button"
@@ -133,7 +129,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
         ))}
       </div>
 
-      <div role="tabpanel" aria-label={`${LANGUAGES.find((item) => item.id === language).label} content`}>
+      <div role="tabpanel" aria-label={`${languages.find((item) => item.id === language).label} content`}>
         <div className="form-field">
           <label className="form-label" htmlFor={`content-title-${language}`}>Heading shown to learners</label>
           <input
@@ -184,7 +180,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
                   min="0"
                   step="0.1"
                   value={section.startTime ?? ""}
-                  onChange={(event) => update((next) => LANGUAGES.forEach(({ id }) => {
+                  onChange={(event) => update((next) => languages.forEach(({ id }) => {
                     next[id].sections[index].startTime = Number(event.target.value);
                   }))}
                 />
@@ -197,7 +193,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
                   min="0"
                   step="0.1"
                   value={section.endTime ?? ""}
-                  onChange={(event) => update((next) => LANGUAGES.forEach(({ id }) => {
+                  onChange={(event) => update((next) => languages.forEach(({ id }) => {
                     next[id].sections[index].endTime = Number(event.target.value);
                   }))}
                 />

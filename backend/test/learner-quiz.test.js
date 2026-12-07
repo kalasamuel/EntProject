@@ -91,6 +91,73 @@ testOnBackends("learners see lessons assigned to their class and get server-scor
   assert.equal((await call(baseUrl, "GET", `/api/learner/lessons/${lessonId}/subtitles/en.vtt`, learner.headers)).status, 404);
 });
 
+testOnBackends("learners can use selected local-language quizzes and subtitles", async (_t, { pool, startBackend }) => {
+  const config = testConfig();
+  const { baseUrl, db } = await startBackend(config, {
+    queue: { enqueue() {}, resumeQueued() {} },
+    email: { async send() { return { accepted: true }; } },
+  });
+  const instructor = await createMember(pool, { role: "instructor" });
+  const student = await createMember(pool, {
+    role: "learner",
+    organisationId: instructor.organisationId,
+  });
+  const teacher = await signIn(baseUrl, instructor.email);
+  const learner = await signIn(baseUrl, student.email);
+  const lessonId = await processedLesson({
+    db,
+    pool,
+    config,
+    organisationId: instructor.organisationId,
+    targetLanguages: ["ach"],
+  });
+  const classId = (await (await call(
+    baseUrl,
+    "POST",
+    "/api/v1/classes",
+    teacher.headers,
+    { title: "Acholi group" },
+  )).json()).class.id;
+  await call(baseUrl, "POST", `/api/v1/classes/${classId}/students`, teacher.headers, {
+    email: student.email,
+  });
+  await call(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`, teacher.headers);
+  await publishThroughReview({
+    pool,
+    baseUrl,
+    organisationId: instructor.organisationId,
+    instructorHeaders: teacher.headers,
+    lessonId,
+  });
+
+  const detail = await (await call(
+    baseUrl,
+    "GET",
+    `/api/learner/lessons/${lessonId}`,
+    learner.headers,
+  )).json();
+  assert.equal(detail.lesson.content.ach.title, "ach:Safe browsing");
+
+  const attempt = await call(
+    baseUrl,
+    "POST",
+    `/api/learner/lessons/${lessonId}/quiz-attempts`,
+    learner.headers,
+    { answers: [0], language: "ach" },
+  );
+  assert.equal(attempt.status, 201);
+  assert.equal((await attempt.json()).attempt.language, "ach");
+
+  const subtitles = await call(
+    baseUrl,
+    "GET",
+    `/api/learner/lessons/${lessonId}/subtitles/ach.vtt`,
+    learner.headers,
+  );
+  assert.equal(subtitles.status, 200);
+  assert.equal(await subtitles.text(), "WEBVTT");
+});
+
 testOnBackends("offline packages carry the published lesson without quiz answers", async (_t, { pool, startBackend }) => {
   const config = testConfig();
   const { baseUrl, db } = await startBackend(config, {

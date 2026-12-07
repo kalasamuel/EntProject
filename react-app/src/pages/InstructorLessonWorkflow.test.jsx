@@ -73,6 +73,7 @@ describe("instructor video lesson workflow", () => {
     });
     fireEvent.change(fileInput);
     expect(fileInput.files[0].name).toBe("safety.mp4");
+    fireEvent.click(screen.getByLabelText("Acholi"));
     fireEvent.submit(screen.getByRole("button", { name: "Upload and create lesson" }).closest("form"));
 
     expect(await screen.findByText('"Online safety" was uploaded and is being processed.'))
@@ -83,6 +84,7 @@ describe("instructor video lesson workflow", () => {
     expect(uploadCall[1].body).toBeInstanceOf(FormData);
     expect(uploadCall[1].body.get("title")).toBe("Online safety");
     expect(uploadCall[1].body.get("moduleId")).toBe("module-2");
+    expect(uploadCall[1].body.getAll("targetLanguages")).toEqual(["lg", "ach"]);
     await waitFor(() => expect(fetchMock.callsTo("GET /api/instructor/lessons")).toHaveLength(2));
   });
 

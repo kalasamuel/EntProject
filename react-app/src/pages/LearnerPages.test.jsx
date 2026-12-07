@@ -79,6 +79,21 @@ describe("learner published lessons", () => {
               options: ["Enyunzi", "Tewali"],
             }],
           },
+          ach: {
+            title: "Acholi safe browsing",
+            objectives: ["Identify risky links."],
+            sections: [{
+              heading: "Check the link",
+              content: "Inspect it before opening.",
+              startTime: 5,
+              endTime: 12,
+            }],
+            keyPoints: ["Pause before you click."],
+            quiz: [{
+              question: "What should you check?",
+              options: ["The link", "Nothing"],
+            }],
+          },
         },
         quiz: { bestScore: null, attemptCount: 0 },
       },
@@ -129,6 +144,11 @@ describe("learner published lessons", () => {
       target: { value: "lg" },
     });
     expect(screen.getByRole("heading", { name: "Okwekuuma ku mutimbagano" }))
+      .toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Lesson language" }), {
+      target: { value: "ach" },
+    });
+    expect(screen.getByRole("heading", { name: "Acholi safe browsing" }))
       .toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([path]) => path)).toContain("/api/learner/lessons/lesson-2");
   });

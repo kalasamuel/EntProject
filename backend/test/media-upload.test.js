@@ -42,14 +42,16 @@ testOnBackends("lesson uploads use tenant-scoped private media keys", async (t, 
     async delete(key) { objects.delete(key); },
   };
   const queue = { enqueue() {} };
-  const { baseUrl } = await startBackend(testConfig({ dataDir }), {
-    mediaStorage,
-    queue,
-  });
+  const { baseUrl, db } = await startBackend(testConfig({
+    dataDir,
+    sunbirdApiKey: "test-sunbird-key",
+  }), { mediaStorage, queue });
   const session = await signIn(baseUrl, instructor.email);
   const form = new FormData();
   form.set("title", "Private lesson");
   form.set("moduleId", moduleId);
+  form.append("targetLanguages", "ach");
+  form.append("targetLanguages", "teo");
   const video = new Uint8Array(12);
   video.set(new TextEncoder().encode("ftyp"), 4);
   form.set("video", new Blob([video], { type: "video/mp4" }), "lesson.mp4");
@@ -62,6 +64,8 @@ testOnBackends("lesson uploads use tenant-scoped private media keys", async (t, 
   assert.equal(response.status, 202);
   const { lesson } = await response.json();
   assert.equal("video_storage_key" in lesson, false);
+  assert.deepEqual(lesson.target_languages, ["ach", "teo"]);
+  assert.deepEqual((await db.getLesson(lesson.id)).target_languages, ["ach", "teo"]);
 
   const stored = await pool.query(
     `SELECT storage_key,original_path,content_type,size_bytes

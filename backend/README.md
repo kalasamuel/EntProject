@@ -1,12 +1,26 @@
 # EdTech local backend
 
 This development backend accepts instructor video uploads, stores lesson/job
-data in SQLite, transcribes English audio with local `faster-whisper`, asks
+data in SQLite, transcribes English audio with local `faster-whisper`, and asks
 Gemini to generate structured English lesson content, timestamped video
-sections, and a quiz, translates the lesson and transcript to Luganda with
-Gemini, and publishes only after every processing step succeeds. If
-`GOOGLE_TRANSLATE_API_KEY` is configured, Google Cloud Translation is used
-instead.
+sections, and a quiz. Luganda is translated with Gemini. For the demo, Sunbird
+translates the objectives and first generated lesson section for each other
+selected language; the remaining lesson fields and transcript stay in English.
+Configure `SUNBIRD_AI_TRANSLATION` to use Sunbird AI for Acholi, Ateso,
+Runyankole, Lusoga, and Lugbara. Lessons are published only after processing
+succeeds and reviewers approve the English and selected-language versions.
+
+The backend console logs lesson-job and pipeline stage events, including the
+selected providers/models, stage durations, and translation language. Logs
+exclude transcript text, media paths, API keys, and full provider response
+bodies. Provider HTTP errors include only bounded, sanitized error code/status
+and message fields.
+English transcripts and generated lessons are checkpointed so translation
+retries can resume without repeating transcription or generation.
+Sunbird translates each objective first, followed by the first generated
+section's heading and content in separate plain-text requests, without markers.
+It waits at least 10 seconds between requests. Luganda and its transcript are
+translated in full with Gemini.
 
 This README describes local development, not a production deployment. Local
 development defaults to local-disk media storage and a single-process job
@@ -17,10 +31,10 @@ server to the internet or use real learner personal data.
 
 ## Database
 
-PostgreSQL is the primary database. Set `DATABASE_URL` in `.env` to use it.
-Leave `DATABASE_URL` empty and the backend uses a SQLite file at
-`DATA_DIR/edtech.sqlite` instead, which is handy for a quick local run. Both
-databases run the same API and the same features.
+`npm run dev` uses the SQLite file at `DATA_DIR/edtech.sqlite`, even when
+`DATABASE_URL` is set in `.env`. `npm start` uses PostgreSQL when
+`DATABASE_URL` is set, and SQLite when it is empty. Both databases run the
+same API and features.
 
 Migrations run automatically when the server starts. The PostgreSQL files are
 in `migrations/` and the SQLite versions with the same names are in
@@ -31,12 +45,13 @@ runs the PostgreSQL migrations without starting the server.
 ## Setup
 
 1. Copy `.env.example` to `.env`.
-2. Set `DATABASE_URL`, or leave it empty to use SQLite.
-3. Set `GEMINI_API_KEY`. Gemini is used for both lesson generation and
-   Luganda translation. Optionally set `GEMINI_MODEL` to select a Gemini model
-   (the default is `gemini-3.5-flash-lite`), or set `GOOGLE_TRANSLATE_API_KEY`
-   to use Google Cloud Translation instead. Keep all keys on the backend; never
-   put them in the React app or commit `.env`.
+2. Set `DATABASE_URL` for PostgreSQL when using `npm start`. `npm run dev`
+   uses SQLite for local testing.
+3. Set `GEMINI_API_KEY` for lesson generation. Optionally set `GEMINI_MODEL`
+   to select a Gemini model (the default is `gemini-3.5-flash-lite`). Luganda
+   translation uses Gemini; set `SUNBIRD_AI_TRANSLATION` to enable Sunbird for
+   the other local-language choices in the instructor lesson upload form. Keep
+   all keys on the backend; never put them in the React app or commit `.env`.
 4. Local email simulation is available only outside production. For production,
    configure `EMAIL_DELIVERY_MODE=smtp` and the `SMTP_EMAIL_*` values; the
    application refuses to start with local delivery in production.
@@ -82,8 +97,10 @@ Instructor lessons:
 - `GET /api/instructor/modules`: the modules you can upload to. Each
   organisation always has a "Class lessons" module.
 - `POST /api/instructor/lessons`: multipart upload: `video`, `title`,
-  `moduleId` and an optional `description`; returns `202` with the queued
-  lesson. The description is passed to the AI as context.
+  `moduleId`, one or more `targetLanguages` (`lg`, `ach`, `teo`, `nyn`, `xog`,
+  or `lgg`), and an optional `description`; returns `202` with the queued
+  lesson. Luganda (`lg`) is the default for older clients. The description is
+  passed to the AI as context.
 - `GET /api/instructor/lessons`: list the lessons in your organisations.
 - `GET /api/instructor/lessons/:id`: retrieve the lesson, transcript, and
   generated language versions, including stage progress and its message.
@@ -103,9 +120,11 @@ Lesson review (organisation admins, and platform admins):
 - `GET /api/v1/organisations/:id/lessons/review`: lessons waiting for review
   with both language versions, and the published lessons.
 - `POST /api/v1/lessons/:id/reviews`: `reviewType` `educational` approves the
-  English version and `language` the Luganda version; `decision` is
+  English version and `language` approves all selected local-language
+  translations; `decision` is
   `approved`, `changes_requested` or `rejected`, with optional `comments`.
-- `POST /api/v1/lessons/:id/publish` once both languages are approved, and
+- `POST /api/v1/lessons/:id/publish` once English and selected-language
+  translations are approved, and
   `POST /api/v1/lessons/:id/unpublish`.
 
 Classes:
@@ -125,8 +144,8 @@ Learners:
 - `POST /api/learner/lessons/:id/quiz-attempts`: submit answers. The server
   scores and saves the attempt and returns per-question feedback.
 - `GET /api/learner/lessons/:id/video` and
-  `GET /api/learner/lessons/:id/subtitles/:language.vtt`: video and `en` or
-  `lg` WebVTT subtitles. Video access is checked against lesson assignment
+  `GET /api/learner/lessons/:id/subtitles/:language.vtt`: video and WebVTT
+  subtitles for the generated language versions. Video access is checked against lesson assignment
   before private media is streamed; `?signed=1` requests a short-lived Azure
   read URL.
 - `DELETE /api/v1/lessons/:lessonId/media/:mediaId`: organisation
@@ -145,3 +164,9 @@ database:
 ```bash
 TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/edtech_test npm test
 ```
+
+To make two live Sunbird requests for a synthetic Acholi lesson section (one
+each for its heading and body), run `npm run test:sunbird`. The script reads
+`SUNBIRD_AI_TRANSLATION` from this directory's `.env`, waits 10 seconds between
+requests, does not print the key or translated text, and reports safe response
+diagnostics. Live requests may count toward Sunbird usage or billing.

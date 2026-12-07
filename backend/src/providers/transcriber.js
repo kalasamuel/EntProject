@@ -7,6 +7,8 @@ const workerPath = path.resolve(here, "..", "transcribe.py");
 
 export function createTranscriber(config) {
   return {
+    name: "faster-whisper",
+    model: config.whisperModel,
     transcribe(videoPath, onProgress = () => {}) {
       return new Promise((resolve, reject) => {
         const child = spawn(config.pythonBin, [

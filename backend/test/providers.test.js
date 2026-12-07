@@ -3,6 +3,8 @@ import test from "node:test";
 import { createGeminiProvider } from "../src/providers/gemini.js";
 import { createGeminiTranslateProvider } from "../src/providers/gemini-translate.js";
 import { createGoogleTranslateProvider } from "../src/providers/google-translate.js";
+import { createSunbirdTranslateProvider } from "../src/providers/sunbird-translate.js";
+import { createTranslationRouter } from "../src/providers/translation-router.js";
 
 const lesson = {
   title: "Safe browsing",
@@ -121,5 +123,137 @@ test("rejects incomplete Gemini translation results", async () => {
   await assert.rejects(
     provider.translateMany(["first", "second"]),
     /incomplete Luganda translation/,
+  );
+});
+
+test("sends section fields as separate plain-text Sunbird requests", async () => {
+  const requests = [];
+  const progress = [];
+  const provider = createSunbirdTranslateProvider({
+    sunbirdApiKey: "sunbird-secret",
+  }, async (url, options) => {
+    requests.push({ url, options });
+    const body = JSON.parse(options.body);
+    return Response.json({
+      output: {
+        translated_text: `${body.target_language}:${body.text}`,
+      },
+    });
+  }, { wait: async () => {} });
+
+  const input = ["Check links", "Inspect links before opening."];
+  const translated = await provider.translateMany(input, {
+    targetLanguage: "ach",
+    onProgress: (item) => progress.push(item),
+  });
+
+  assert.deepEqual(translated, input.map((text) => `ach:${text}`));
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].url, "https://api.sunbird.ai/tasks/translate");
+  assert.equal(requests[0].options.headers.Authorization, "Bearer sunbird-secret");
+  assert.equal(requests[0].url.includes("sunbird-secret"), false);
+  assert.deepEqual(
+    requests.map(({ options }) => JSON.parse(options.body)),
+    input.map((text) => ({
+      source_language: "eng",
+      target_language: "ach",
+      text,
+    })),
+  );
+  assert.deepEqual(progress, [
+    { completed: 1, total: 2, percent: 50, requestIndex: 1, requestCount: 2 },
+    { completed: 2, total: 2, percent: 100, requestIndex: 2, requestCount: 2 },
+  ]);
+});
+
+test("waits ten seconds between Sunbird requests", async () => {
+  const requests = [];
+  const waits = [];
+  let now = 1_000;
+  let completedRequests = 0;
+  const provider = createSunbirdTranslateProvider({
+    sunbirdApiKey: "sunbird-secret",
+  }, async (_url, options) => {
+    requests.push(JSON.parse(options.body));
+    completedRequests += 1;
+    return Response.json({ output: { translated_text: "translated" } });
+  }, {
+    now: () => now,
+    wait: async (milliseconds) => {
+      assert.equal(completedRequests, 1);
+      waits.push(milliseconds);
+      now += milliseconds;
+    },
+  });
+
+  await provider.translateMany(["heading", "body"]);
+
+  assert.equal(requests.length, 2);
+  assert.deepEqual(waits, [10_000]);
+});
+
+test("rejects a Sunbird text above the per-request character limit", async () => {
+  let requests = 0;
+  const provider = createSunbirdTranslateProvider({
+    sunbirdApiKey: "sunbird-secret",
+  }, async () => {
+    requests += 1;
+    return Response.json({ output: { translated_text: "translated" } });
+  });
+
+  await assert.rejects(
+    provider.translateMany(["a".repeat(12_001)]),
+    /12000-character limit/,
+  );
+  assert.equal(requests, 0);
+});
+
+test("routes Luganda through Gemini and other local languages through Sunbird", async () => {
+  const calls = [];
+  const router = createTranslationRouter({
+    lugandaProvider: {
+      name: "gemini",
+      translateMany: async (texts) => {
+        calls.push(["gemini", texts]);
+        return texts.map((text) => `lg:${text}`);
+      },
+    },
+    otherLanguageProvider: {
+      name: "sunbird",
+      translateMany: async (texts) => {
+        calls.push(["sunbird", texts]);
+        return texts.map((text) => `local:${text}`);
+      },
+    },
+  });
+
+  assert.equal(router.nameForLanguage("lg"), "gemini");
+  assert.equal(router.nameForLanguage("ach"), "sunbird");
+  assert.deepEqual(await router.translateMany(["hello"], { targetLanguage: "lg" }), ["lg:hello"]);
+  assert.deepEqual(await router.translateMany(["hello"], { targetLanguage: "ach" }), ["local:hello"]);
+  assert.deepEqual(calls.map(([provider]) => provider), ["gemini", "sunbird"]);
+});
+
+test("rejects a Sunbird response without translated text", async () => {
+  const provider = createSunbirdTranslateProvider({
+    sunbirdApiKey: "sunbird-secret",
+  }, async () => Response.json({
+    output: {},
+  }));
+
+  await assert.rejects(
+    provider.translateMany(["hello"]),
+    (error) => error.code === "SUNBIRD_TRANSLATION_EMPTY",
+  );
+});
+
+test("rejects Sunbird translations without a key or supported target language", async () => {
+  const provider = createSunbirdTranslateProvider({ sunbirdApiKey: "" });
+  await assert.rejects(provider.translateMany(["hello"]), /SUNBIRD_API_KEY/);
+
+  const configured = createSunbirdTranslateProvider({ sunbirdApiKey: "test-key" });
+  await assert.rejects(
+    configured.translateMany(["hello"], { targetLanguage: "xx" }),
+    /does not support target language/,
   );
 });

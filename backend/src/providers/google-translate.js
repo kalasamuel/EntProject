@@ -3,7 +3,11 @@ const BATCH_SIZE = 100;
 
 export function createGoogleTranslateProvider(config, fetchImpl = fetch) {
   return {
-    async translateMany(texts, { onProgress = () => {} } = {}) {
+    name: "google-translate",
+    async translateMany(texts, { targetLanguage = "lg", onProgress = () => {} } = {}) {
+      if (targetLanguage !== "lg") {
+        throw new Error("Google Translate fallback only supports Luganda; configure SUNBIRD_AI_TRANSLATION for other languages.");
+      }
       if (!config.googleTranslateApiKey) {
         throw new Error("GOOGLE_TRANSLATE_API_KEY is not configured.");
       }

@@ -2,6 +2,8 @@ import { buildLessonSchema, validateLessonContent } from "../lesson-content.js";
 
 export function createGeminiProvider(config, fetchImpl = fetch) {
   return {
+    name: "gemini",
+    model: config.geminiModel,
     async generateLesson(transcriptSegments, context = {}) {
       if (!config.geminiApiKey) {
         throw new Error("GEMINI_API_KEY is not configured.");

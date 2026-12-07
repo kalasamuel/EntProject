@@ -21,8 +21,8 @@ const lessonContent = {
   }],
 };
 
-function fakeDatabase() {
-  let lesson = { id: "lesson-1", video_path: "video.mp4" };
+function fakeDatabase(initialLesson = {}) {
+  let lesson = { id: "lesson-1", video_path: "video.mp4", ...initialLesson };
   const statuses = [];
   const progress = [];
   let completed;
@@ -102,6 +102,42 @@ test("completes processing only after transcription, lesson generation, and tran
   assert.match(db.progress.at(-1)[1], /Translating to Luganda/);
 });
 
+test("generates each selected local-language version and records the translator", async () => {
+  const db = fakeDatabase({ target_languages: ["ach", "teo"] });
+  const targetLanguages = [];
+  const translationInputs = [];
+  const pipeline = createLessonPipeline({
+    db,
+    transcriber: {
+      transcribe: async () => [{ start: 0, end: 2, text: "Check a link." }],
+    },
+    generator: { generateLesson: async () => lessonContent },
+    translator: {
+      name: "sunbird",
+      translateMany: async (texts, { targetLanguage }) => {
+        targetLanguages.push(targetLanguage);
+        translationInputs.push(texts);
+        return texts.map((text) => `${targetLanguage}:${text}`);
+      },
+    },
+  });
+
+  await pipeline.process("lesson-1");
+
+  assert.deepEqual(targetLanguages, ["ach", "teo"]);
+  assert.deepEqual(translationInputs, [
+    ["Check links", "Inspect links before opening."],
+    ["Check links", "Inspect links before opening."],
+  ]);
+  assert.equal(db.completed[0].ach.title, "Safe browsing");
+  assert.equal(db.completed[0].ach.sections[0].heading, "ach:Check links");
+  assert.equal(db.completed[0].ach.sections[0].content, "ach:Inspect links before opening.");
+  assert.equal(db.completed[0].ach.quiz[0].question, "What should you inspect?");
+  assert.equal(db.completed[1].ach[0].text, "Check a link.");
+  assert.equal(db.completed[2].teo, db.completed[2].en);
+  assert.equal(db.completed[3], "sunbird");
+});
+
 test("marks a lesson failed without persisting provider error details", async () => {
   const db = fakeDatabase();
   const pipeline = createLessonPipeline({
@@ -114,6 +150,38 @@ test("marks a lesson failed without persisting provider error details", async ()
   await assert.rejects(pipeline.process("lesson-1"), /Whisper unavailable/);
   assert.equal(db.completed, undefined);
   assert.deepEqual(db.statuses.at(-1), ["failed", "Lesson processing failed during transcribing.", "transcribing"]);
+});
+
+test("logs safe provider diagnostics without logging the provider error message", async () => {
+  const db = fakeDatabase({
+    transcript: { en: [{ start: 0, end: 2, text: "Check a link." }] },
+    content: { en: lessonContent },
+  });
+  const logged = [];
+  const pipeline = createLessonPipeline({
+    db,
+    transcriber: { transcribe: async () => [] },
+    generator: { generateLesson: async () => lessonContent },
+    translator: {
+      translateMany: async () => {
+        throw Object.assign(new Error("Private provider response detail"), {
+          code: "SUNBIRD_HTTP_ERROR",
+          httpStatus: 429,
+          retryAfter: "30",
+        });
+      },
+    },
+    logger: { error: (event, details) => logged.push({ event, details }) },
+  });
+
+  await assert.rejects(pipeline.process("lesson-1"), /Private provider response detail/);
+
+  assert.equal(logged[0].event, "lesson_pipeline_failed");
+  assert.equal(logged[0].details.errorCode, "SUNBIRD_HTTP_ERROR");
+  assert.equal(logged[0].details.httpStatus, 429);
+  assert.equal(logged[0].details.retryAfter, "30");
+  assert.equal(logged[0].details.errorMessage, undefined);
+  assert.ok(logged[0].details.durationMs >= 0);
 });
 
 test("retries failed lesson generation without transcribing the video again", async () => {

@@ -31,7 +31,11 @@ function splitIntoBatches(texts) {
 
 export function createGeminiTranslateProvider(config, fetchImpl = fetch) {
   return {
-    async translateMany(texts, { onProgress = () => {} } = {}) {
+    name: "gemini",
+    async translateMany(texts, { targetLanguage = "lg", onProgress = () => {} } = {}) {
+      if (targetLanguage !== "lg") {
+        throw new Error("Gemini fallback translation only supports Luganda; configure SUNBIRD_AI_TRANSLATION for other languages.");
+      }
       if (!config.geminiApiKey) {
         throw new Error("GEMINI_API_KEY is not configured for Luganda translation.");
       }

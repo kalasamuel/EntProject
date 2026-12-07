@@ -146,5 +146,5 @@ See the [route map](./ROUTE-MAP.md), [component map](./REACT-CONVERSION-MAP.md),
 
 | E2E | Scope | Status |
 |---|---|---|
-| E2E-01 | Database and business-rule foundation | Automated backend/PostgreSQL checks passed (139/139); partially verified pending populated-database migration rehearsal and confirmation of competency-evidence history requirements. See [E2E business rules](./E2E-BUSINESS-RULES.md). |
+| E2E-01 | Database and business-rule foundation | Pre-merge full backend suite passed (139/139); E2E-01-focused checks on `9fb6af6` passed (30/30). Partially verified pending populated-database migration rehearsal and confirmation of competency-evidence history requirements. See [E2E business rules](./E2E-BUSINESS-RULES.md). |
 | E2E-02 | Not in scope for this task | Not started |

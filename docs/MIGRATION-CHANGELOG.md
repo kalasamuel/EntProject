@@ -428,8 +428,12 @@ Significant React migration decisions and source adjustments are recorded here.
 
 ## E2E-01 — Database and business-rule foundation audit
 
-- Re-ran the complete backend suite with PostgreSQL enabled: 139 passed,
-  0 failed, 0 skipped. The PostgreSQL helper uses disposable per-test schemas.
+- The complete backend suite passed against the pre-merge tree with
+  PostgreSQL enabled: 139 passed, 0 failed, 0 skipped.
+- After current HEAD advanced to `9fb6af6`, reran only E2E-01 database, migration-parity,
+  lesson-publishing, and institutional-workflow checks: 30 passed, 0 failed,
+  0 skipped. PostgreSQL cases used disposable per-test schemas; the broader
+  feature suite was not run.
 - Corrected three migration assertions to use the isolated PostgreSQL helper
   instead of assuming a pre-migrated public schema.
 - Documented entity relationships, API/database enforcement boundaries,

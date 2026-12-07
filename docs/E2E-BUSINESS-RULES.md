@@ -4,11 +4,14 @@
 
 This report covers E2E-01 only. E2E-02 has not been started.
 
-The current PostgreSQL schema, API business rules, published-lesson retrieval,
-and isolated migration/test paths were inspected and exercised. The complete
-backend suite passed with PostgreSQL enabled (139 tests, 0 failures, 0 skips).
-No production data was used or migrated. The audit therefore does not certify
-historical-data preservation on a populated deployment database.
+The PostgreSQL schema, API business rules, published-lesson retrieval, and
+isolated migration/test paths were inspected and exercised. Before the
+repository advanced to current HEAD `9fb6af6`, the complete backend suite
+passed with PostgreSQL enabled (139 tests, 0 failures, 0 skips). After that
+merge, the E2E-01-focused checks were rerun on `9fb6af6` (30 tests, 0 failures,
+0 skips). No E2E-02 feature suite was run or audited. No production data was
+used or migrated, so this audit does not certify historical-data preservation
+on a populated deployment database.
 
 ## Business rules and enforcement
 
@@ -71,12 +74,13 @@ historical records were preserved.
 
 | Check | Result |
 |---|---|
-| Backend suite with `TEST_DATABASE_URL` set to the local `edtech_test` database | Passed: 139/139, 0 skipped |
+| Pre-merge backend suite with `TEST_DATABASE_URL` set to the local `edtech_test` database | Passed: 139/139, 0 skipped |
+| E2E-01-focused database, migration-parity, lesson-publishing, and institutional-workflow checks on `9fb6af6` | Passed: 30/30, 0 skipped |
 | PostgreSQL migration, foreign-key, rollback, lesson integrity, and institutional workflow checks | Passed within the suite using disposable per-test schemas |
 | SQLite/PostgreSQL schema parity and migration-file coverage | Passed within the suite |
 | Published lesson retrieval and draft/publish lifecycle | Passed on both backends |
 | Populated production/legacy database migration rehearsal | Not run |
-| Full standalone runtime plan during this audit | Re-run blocked during setup: `npm ci` could not unlink the Vite native binding while a Vite process was active. The earlier 7/7 plan run did not have `TEST_DATABASE_URL`, so its PostgreSQL cases were skipped. |
+| Full standalone runtime plan | Earlier 7/7 run passed before `TEST_DATABASE_URL` was configured; PostgreSQL cases were skipped. A rerun was blocked during setup because `npm ci` could not unlink the Vite native binding while a Vite process was active. |
 
 The PostgreSQL test helper creates a random schema for each test and drops it
 at cleanup. The three migration assertions that previously queried the

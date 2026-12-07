@@ -1,0 +1,44 @@
+# Render Blueprint: one free web service serves the website and the API.
+# The database is a free Neon Postgres; paste its connection string as DATABASE_URL.
+services:
+  - type: web
+    name: edtech
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: cd react-app && npm ci && npm run build && cd ../backend && npm ci --omit=dev
+    startCommand: cd backend && sh scripts/render-start.sh
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: FRONTEND_DIST
+        value: ../react-app/dist
+      - key: DATA_DIR
+        value: /tmp/edtech-data
+      - key: MEDIA_STORAGE_PROVIDER
+        value: local
+      - key: ALLOW_LOCAL_MEDIA_IN_PRODUCTION
+        value: "true"
+      - key: BILLING_MODE
+        value: manual
+      - key: EMAIL_DELIVERY_MODE
+        value: brevo
+      - key: PLATFORM_BOOTSTRAP_TOKEN
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

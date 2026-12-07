@@ -87,12 +87,16 @@ application integration tests.
 
 ## E2E-01 database and business-rule audit
 
-The complete backend suite passed with PostgreSQL enabled (139 passed, 0
-failed, 0 skipped). The suite exercised migrations, schema parity, foreign-key
-rejection, transaction rollback, lesson publishing, and synthetic institutional
-workflows using isolated PostgreSQL schemas. Three migration assertions were
-updated to use those isolated schemas rather than assuming the default
-database's `public` schema had already been migrated.
+Before the repository advanced to its current merged HEAD, the complete
+backend suite passed with PostgreSQL enabled (139 passed, 0 failed, 0 skipped).
+After the merge to `9fb6af6`, the E2E-01-focused database, migration-parity,
+lesson-publishing, and institutional-workflow checks passed on current HEAD
+(30 passed, 0 failed, 0 skipped). These checks exercised migrations, schema
+parity, foreign-key rejection, transaction rollback, and synthetic
+institutional workflows using isolated PostgreSQL schemas. Three migration
+assertions were updated to use those isolated schemas rather than assuming the
+default database's `public` schema had already been migrated. No broader
+feature suite was run.
 
 The audit documents enforcement boundaries and outstanding data risks in
 [E2E-BUSINESS-RULES.md](./E2E-BUSINESS-RULES.md). In particular, populated

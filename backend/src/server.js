@@ -17,6 +17,8 @@ import { createEmailDelivery } from "./email.js";
 import { createNotificationService } from "./notifications.js";
 import { runMigrations } from "./migrations.js";
 import { createMediaStorage } from "./media-storage.js";
+import { createStaticSite } from "./static-site.js";
+import express from "express";
 
 // Tests pass `db` (a throwaway schema), `queue` and `email` (recorders) to replace the defaults,
 // and `providers` ({ transcriber, generator, translator }) to replace the AI services.
@@ -121,7 +123,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // this process starts. Local development retains automatic migrations.
     runMigrations: config.nodeEnv !== "production",
   });
-  const server = app.listen(config.port, config.host, () => {
+  let site = app;
+  if (config.frontendDist) {
+    site = express();
+    site.disable("x-powered-by");
+    site.use(createStaticSite(config.frontendDist));
+    site.use(app);
+  }
+  const server = site.listen(config.port, config.host, () => {
     console.log(`EdTech backend listening on http://${config.host}:${config.port}`);
   });
   if (config.nodeEnv !== "production" || config.childMediaProcessingEnabled === true) {

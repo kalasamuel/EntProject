@@ -210,8 +210,8 @@ testOnBackends("Phase 34 migration strengthens assessment integrity", async (_t,
   assert.equal(Number(seeded.rows[0].count), 5);
 });
 
-test("Phase 35 migration adds analytics snapshots", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+test("Phase 35 migration adds analytics snapshots", { skip: !postgresUrl && "TEST_DATABASE_URL is not set" }, async (t) => {
+  const pool = await createPostgresTestPool();
   t.after(() => pool.end());
 
   const migration = await pool.query(
@@ -225,8 +225,8 @@ test("Phase 35 migration adds analytics snapshots", { skip: !process.env.DATABAS
   assert.equal(table.rows[0].exists, true);
 });
 
-test("Phase 36 migration strengthens certificate integrity", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+test("Phase 36 migration strengthens certificate integrity", { skip: !postgresUrl && "TEST_DATABASE_URL is not set" }, async (t) => {
+  const pool = await createPostgresTestPool();
   t.after(() => pool.end());
 
   const migration = await pool.query(
@@ -243,8 +243,8 @@ test("Phase 36 migration strengthens certificate integrity", { skip: !process.en
   assert.equal(columns.rows.length, 1);
 });
 
-test("Phase 37 migration adds device revisions and provisional lesson context", { skip: !process.env.DATABASE_URL }, async (t) => {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+test("Phase 37 migration adds device revisions and provisional lesson context", { skip: !postgresUrl && "TEST_DATABASE_URL is not set" }, async (t) => {
+  const pool = await createPostgresTestPool();
   t.after(() => pool.end());
 
   const migration = await pool.query(

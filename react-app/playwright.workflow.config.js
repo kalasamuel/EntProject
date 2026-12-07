@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 // Runs the role workflows against the real backend on a new SQLite database
-// with the platform course content seeded. Workers inherit these values.
+// with the platform course content seeded. The AI services are stand-ins
+// (backend/test/support/workflow-server.js). Workers inherit these values.
 process.env.WORKFLOW_DATA_DIR ||= mkdtempSync(join(tmpdir(), "edtech-workflow-"));
 process.env.WORKFLOW_BOOTSTRAP_TOKEN ||= "workflow-bootstrap-token-for-local-test-runs";
 
@@ -25,7 +26,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "node scripts/seed-content.js && node src/server.js",
+      command: "node scripts/seed-content.js && node test/support/workflow-server.js",
       cwd: "../backend",
       url: "http://127.0.0.1:3001/api/health",
       reuseExistingServer: false,

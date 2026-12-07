@@ -106,12 +106,28 @@ test("generates each selected local-language version and records the translator"
   const db = fakeDatabase({ target_languages: ["ach", "teo"] });
   const targetLanguages = [];
   const translationInputs = [];
+  const demoLessonContent = {
+    ...lessonContent,
+    objectives: [
+      "Identify suspicious links.",
+      "Describe how to inspect a link.",
+    ],
+    sections: [
+      lessonContent.sections[0],
+      {
+        heading: "Report suspicious links",
+        content: "Tell a trusted adult about suspicious links.",
+        startTime: 2,
+        endTime: 4,
+      },
+    ],
+  };
   const pipeline = createLessonPipeline({
     db,
     transcriber: {
-      transcribe: async () => [{ start: 0, end: 2, text: "Check a link." }],
+      transcribe: async () => [{ start: 0, end: 4, text: "Check a link." }],
     },
-    generator: { generateLesson: async () => lessonContent },
+    generator: { generateLesson: async () => demoLessonContent },
     translator: {
       name: "sunbird",
       translateMany: async (texts, { targetLanguage }) => {
@@ -126,12 +142,28 @@ test("generates each selected local-language version and records the translator"
 
   assert.deepEqual(targetLanguages, ["ach", "teo"]);
   assert.deepEqual(translationInputs, [
-    ["Check links", "Inspect links before opening."],
-    ["Check links", "Inspect links before opening."],
+    [
+      "Identify suspicious links.",
+      "Describe how to inspect a link.",
+      "Check links",
+      "Inspect links before opening.",
+    ],
+    [
+      "Identify suspicious links.",
+      "Describe how to inspect a link.",
+      "Check links",
+      "Inspect links before opening.",
+    ],
   ]);
   assert.equal(db.completed[0].ach.title, "Safe browsing");
+  assert.deepEqual(db.completed[0].ach.objectives, [
+    "ach:Identify suspicious links.",
+    "ach:Describe how to inspect a link.",
+  ]);
   assert.equal(db.completed[0].ach.sections[0].heading, "ach:Check links");
   assert.equal(db.completed[0].ach.sections[0].content, "ach:Inspect links before opening.");
+  assert.equal(db.completed[0].ach.sections[1].heading, "Report suspicious links");
+  assert.equal(db.completed[0].ach.sections[1].content, "Tell a trusted adult about suspicious links.");
   assert.equal(db.completed[0].ach.quiz[0].question, "What should you inspect?");
   assert.equal(db.completed[1].ach[0].text, "Check a link.");
   assert.equal(db.completed[2].teo, db.completed[2].en);

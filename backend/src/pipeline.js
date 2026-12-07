@@ -11,6 +11,7 @@ import { SUNBIRD_TARGET_LANGUAGES } from "./providers/sunbird-translate.js";
 import { toWebVtt } from "./subtitles.js";
 
 const SUNBIRD_DEMO_SECTION_LIMIT = 1;
+const SUNBIRD_DEMO_TRANSLATION_SCOPE = "objectives_and_first_section";
 
 function log(logger, level, event, details) {
   const write = logger?.[level];
@@ -229,14 +230,19 @@ export function createLessonPipeline({
           ...lessonTextValues(englishLesson),
         ];
         const transcriptTranslationCount = englishSegments.length;
+        const sunbirdObjectiveCount = englishLesson.objectives.length;
         const sunbirdSectionValues = englishLesson.sections
           .slice(0, SUNBIRD_DEMO_SECTION_LIMIT)
           .flatMap(({ heading, content: sectionContent }) => [heading, sectionContent]);
+        const sunbirdDemoValues = [
+          ...englishLesson.objectives,
+          ...sunbirdSectionValues,
+        ];
         const fullTranslationCharacters = sourceValues.reduce(
           (total, text) => total + text.length,
           0,
         );
-        const partialTranslationCharacters = sunbirdSectionValues.reduce(
+        const partialTranslationCharacters = sunbirdDemoValues.reduce(
           (total, text) => total + text.length,
           0,
         );
@@ -257,7 +263,7 @@ export function createLessonPipeline({
         let completedTranslationItems = 0;
         const totalTranslationSegments = targetLanguages.reduce(
           (total, language) => total + (
-            language === "lg" ? sourceValues.length : sunbirdSectionValues.length
+            language === "lg" ? sourceValues.length : sunbirdDemoValues.length
           ),
           0,
         );
@@ -268,13 +274,15 @@ export function createLessonPipeline({
           const languageTranslator = translator.nameForLanguage?.(targetLanguage)
             || translationProvider;
           const isFullTranslation = targetLanguage === "lg";
-          const languageSourceValues = isFullTranslation ? sourceValues : sunbirdSectionValues;
+          const languageSourceValues = isFullTranslation ? sourceValues : sunbirdDemoValues;
           const languageStartedAt = Date.now();
           log(logger, "info", "lesson_pipeline_language_translation_started", {
             lessonId,
             translationProvider: languageTranslator,
             targetLanguage,
-            translationScope: isFullTranslation ? "full_lesson_and_transcript" : "first_section_only",
+            translationScope: isFullTranslation
+              ? "full_lesson_and_transcript"
+              : SUNBIRD_DEMO_TRANSLATION_SCOPE,
             itemCount: languageSourceValues.length,
           });
           const translatedValues = await translator.translateMany(languageSourceValues, {
@@ -332,12 +340,13 @@ export function createLessonPipeline({
           } else {
             translatedLesson = {
               ...englishLesson,
+              objectives: translatedValues.slice(0, sunbirdObjectiveCount),
               sections: englishLesson.sections.map((section, index) => (
                 index < SUNBIRD_DEMO_SECTION_LIMIT
                   ? {
                     ...section,
-                    heading: translatedValues[index * 2],
-                    content: translatedValues[index * 2 + 1],
+                    heading: translatedValues[sunbirdObjectiveCount + index * 2],
+                    content: translatedValues[sunbirdObjectiveCount + index * 2 + 1],
                   }
                   : section
               )),
@@ -358,7 +367,9 @@ export function createLessonPipeline({
             translationProvider: languageTranslator,
             targetLanguage,
             itemCount: translatedValues.length,
-            translationScope: isFullTranslation ? "full_lesson_and_transcript" : "first_section_only",
+            translationScope: isFullTranslation
+              ? "full_lesson_and_transcript"
+              : SUNBIRD_DEMO_TRANSLATION_SCOPE,
             durationMs: Date.now() - languageStartedAt,
           });
         }

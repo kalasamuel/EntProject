@@ -1,0 +1,583 @@
+{
+  "course": "Files and Productivity",
+  "modules": [
+    {
+      "title": "Files and folders",
+      "lessons": [
+        {
+          "key": "files.what-are-files",
+          "title": "What files and folders are",
+          "description": "Understand files and folders and why keeping them in order matters.",
+          "competencies": ["FILE-01"],
+          "en": {
+            "title": "What files and folders are",
+            "objectives": ["Explain the difference between a file and a folder."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Everything you save on a computer or phone is kept as a file: a letter, a photo, a song or a price list. When files are well organised, you find them quickly when you need them."
+              },
+              {
+                "heading": "Files and folders",
+                "content": "A file is one piece of saved work, such as a letter called Application.docx. A folder is a container that holds files, and it can hold other folders too. Think of a folder like a box file in an office cupboard: each box holds the papers for one topic. File Explorer on a Windows computer, or the Files app on a phone, shows your folders and files."
+              },
+              {
+                "heading": "Example: a tailor's records",
+                "content": "Opio is a tailor in Lira. On his laptop he has a folder called Customers. Inside it there is one folder for each month, and inside each month there are files with measurements, named with the customer's name. When a customer returns, he opens Customers, then the month, and finds the file in seconds."
+              },
+              {
+                "heading": "Try it",
+                "content": "Open File Explorer on a computer or the Files app on a phone. Find the Documents and Downloads folders. Open one of them and count how many files are inside. Notice the small icon next to each name; it shows the kind of file."
+              }
+            ],
+            "keyPoints": [
+              "A file is one piece of saved work.",
+              "A folder holds files and other folders.",
+              "Good folder names make files quick to find."
+            ],
+            "quiz": [
+              {
+                "question": "Which of these is a file?",
+                "options": ["A photo called Wedding.jpg", "The Documents folder", "The keyboard"],
+                "correctAnswerIndex": 0,
+                "explanation": "A photo is one piece of saved work, so it is a file."
+              },
+              {
+                "question": "What can a folder hold?",
+                "options": ["Only one file", "Files and other folders", "Nothing"],
+                "correctAnswerIndex": 1,
+                "explanation": "A folder can hold many files and other folders inside it."
+              },
+              {
+                "question": "Which program shows your folders on a Windows computer?",
+                "options": ["Calculator", "File Explorer", "Camera"],
+                "correctAnswerIndex": 1,
+                "explanation": "File Explorer shows your folders and files."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Fayiro ne folders kye ki",
+            "objectives": ["Okunnyonnyola enjawulo wakati wa fayiro ne folder."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Buli kimu ky'oterekera ku kompyuta oba ku ssimu kikuumibwa nga fayiro: ebbaluwa, ekifaananyi, oluyimba oba olukalala lw'emiwendo. Fayiro bwe ziba nga zitegekeddwa bulungi, ozifuna mangu bw'ozeetaaga."
+              },
+              {
+                "heading": "Fayiro ne folders",
+                "content": "Fayiro gwe mulimu gumu ogwaterekeddwa, nga ebbaluwa eyitibwa Application.docx. Folder kye kintu ekikuumirwamu fayiro, era kisobola n'okukuumirwamu folders endala. Lowooza ku folder ng'ebbokisi ly'ebiwandiiko mu kabada ya ofiisi: buli bbokisi lirimu empapula z'ensonga emu. File Explorer ku kompyuta ya Windows, oba app ya Files ku ssimu, ekulaga folders zo ne fayiro."
+              },
+              {
+                "heading": "Ekyokulabirako: ebiwandiiko by'omutunzi w'engoye",
+                "content": "Opio mutunzi w'engoye e Lira. Ku laptop ye alina folder eyitibwa Customers. Munda mulimu folder emu eya buli mwezi, era mu buli mwezi mulimu fayiro z'ebipimo, nga ziyitibwa amannya g'abaguzi. Omuguzi bw'akomawo, aggulawo Customers, olwo omwezi, n'asanga fayiro mu sekonda ntono."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Ggulawo File Explorer ku kompyuta oba app ya Files ku ssimu. Noonya folders za Documents ne Downloads. Ggulawo emu ku zo obale fayiro ezirimu. Tunuulira akabonero akatono ku mabbali ga buli linnya; kalaga ekika kya fayiro."
+              }
+            ],
+            "keyPoints": [
+              "Fayiro gwe mulimu gumu ogwaterekeddwa.",
+              "Folder ekuumirwamu fayiro ne folders endala.",
+              "Amannya amalungi aga folders gakuyamba okufuna fayiro mangu."
+            ],
+            "quiz": [
+              {
+                "question": "Kiki ku bino ekiri fayiro?",
+                "options": ["Ekifaananyi ekiyitibwa Wedding.jpg", "Folder ya Documents", "Keyboard"],
+                "correctAnswerIndex": 0,
+                "explanation": "Ekifaananyi gwe mulimu gumu ogwaterekeddwa, kale fayiro."
+              },
+              {
+                "question": "Folder esobola okukuumirwamu ki?",
+                "options": ["Fayiro emu yokka", "Fayiro ne folders endala", "Tewali kintu"],
+                "correctAnswerIndex": 1,
+                "explanation": "Folder esobola okukuumirwamu fayiro nnyingi ne folders endala."
+              },
+              {
+                "question": "Program ki eraga folders zo ku kompyuta ya Windows?",
+                "options": ["Calculator", "File Explorer", "Camera"],
+                "correctAnswerIndex": 1,
+                "explanation": "File Explorer ekulaga folders zo ne fayiro."
+              }
+            ]
+          }
+        },
+        {
+          "key": "files.create-rename-folder",
+          "title": "Create and rename a folder",
+          "description": "Make a new folder, give it a clear name and move files into it.",
+          "competencies": ["FILE-01"],
+          "en": {
+            "title": "Create and rename a folder",
+            "objectives": ["Create a new folder, rename it and move a file into it."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "When your files pile up in one place, it is hard to find anything. Making your own folders keeps work for each topic together."
+              },
+              {
+                "heading": "The steps",
+                "content": "In File Explorer, open the place where you want the folder, for example Documents. Right-click an empty space, choose New, then Folder. Type a clear name and press Enter. To rename a folder later, right-click it and choose Rename. To move a file, drag it with the mouse and drop it on the folder."
+              },
+              {
+                "heading": "Example: a youth group treasurer",
+                "content": "Nansubuga keeps the records for her youth group in Masaka. She makes a folder called Youth Group 2026, then two folders inside it: Meetings and Contributions. She drags the minutes from the last meeting into Meetings. A new member who helps her later understands the system at once."
+              },
+              {
+                "heading": "Try it",
+                "content": "In Documents, create a folder with your own name. Inside it, create a folder called Practice. Rename Practice to My Lessons. Move any file you have into My Lessons, then open the folder to check that the file is there."
+              }
+            ],
+            "keyPoints": [
+              "Right-click, New, Folder makes a new folder.",
+              "Right-click, Rename changes a folder's name.",
+              "Drag and drop moves a file into a folder."
+            ],
+            "quiz": [
+              {
+                "question": "How do you start making a new folder in File Explorer?",
+                "options": ["Right-click an empty space, then New, then Folder", "Press Backspace", "Shut down the computer"],
+                "correctAnswerIndex": 0,
+                "explanation": "The right-click menu has New, then Folder."
+              },
+              {
+                "question": "Which folder name is clearest?",
+                "options": ["New folder (3)", "asdf", "Contributions 2026"],
+                "correctAnswerIndex": 2,
+                "explanation": "A clear name says what is inside, such as Contributions 2026."
+              },
+              {
+                "question": "How can you move a file into a folder?",
+                "options": ["Drag it and drop it on the folder", "Delete it", "Rename the computer"],
+                "correctAnswerIndex": 0,
+                "explanation": "Dragging the file and dropping it on the folder moves it there."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okukola folder n'okugikyusa erinnya",
+            "objectives": ["Okukola folder empya, okugikyusa erinnya, n'okuteeka fayiro mu yo."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Fayiro zo bwe zikuŋŋaanira mu kifo kimu, kizibu okufuna ekintu kyonna. Okukola folders zo kikuyamba okukuumira awamu emirimu gya buli nsonga."
+              },
+              {
+                "heading": "Emitendera",
+                "content": "Mu File Explorer, ggulawo ekifo w'oyagala folder, okugeza Documents. Kola right-click mu kifo ekyereere, londa New, olwo Folder. Wandiika erinnya erirambulukufu onyige Enter. Okukyusa erinnya lya folder oluvannyuma, kola right-click ku yo olonde Rename. Okutambuza fayiro, gisike ne mouse ogiteeke ku folder."
+              },
+              {
+                "heading": "Ekyokulabirako: omuwanika w'ekibiina ky'abavubuka",
+                "content": "Nansubuga akuuma ebiwandiiko by'ekibiina ky'abavubuka e Masaka. Akola folder eyitibwa Youth Group 2026, olwo folders bbiri munda: Meetings ne Contributions. Asika ebiwandiiko by'olukiiko oluyise n'abiteeka mu Meetings. Omukwanaganya omupya amuyamba oluvannyuma ategeera enteekateeka eyo amangu ddala."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Mu Documents, kola folder ng'erina erinnya lyo. Munda, kola folder eyitibwa Practice. Kyusa erinnya lya Practice olifuule My Lessons. Teeka fayiro yonna gy'olina mu My Lessons, olwo oggulewo folder okukakasa nti fayiro erimu."
+              }
+            ],
+            "keyPoints": [
+              "Right-click, New, Folder ekola folder empya.",
+              "Right-click, Rename ekyusa erinnya lya folder.",
+              "Drag and drop etambuza fayiro n'egiteeka mu folder."
+            ],
+            "quiz": [
+              {
+                "question": "Otandika otya okukola folder empya mu File Explorer?",
+                "options": ["Kola right-click mu kifo ekyereere, olwo New, olwo Folder", "Nyiga Backspace", "Ggala kompyuta"],
+                "correctAnswerIndex": 0,
+                "explanation": "Menu ya right-click erimu New, olwo Folder."
+              },
+              {
+                "question": "Linnya ki erya folder erisinga okutegeerekeka?",
+                "options": ["New folder (3)", "asdf", "Contributions 2026"],
+                "correctAnswerIndex": 2,
+                "explanation": "Erinnya erirambulukufu lyogera ebirimu, nga Contributions 2026."
+              },
+              {
+                "question": "Otambuza otya fayiro n'ogiteeka mu folder?",
+                "options": ["Gisike ogiteeke ku folder", "Gisangule", "Kyusa erinnya lya kompyuta"],
+                "correctAnswerIndex": 0,
+                "explanation": "Okusika fayiro n'ogiteeka ku folder kigitambuza n'egendayo."
+              }
+            ]
+          }
+        },
+        {
+          "key": "files.save-and-find",
+          "title": "Save and find a file",
+          "description": "Save work to the right folder with a good name and find it again with search.",
+          "competencies": ["FILE-01"],
+          "en": {
+            "title": "Save and find a file",
+            "objectives": ["Save a file to a chosen folder and find it again with search."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Many people save work and then cannot find it. If you choose the folder and the name yourself when you save, you will always know where your work is."
+              },
+              {
+                "heading": "Save As and search",
+                "content": "The first time you save, choose File, then Save As. Pick the folder on the left, type a clear file name and click Save. After that, Ctrl and S together saves your changes. To find a file, click the search box in File Explorer or on the taskbar and type part of the name."
+              },
+              {
+                "heading": "Example: a price list for the shop",
+                "content": "Kato types a price list for his hardware shop in Mbale. He chooses Save As, opens his Shop folder and names the file Price list January 2026. A month later he cannot remember the folder, so he types price list in the search box and the file appears at once."
+              },
+              {
+                "heading": "Try it",
+                "content": "Open Notepad and type three things you want to buy this week. Use Save As to save it in your My Lessons folder with the name Shopping list. Close Notepad. Now use search to find Shopping list and open it again."
+              }
+            ],
+            "keyPoints": [
+              "Use Save As the first time and choose the folder yourself.",
+              "Ctrl and S saves changes quickly.",
+              "Search finds a file from part of its name."
+            ],
+            "quiz": [
+              {
+                "question": "What should you use the first time you save a new file?",
+                "options": ["Save As", "Delete", "Print"],
+                "correctAnswerIndex": 0,
+                "explanation": "Save As lets you choose the folder and the name."
+              },
+              {
+                "question": "Which keys save your changes quickly?",
+                "options": ["Ctrl and S", "Shift and Enter", "Alt and Space"],
+                "correctAnswerIndex": 0,
+                "explanation": "Pressing Ctrl and S together saves the file."
+              },
+              {
+                "question": "You cannot remember where a file is. What can you do?",
+                "options": ["Type part of its name in the search box", "Buy a new computer", "Turn off the screen"],
+                "correctAnswerIndex": 0,
+                "explanation": "Search looks through your folders for matching names."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okutereka n'okunoonya fayiro",
+            "objectives": ["Okutereka fayiro mu folder gy'olonze n'okugizuula nate ng'okozesa search."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Abantu bangi batereka emirimu ne batasobola kugizuula. Bw'olonda folder n'erinnya ggwe kennyini ng'otereka, ojja kumanya bulijjo omulimu gwo we guli."
+              },
+              {
+                "heading": "Save As ne search",
+                "content": "Omulundi ogusooka ng'otereka, londa File, olwo Save As. Londa folder ku kkono, wandiika erinnya lya fayiro erirambulukufu onyige Save. Oluvannyuma, Ctrl ne S awamu biterekera ebikyusiddwa. Okunoonya fayiro, nyiga mu kasanduuko ka search mu File Explorer oba ku taskbar owandiike ekitundu ky'erinnya."
+              },
+              {
+                "heading": "Ekyokulabirako: olukalala lw'emiwendo mu dduuka",
+                "content": "Kato awandiika olukalala lw'emiwendo gy'edduuka lye ery'ebyuma e Mbale. Alonda Save As, aggulawo folder ye eya Shop n'atuuma fayiro Price list January 2026. Oluvannyuma lw'omwezi tajjukira folder, n'awandiika price list mu kasanduuko ka search, fayiro n'erabika amangu ddala."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Ggulawo Notepad owandiike ebintu bisatu by'oyagala okugula wiiki eno. Kozesa Save As okugitereka mu folder yo eya My Lessons ng'erinnya Shopping list. Ggala Notepad. Kati kozesa search okufuna Shopping list ogiggulewo nate."
+              }
+            ],
+            "keyPoints": [
+              "Kozesa Save As omulundi ogusooka olonde folder ggwe kennyini.",
+              "Ctrl ne S biterekera ebikyusiddwa mangu.",
+              "Search ezuula fayiro ng'okozesa ekitundu ky'erinnya lyayo."
+            ],
+            "quiz": [
+              {
+                "question": "Okozesa ki omulundi ogusooka ng'otereka fayiro empya?",
+                "options": ["Save As", "Delete", "Print"],
+                "correctAnswerIndex": 0,
+                "explanation": "Save As ekusobozesa okulonda folder n'erinnya."
+              },
+              {
+                "question": "Bisumuluzo ki ebiterekera ebikyusiddwa mangu?",
+                "options": ["Ctrl ne S", "Shift ne Enter", "Alt ne Space"],
+                "correctAnswerIndex": 0,
+                "explanation": "Okunyiga Ctrl ne S awamu kitereka fayiro."
+              },
+              {
+                "question": "Tojjukira fayiro w'eri. Oyinza kukola ki?",
+                "options": ["Wandiika ekitundu ky'erinnya lyayo mu kasanduuko ka search", "Gula kompyuta empya", "Zikiza screen"],
+                "correctAnswerIndex": 0,
+                "explanation": "Search enoonya mu folders zo amannya agafaanagana."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Documents and spreadsheets",
+      "lessons": [
+        {
+          "key": "files.write-a-document",
+          "title": "Write and save a document",
+          "description": "Write a short letter in Microsoft Word, format it and save it.",
+          "competencies": ["DOC-01"],
+          "en": {
+            "title": "Write and save a document",
+            "objectives": ["Write a short letter in Microsoft Word, format a heading and save it."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Letters, reports, CVs and notices are made in a word processor. Microsoft Word is the most common one; Google Docs and LibreOffice Writer work in a similar way."
+              },
+              {
+                "heading": "Writing and formatting",
+                "content": "Open Word and choose Blank document. Type your text; Word moves to the next line by itself, so press Enter only to start a new paragraph. To make a heading stand out, select it by dragging over it, then click B for bold or choose a bigger size. Save with File, Save As, pick a folder and type a clear name."
+              },
+              {
+                "heading": "Example: a letter to the LC1 chairperson",
+                "content": "Ayebare needs a letter asking the LC1 chairperson for a recommendation. She types the date, the chairperson's title and a short paragraph explaining her request. She makes the subject line bold, checks the spelling marked with red lines, and saves the file as Letter to LC1 in her Documents folder before printing it."
+              },
+              {
+                "heading": "Try it",
+                "content": "Open Word and write a three-line note inviting a friend to a meeting. Add a heading at the top and make it bold. Save the document in your My Lessons folder with the name Invitation. Close Word and open the file again to check it saved."
+              }
+            ],
+            "keyPoints": [
+              "Press Enter only to start a new paragraph.",
+              "Select text first, then format it.",
+              "Red lines under words point to possible spelling mistakes."
+            ],
+            "quiz": [
+              {
+                "question": "What must you do before making a heading bold?",
+                "options": ["Select the heading", "Close Word", "Press Enter five times"],
+                "correctAnswerIndex": 0,
+                "explanation": "Formatting changes the text you have selected."
+              },
+              {
+                "question": "What does a red line under a word usually mean?",
+                "options": ["The word is important", "There may be a spelling mistake", "The file is saved"],
+                "correctAnswerIndex": 1,
+                "explanation": "Word underlines words it thinks are misspelt."
+              },
+              {
+                "question": "When should you press Enter while typing a letter?",
+                "options": ["At the end of every line", "Only to start a new paragraph", "Never"],
+                "correctAnswerIndex": 1,
+                "explanation": "Word wraps lines for you, so Enter is only for new paragraphs."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okuwandiika n'okutereka document",
+            "objectives": ["Okuwandiika ebbaluwa ennyimpi mu Microsoft Word, okutegeka omutwe gwayo, n'okugitereka."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Ebbaluwa, alipoota, CV n'ebirango bikolebwa mu word processor. Microsoft Word y'esinga okukozesebwa; Google Docs ne LibreOffice Writer bikola mu ngeri efaananako."
+              },
+              {
+                "heading": "Okuwandiika n'okutegeka",
+                "content": "Ggulawo Word olonde Blank document. Wandiika ebigambo byo; Word yeetwala yokka ku lunyiriri oluddako, kale nyiga Enter nga otandika paragraph empya yokka. Okufuula omutwe ogweyoleka, gulonde ng'osika mouse ku gwo, olwo onyige B okugufuula bold oba olonde size ennene. Tereka ne File, Save As, londa folder owandiike erinnya erirambulukufu."
+              },
+              {
+                "heading": "Ekyokulabirako: ebbaluwa eri ssentebe wa LC1",
+                "content": "Ayebare yeetaaga ebbaluwa esaba ssentebe wa LC1 okumuwa recommendation. Awandiika olunaku, ekitiibwa kya ssentebe, ne paragraph ennyimpi ennyonnyola ky'asaba. Afuula omutwe gw'ensonga bold, akebera ebigambo ebiriko layini emmyufu, era atereka fayiro nga Letter to LC1 mu folder ye eya Documents nga tannagikuba ku mpapula."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Ggulawo Word owandiike obubaka bwa nnyiriri ssatu obuyita mukwano gwo mu lukiiko. Teeka omutwe waggulu ogufuule bold. Tereka document mu folder yo eya My Lessons ng'erinnya Invitation. Ggala Word oggulewo fayiro nate okukakasa nti yaterekebwa."
+              }
+            ],
+            "keyPoints": [
+              "Nyiga Enter nga otandika paragraph empya yokka.",
+              "Sooka olonde ebigambo, olwo obitegeke.",
+              "Layini emmyufu wansi w'ebigambo ziraga ensobi eziyinza okubaawo mu kuwandiika."
+            ],
+            "quiz": [
+              {
+                "question": "Kiki ky'olina okusooka okukola nga tonnafuula mutwe bold?",
+                "options": ["Okulonda omutwe", "Okuggala Word", "Okunyiga Enter emirundi etaano"],
+                "correctAnswerIndex": 0,
+                "explanation": "Okutegeka kukyusa ebigambo by'olonze."
+              },
+              {
+                "question": "Layini emmyufu wansi w'ekigambo etera kutegeeza ki?",
+                "options": ["Ekigambo kikulu", "Wayinza okubaawo ensobi mu kuwandiika", "Fayiro eterekeddwa"],
+                "correctAnswerIndex": 1,
+                "explanation": "Word essaako layini ku bigambo by'erowooza nti biwandiikiddwa bubi."
+              },
+              {
+                "question": "Onyiga ddi Enter ng'owandiika ebbaluwa?",
+                "options": ["Ku nkomerero ya buli lunyiriri", "Nga otandika paragraph empya yokka", "Tonyiga n'akatono"],
+                "correctAnswerIndex": 1,
+                "explanation": "Word ekukyusiza ennyiriri, kale Enter ya paragraph empya yokka."
+              }
+            ]
+          }
+        },
+        {
+          "key": "files.first-spreadsheet",
+          "title": "A first spreadsheet",
+          "description": "Enter data in Microsoft Excel and add it up with the SUM formula.",
+          "competencies": ["SHEET-01"],
+          "en": {
+            "title": "A first spreadsheet",
+            "objectives": ["Enter data into cells and add a column with the SUM formula."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "A spreadsheet is a grid for numbers and lists. Microsoft Excel and Google Sheets can add up sales, savings or costs for you, so you make fewer mistakes than with a calculator and paper."
+              },
+              {
+                "heading": "Cells and formulas",
+                "content": "The grid has columns with letters (A, B, C) and rows with numbers (1, 2, 3). Each box is a cell with an address, such as B2. Click a cell and type to enter data. A formula starts with an equals sign. =SUM(B2:B6) adds every number from B2 down to B6. If you change a number, the total updates by itself."
+              },
+              {
+                "heading": "Example: a week of sales",
+                "content": "Auma sells chapati near a school in Soroti. In column A she types the days, Monday to Friday, and in column B what she earned each day, such as 25000. In B7 she types =SUM(B2:B6) and presses Enter. Excel shows her weekly total of 131000 shillings without any adding on paper."
+              },
+              {
+                "heading": "Try it",
+                "content": "Open Excel. Type Item in A1 and Cost in B1. In rows 2 to 5, type four things you bought this week and their prices. In B6 type =SUM(B2:B5) and press Enter. Change one price and watch the total change."
+              }
+            ],
+            "keyPoints": [
+              "A cell's address is its column letter and row number, such as B2.",
+              "Formulas start with an equals sign.",
+              "=SUM adds a range of cells and updates when numbers change."
+            ],
+            "quiz": [
+              {
+                "question": "Which formula adds the numbers from B2 to B6?",
+                "options": ["=SUM(B2:B6)", "SUM B2 B6", "=ADD(B2,B6)"],
+                "correctAnswerIndex": 0,
+                "explanation": "=SUM with the range B2:B6 adds every cell in between."
+              },
+              {
+                "question": "What is C4?",
+                "options": ["A file name", "The cell in column C, row 4", "A keyboard key"],
+                "correctAnswerIndex": 1,
+                "explanation": "Cell addresses are the column letter followed by the row number."
+              },
+              {
+                "question": "You change a number in the list. What happens to the SUM total?",
+                "options": ["It stays the same", "It updates by itself", "It is deleted"],
+                "correctAnswerIndex": 1,
+                "explanation": "Formulas recalculate when the numbers they use change."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Spreadsheet yo esooka",
+            "objectives": ["Okuyingiza data mu cells n'okugatta column ng'okozesa formula ya SUM."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Spreadsheet kye kipande ky'ennamba n'enkalala. Microsoft Excel ne Google Sheets bisobola okukugattira ssente z'ofunye, z'otereseeko oba z'osaasaanyizza, n'okola ensobi ntono okusinga ku calculator n'olupapula."
+              },
+              {
+                "heading": "Cells ne formulas",
+                "content": "Ekipande kirina columns ezirina ennukuta (A, B, C) ne rows ezirina ennamba (1, 2, 3). Buli kasanduuko ye cell erina endagiriro, nga B2. Nyiga ku cell owandiike okuyingiza data. Formula etandika n'akabonero ka equals. =SUM(B2:B6) egatta buli nnamba okuva ku B2 okutuuka ku B6. Bw'okyusa ennamba, omugatte gwekyusa gwokka."
+              },
+              {
+                "heading": "Ekyokulabirako: ssente za wiiki",
+                "content": "Auma atunda chapati okumpi n'essomero e Soroti. Mu column A awandiika ennaku, Monday okutuuka Friday, ate mu column B ssente z'afunye buli lunaku, nga 25000. Mu B7 awandiika =SUM(B2:B6) n'anyiga Enter. Excel emulaga omugatte gwa wiiki ogwa shillings 131000 nga tagattidde ku lupapula."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Ggulawo Excel. Wandiika Item mu A1 ne Cost mu B1. Mu rows 2 okutuuka ku 5, wandiika ebintu bina by'oguze wiiki eno n'emiwendo gyabyo. Mu B6 wandiika =SUM(B2:B5) onyige Enter. Kyusa omuwendo gumu olabe omugatte nga gukyuka."
+              }
+            ],
+            "keyPoints": [
+              "Endagiriro ya cell ye nnukuta ya column n'ennamba ya row, nga B2.",
+              "Formulas zitandika n'akabonero ka equals.",
+              "=SUM egatta cells era ekyuka ennamba bwe zikyuka."
+            ],
+            "quiz": [
+              {
+                "question": "Formula ki egatta ennamba okuva ku B2 okutuuka ku B6?",
+                "options": ["=SUM(B2:B6)", "SUM B2 B6", "=ADD(B2,B6)"],
+                "correctAnswerIndex": 0,
+                "explanation": "=SUM ne B2:B6 egatta buli cell eri wakati."
+              },
+              {
+                "question": "C4 kye ki?",
+                "options": ["Erinnya lya fayiro", "Cell eri mu column C, row 4", "Ekisumuluzo ku keyboard"],
+                "correctAnswerIndex": 1,
+                "explanation": "Endagiriro ya cell ye nnukuta ya column n'oluvannyuma ennamba ya row."
+              },
+              {
+                "question": "Okyusa ennamba mu lukalala. Omugatte gwa SUM gukola ki?",
+                "options": ["Gusigala bwe gutyo", "Gwekyusa gwokka", "Gusangulwa"],
+                "correctAnswerIndex": 1,
+                "explanation": "Formulas zibala buggya ennamba ze zikozesa bwe zikyuka."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "title": "Files and Productivity check",
+    "passMark": 70,
+    "questions": [
+      {
+        "type": "single_choice",
+        "prompt": "What is a folder? / Folder kye ki?",
+        "explanation": "A folder holds files and other folders. / Folder ekuumirwamu fayiro ne folders endala.",
+        "options": [
+          { "text": "A container for files and folders / Ekikuumirwamu fayiro ne folders", "correct": true },
+          { "text": "A kind of printer / Ekika kya printer" },
+          { "text": "A spelling mistake / Ensobi mu kuwandiika" }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "Which option lets you choose the folder and name the first time you save? / Kiki ekikusobozesa okulonda folder n'erinnya omulundi ogusooka ng'otereka?",
+        "explanation": "Save As asks for a folder and a name. / Save As ekubuuza folder n'erinnya.",
+        "options": [
+          { "text": "Save As / Save As", "correct": true },
+          { "text": "Print / Print" },
+          { "text": "Undo / Undo" }
+        ]
+      },
+      {
+        "type": "true_false",
+        "prompt": "In Word you should press Enter at the end of every line. / Mu Word olina okunyiga Enter ku nkomerero ya buli lunyiriri.",
+        "explanation": "Word wraps lines; press Enter only for a new paragraph. / Word ekyusa ennyiriri yokka; nyiga Enter ku paragraph empya yokka.",
+        "options": [
+          { "text": "True / Kituufu" },
+          { "text": "False / Si kituufu", "correct": true }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "Which formula adds the numbers in cells C2 to C9? / Formula ki egatta ennamba eziri mu cells C2 okutuuka ku C9?",
+        "explanation": "=SUM(C2:C9) adds the whole range. / =SUM(C2:C9) egatta cells zonna.",
+        "options": [
+          { "text": "=SUM(C2:C9)", "correct": true },
+          { "text": "=C2-C9" },
+          { "text": "SUM(C2 to C9)" }
+        ]
+      },
+      {
+        "type": "multiple_choice",
+        "prompt": "Which of these are clear file names? Choose all that apply. / Mannya ki ku gano amalambulukufu aga fayiro? Londa gonna amatuufu.",
+        "explanation": "A clear name says what the file holds. / Erinnya erirambulukufu lyogera ebiri mu fayiro.",
+        "options": [
+          { "text": "Price list January 2026", "correct": true },
+          { "text": "Letter to LC1", "correct": true },
+          { "text": "Document1 (copy) (2)" }
+        ]
+      },
+      {
+        "type": "practical",
+        "prompt": "Create a folder called My Business. In it, save a Word document named Letter with a bold heading, and an Excel file named Sales that uses =SUM to total five numbers. Upload a screenshot of the folder. / Kola folder eyitibwa My Business. Mu yo, tereka document ya Word eyitibwa Letter ng'erina omutwe ogwa bold, ne fayiro ya Excel eyitibwa Sales ekozesa =SUM okugatta ennamba ttaano. Teeka screenshot ya folder.",
+        "explanation": "A reviewer checks the folder, both files and the SUM formula. / Akebera atunuulira folder, fayiro zombi ne formula ya SUM.",
+        "points": 3,
+        "rubric": {
+          "criteria": [
+            { "name": "Folder created and named My Business", "points": 1 },
+            { "name": "Word document with a bold heading", "points": 1 },
+            { "name": "Excel file totals five numbers with =SUM", "points": 1 }
+          ]
+        }
+      }
+    ]
+  }
+}

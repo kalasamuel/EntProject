@@ -18,12 +18,14 @@ import { createNotificationService } from "./notifications.js";
 import { runMigrations } from "./migrations.js";
 import { createMediaStorage } from "./media-storage.js";
 
-// Tests pass `db` (a throwaway schema), `queue` and `email` (recorders) to replace the defaults.
+// Tests pass `db` (a throwaway schema), `queue` and `email` (recorders) to replace the defaults,
+// and `providers` ({ transcriber, generator, translator }) to replace the AI services.
 export async function createBackend(config, {
   db: existingDb,
   queue: existingQueue,
   email: existingEmail,
   mediaStorage: existingMediaStorage,
+  providers = {},
   runMigrations: shouldRunMigrations = true,
 } = {}) {
   const mediaStorage = existingMediaStorage || createMediaStorage(config);
@@ -35,7 +37,7 @@ export async function createBackend(config, {
   if (shouldRunMigrations) {
     await runMigrations(db.pool);
   }
-  const translator = createTranslationRouter({
+  const translator = providers.translator || createTranslationRouter({
     lugandaProvider: createGeminiTranslateProvider(config),
     otherLanguageProvider: config.sunbirdApiKey
       ? createSunbirdTranslateProvider(config)
@@ -45,8 +47,8 @@ export async function createBackend(config, {
   });
   const pipeline = createLessonPipeline({
     db,
-    transcriber: createTranscriber(config),
-    generator: createGeminiProvider(config),
+    transcriber: providers.transcriber || createTranscriber(config),
+    generator: providers.generator || createGeminiProvider(config),
     translator,
     mediaStorage,
     maxProcessingChars: config.maxProcessingChars,

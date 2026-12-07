@@ -6,6 +6,8 @@
 !/docs/*.md
 !/docs/phase-10-screenshots/
 !/docs/phase-10-screenshots/**
+!/docs/visual-baselines/
+!/docs/visual-baselines/manifest.json
 /pages
 /reference-template
 prompt.txt

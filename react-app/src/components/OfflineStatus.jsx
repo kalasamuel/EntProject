@@ -38,7 +38,7 @@ export default function OfflineStatus() {
         const conflicts = await getConflictedChanges();
         setMessage(conflicts.length
           ? `${conflicts.length} offline change(s) need attention: ${conflicts.map((item) => item.syncError).join(", ")}.`
-          : "No pending changes.");
+          : "");
         return;
       }
       await apiRequest("/api/v1/auth/session");
@@ -83,6 +83,11 @@ export default function OfflineStatus() {
       window.removeEventListener("edtech-pwa-error", pwaFailureHandler);
     };
   }, [refreshCounts, synchronise]);
+
+  // Stay out of the way while online with nothing to report.
+  if (online && !message && !pwaError && pendingCount === 0 && conflictCount === 0) {
+    return null;
+  }
 
   return (
     <aside

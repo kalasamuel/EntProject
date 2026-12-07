@@ -31,8 +31,9 @@ export async function processedLesson({
   organisationId,
   createdBy,
   targetLanguages = ["lg"],
+  moduleId: existingModuleId = null,
 }) {
-  const { moduleId } = await createCourseModule(pool, { organisationId });
+  const moduleId = existingModuleId || (await createCourseModule(pool, { organisationId })).moduleId;
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const videoPath = path.join(config.uploadsDir, `${crypto.randomUUID()}.webm`);
   fs.writeFileSync(videoPath, new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]));
@@ -76,4 +77,13 @@ export async function publishThroughReview({ pool, baseUrl, organisationId, inst
   }
   await post(`/api/v1/lessons/${lessonId}/publish`, adminSession.headers);
   return adminSession;
+}
+
+// A written lesson with no video or time stamps, as the content seed creates them.
+export function textLesson(heading = "Check links") {
+  const content = bilingualLesson(heading);
+  for (const language of ["en", "lg"]) {
+    content[language].sections = content[language].sections.map(({ heading: title, content: body }) => ({ heading: title, content: body }));
+  }
+  return content;
 }

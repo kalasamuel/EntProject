@@ -1,0 +1,580 @@
+{
+  "course": "Digital Foundations",
+  "modules": [
+    {
+      "title": "Meet the computer",
+      "lessons": [
+        {
+          "key": "foundations.parts-of-a-computer",
+          "title": "Parts of a computer",
+          "description": "Name the main parts of a computer and what each one does.",
+          "competencies": [],
+          "en": {
+            "title": "Parts of a computer",
+            "objectives": ["Name the main parts of a computer and say what each one does."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "A computer is a tool that takes in information, works with it and gives you a result. You will find computers at banks, schools, hospitals and in many shops in town. Knowing the main parts makes the computer less frightening and easier to use."
+              },
+              {
+                "heading": "The main parts",
+                "content": "The screen (monitor) shows you pictures and words. The keyboard lets you type letters and numbers. The mouse moves the pointer on the screen so you can choose things. The system unit, or the bottom half of a laptop, holds the parts that do the work and store your files. Speakers give sound and the power cable or battery gives the computer electricity."
+              },
+              {
+                "heading": "Example: at the SACCO office",
+                "content": "Nakato works at a SACCO office in Mukono. When a member brings savings, she types the amount on the keyboard, uses the mouse to click Save, and checks the screen to confirm the new balance. The system unit under the desk keeps the record safe. Each part has its own job, and together they finish the task."
+              },
+              {
+                "heading": "Try it",
+                "content": "Look at a computer or a laptop near you. Point to the screen, the keyboard and the mouse or touchpad. Find where the power cable goes in. If it is a laptop, find the touchpad below the keyboard, which works like a mouse."
+              }
+            ],
+            "keyPoints": [
+              "The screen shows information.",
+              "The keyboard and mouse are how you give the computer instructions.",
+              "The system unit does the work and stores your files."
+            ],
+            "quiz": [
+              {
+                "question": "Which part do you use to type a name?",
+                "options": ["The keyboard", "The screen", "The speakers"],
+                "correctAnswerIndex": 0,
+                "explanation": "The keyboard has letters and numbers for typing."
+              },
+              {
+                "question": "What does the screen do?",
+                "options": ["It stores electricity", "It shows pictures and words", "It prints documents"],
+                "correctAnswerIndex": 1,
+                "explanation": "The screen, also called the monitor, shows you what the computer is doing."
+              },
+              {
+                "question": "On a laptop, what works like a mouse?",
+                "options": ["The battery", "The touchpad", "The charger"],
+                "correctAnswerIndex": 1,
+                "explanation": "The touchpad below the keyboard moves the pointer, just like a mouse."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Ebitundu bya kompyuta",
+            "objectives": ["Okumanya amannya g'ebitundu bya kompyuta ebikulu n'omulimu gwa buli kimu."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Kompyuta kye kyuma ekitwala amawulire, ne kigakolako, ne kikuwa ekivaamu. Kompyuta ozisanga mu bbanka, mu masomero, mu malwaliro ne mu maduuka mangi mu kibuga. Bw'omanya ebitundu byayo ebikulu, kompyuta tekutiisa era efuuka nnyangu okukozesa."
+              },
+              {
+                "heading": "Ebitundu ebikulu",
+                "content": "Screen (monitor) ekulaga ebifaananyi n'ebigambo. Keyboard ekusobozesa okuwandiika ennukuta n'ennamba. Mouse etambuza akasonga ku screen osobole okulondako ebintu. System unit, oba ekitundu eky'wansi ku laptop, ky'ekirimu ebikola omulimu n'okutereka fayiro zo. Speakers ziwa eddoboozi, ate power cable oba battery biwa kompyuta amasannyalaze."
+              },
+              {
+                "heading": "Ekyokulabirako: mu ofiisi ya SACCO",
+                "content": "Nakato akola mu ofiisi ya SACCO e Mukono. Omuntu bw'aleeta ssente ez'okutereka, Nakato awandiika omuwendo ku keyboard, akozesa mouse okunyiga Save, n'atunuulira screen okukakasa ssente empya eziri ku akawunti. System unit eri wansi w'emmeeza etereka ebiwandiiko obulungi. Buli kitundu kirina omulimu gwakyo, era byonna awamu bimaliriza omulimu."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Tunuulira kompyuta oba laptop ekuli okumpi. Lagira ku screen, keyboard ne mouse oba touchpad. Noonya awayingira power cable. Bw'eba laptop, noonya touchpad eri wansi wa keyboard, ekola nga mouse."
+              }
+            ],
+            "keyPoints": [
+              "Screen ekulaga amawulire.",
+              "Keyboard ne mouse by'okozesa okuwa kompyuta ebiragiro.",
+              "System unit ekola omulimu era etereka fayiro zo."
+            ],
+            "quiz": [
+              {
+                "question": "Kitundu ki ky'okozesa okuwandiika erinnya?",
+                "options": ["Keyboard", "Screen", "Speakers"],
+                "correctAnswerIndex": 0,
+                "explanation": "Keyboard erina ennukuta n'ennamba ez'okuwandiika."
+              },
+              {
+                "question": "Screen ekola ki?",
+                "options": ["Etereka amasannyalaze", "Ekulaga ebifaananyi n'ebigambo", "Ekuba ebiwandiiko ku mpapula"],
+                "correctAnswerIndex": 1,
+                "explanation": "Screen, era eyitibwa monitor, ekulaga kompyuta ky'ekola."
+              },
+              {
+                "question": "Ku laptop, kiki ekikola nga mouse?",
+                "options": ["Battery", "Touchpad", "Charger"],
+                "correctAnswerIndex": 1,
+                "explanation": "Touchpad eri wansi wa keyboard etambuza akasonga, nga mouse bw'ekola."
+              }
+            ]
+          }
+        },
+        {
+          "key": "foundations.start-and-shut-down",
+          "title": "Turning a computer on and off safely",
+          "description": "Start a computer, sign in and shut it down without losing work.",
+          "competencies": [],
+          "en": {
+            "title": "Turning a computer on and off safely",
+            "objectives": ["Start a computer, sign in and shut it down the safe way."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Pulling out the power cable to switch off a computer can damage files and lose your work. In this lesson you learn the safe way to start and stop a computer."
+              },
+              {
+                "heading": "Starting and signing in",
+                "content": "Press the power button once. It often has a circle with a short line on top. Wait while the computer starts; this can take a minute. When the sign-in screen appears, choose your name and type your password or PIN, then press Enter."
+              },
+              {
+                "heading": "Example: closing the shop computer",
+                "content": "Ssali runs a printing shop in Wandegeya. At closing time he saves the documents he was working on, closes each program, then clicks the Start button, chooses Power and clicks Shut down. He waits until the screen goes dark before switching off the socket. His files are safe the next morning."
+              },
+              {
+                "heading": "Try it",
+                "content": "Start a computer and sign in. Open any program, then close it with the X in the top right corner. Now shut down the computer using Start, then Power, then Shut down. Watch the screen go dark before you touch the socket."
+              }
+            ],
+            "keyPoints": [
+              "Press the power button once to start the computer.",
+              "Save your work and close programs before shutting down.",
+              "Use Start, Power, Shut down; never just pull the cable."
+            ],
+            "quiz": [
+              {
+                "question": "What is the safe way to switch off a computer?",
+                "options": ["Pull out the power cable", "Use Start, Power, Shut down", "Close the laptop lid hard"],
+                "correctAnswerIndex": 1,
+                "explanation": "Shutting down from the Start menu lets the computer save and close everything properly."
+              },
+              {
+                "question": "What should you do before shutting down?",
+                "options": ["Save your work", "Unplug the mouse", "Turn up the volume"],
+                "correctAnswerIndex": 0,
+                "explanation": "Saving first means your work is still there next time."
+              },
+              {
+                "question": "What do you type on the sign-in screen?",
+                "options": ["Your phone number", "Your password or PIN", "The date"],
+                "correctAnswerIndex": 1,
+                "explanation": "Your password or PIN proves the account is yours."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okutandika n'okuggala kompyuta mu ngeri ey'obukuumi",
+            "objectives": ["Okutandika kompyuta, okuyingira mu akawunti, n'okugiggala mu ngeri ey'obukuumi."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Okusika power cable okuzikiza kompyuta kiyinza okwonoona fayiro n'okubuza omulimu gwo. Mu ssomo lino ojja kuyiga engeri ey'obukuumi ey'okutandika n'okuggala kompyuta."
+              },
+              {
+                "heading": "Okutandika n'okuyingira",
+                "content": "Nyiga power button omulundi gumu. Etera okubaako akabonero k'enkulungo nga kaliko olunyiriri olumpi waggulu. Linda kompyuta ng'etandika; kino kiyinza okutwala eddakiika emu. Sign-in screen bw'erabika, londa erinnya lyo, wandiika password oba PIN yo, olwo onyige Enter."
+              },
+              {
+                "heading": "Ekyokulabirako: okuggala kompyuta y'edduuka",
+                "content": "Ssali alina edduuka ly'okukuba ebiwandiiko e Wandegeya. Bw'atuuka okuggala, asooka kutereka biwandiiko by'abadde akolako, aggala buli program, n'oluvannyuma anyiga Start, alonda Power, n'anyiga Shut down. Alinda screen okuzikira nga tannaggyako masannyalaze ku socket. Enkeera fayiro ze zibeera bulungi."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Tandika kompyuta oyingire mu akawunti yo. Ggulawo program yonna, olwo ogiggale ng'okozesa X eri waggulu ku ddyo. Kati ggala kompyuta ng'okozesa Start, Power, Shut down. Linda screen ezikire nga tonnakwata ku socket."
+              }
+            ],
+            "keyPoints": [
+              "Nyiga power button omulundi gumu okutandika kompyuta.",
+              "Tereka omulimu gwo era oggale program nga tonnaggala kompyuta.",
+              "Kozesa Start, Power, Shut down; tosika butasika cable."
+            ],
+            "quiz": [
+              {
+                "question": "Ngeri ki ey'obukuumi ey'okuzikiza kompyuta?",
+                "options": ["Okusika power cable", "Okukozesa Start, Power, Shut down", "Okuggala laptop n'amaanyi"],
+                "correctAnswerIndex": 1,
+                "explanation": "Okuggala ng'oyita mu Start kisobozesa kompyuta okutereka n'okuggala buli kimu obulungi."
+              },
+              {
+                "question": "Kiki ky'olina okukola nga tonnaggala kompyuta?",
+                "options": ["Okutereka omulimu gwo", "Okuggyamu mouse", "Okwongera ku ddoboozi"],
+                "correctAnswerIndex": 0,
+                "explanation": "Bw'osooka okutereka, omulimu gwo gubaawo omulundi oguddako."
+              },
+              {
+                "question": "Kiki ky'owandiika ku sign-in screen?",
+                "options": ["Ennamba y'essimu yo", "Password oba PIN yo", "Olunaku lw'omwezi"],
+                "correctAnswerIndex": 1,
+                "explanation": "Password oba PIN yo ekakasa nti akawunti yiyo."
+              }
+            ]
+          }
+        },
+        {
+          "key": "foundations.mouse-and-keyboard",
+          "title": "Using the mouse and keyboard",
+          "description": "Click, double-click and type with the most useful keys.",
+          "competencies": [],
+          "en": {
+            "title": "Using the mouse and keyboard",
+            "objectives": ["Click, double-click and right-click with the mouse.", "Type text and use the Enter, Backspace and Shift keys."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "The mouse and keyboard are how you talk to the computer. With a few movements and keys you can open programs, write and correct text."
+              },
+              {
+                "heading": "Mouse actions and useful keys",
+                "content": "Click: press the left button once to choose something. Double-click: press the left button twice quickly to open something. Right-click: press the right button to see more choices. On the keyboard, Enter starts a new line or confirms, Backspace deletes the letter before the cursor, Shift held down makes a capital letter, and the Space bar puts a space between words."
+              },
+              {
+                "heading": "Example: typing a customer's name",
+                "content": "Akello is learning to record customers at a pharmacy in Gulu. She double-clicks the records program to open it, clicks in the Name box and holds Shift to type a capital A for Achieng. When she types a wrong letter, she presses Backspace once and types it again. She presses Enter to save the line."
+              },
+              {
+                "heading": "Try it",
+                "content": "Open a program such as Notepad or WordPad. Type your full name with capital letters at the start. Make a mistake on purpose, then fix it with Backspace. Press Enter and type the name of your village or town on the next line."
+              }
+            ],
+            "keyPoints": [
+              "Click to choose, double-click to open, right-click for more choices.",
+              "Backspace deletes the letter before the cursor.",
+              "Hold Shift to type a capital letter."
+            ],
+            "quiz": [
+              {
+                "question": "How do you usually open a program from its icon?",
+                "options": ["Right-click once", "Double-click it", "Press Backspace"],
+                "correctAnswerIndex": 1,
+                "explanation": "Two quick clicks on the left button open the program."
+              },
+              {
+                "question": "Which key deletes the letter before the cursor?",
+                "options": ["Shift", "Enter", "Backspace"],
+                "correctAnswerIndex": 2,
+                "explanation": "Backspace removes the letter just before the cursor."
+              },
+              {
+                "question": "How do you type a capital letter?",
+                "options": ["Hold Shift and press the letter", "Press Enter twice", "Right-click the letter"],
+                "correctAnswerIndex": 0,
+                "explanation": "Holding Shift while pressing a letter makes it a capital."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okukozesa mouse ne keyboard",
+            "objectives": ["Okunyiga (click), okunyiga emirundi ebiri (double-click) n'okunyiga ku ddyo (right-click) ne mouse.", "Okuwandiika n'okukozesa Enter, Backspace ne Shift."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Mouse ne keyboard bye by'oyogeza ne kompyuta. Ng'okozesa entambula ntono n'ebisumuluzo bitono, osobola okuggulawo program, okuwandiika n'okutereeza ebiwandiiko."
+              },
+              {
+                "heading": "Ebikolwa bya mouse n'ebisumuluzo eby'omugaso",
+                "content": "Click: nyiga eppeesa ery'ekkono omulundi gumu okulonda ekintu. Double-click: nyiga eppeesa ery'ekkono emirundi ebiri mangu okuggulawo ekintu. Right-click: nyiga eppeesa ery'eddyo okulaba ebirala by'oyinza okulondako. Ku keyboard, Enter etandika olunyiriri olupya oba ekakasa, Backspace esangula ennukuta eri emabega wa cursor, Shift bw'ogikwata ekola ennukuta ennene, ate Space bar eteeka ebbanga wakati w'ebigambo."
+              },
+              {
+                "heading": "Ekyokulabirako: okuwandiika erinnya ly'omuguzi",
+                "content": "Akello ayiga okuwandiika abaguzi mu ddwaaliro ly'eddagala e Gulu. Akola double-click ku program y'ebiwandiiko okugiggulawo, anyiga mu kasanduuko ka Name, n'akwata Shift okuwandiika A ennene ku Achieng. Bw'awandiika ennukuta enkyamu, anyiga Backspace omulundi gumu n'agiwandiika buggya. Anyiga Enter okutereka olunyiriri."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Ggulawo program nga Notepad oba WordPad. Wandiika amannya go gonna ng'otandika n'ennukuta ennene. Kola ensobi mu bugenderevu, olwo ogitereeze ne Backspace. Nyiga Enter owandiike erinnya ly'ekyalo kyo oba ekibuga ku lunyiriri oluddako."
+              }
+            ],
+            "keyPoints": [
+              "Click okulonda, double-click okuggulawo, right-click okulaba ebirala.",
+              "Backspace esangula ennukuta eri emabega wa cursor.",
+              "Kwata Shift okuwandiika ennukuta ennene."
+            ],
+            "quiz": [
+              {
+                "question": "Ogguladde otya program ng'okozesa icon yaayo?",
+                "options": ["Right-click omulundi gumu", "Double-click ku yo", "Nyiga Backspace"],
+                "correctAnswerIndex": 1,
+                "explanation": "Okunyiga emirundi ebiri mangu ku ppeesa ery'ekkono kiggulawo program."
+              },
+              {
+                "question": "Kisumuluzo ki ekisangula ennukuta eri emabega wa cursor?",
+                "options": ["Shift", "Enter", "Backspace"],
+                "correctAnswerIndex": 2,
+                "explanation": "Backspace eggyawo ennukuta eri emabega ddala wa cursor."
+              },
+              {
+                "question": "Owandiika otya ennukuta ennene?",
+                "options": ["Kwata Shift onyige ennukuta", "Nyiga Enter emirundi ebiri", "Kola right-click ku nnukuta"],
+                "correctAnswerIndex": 0,
+                "explanation": "Bw'okwata Shift ng'onyiga ennukuta, efuuka ennene."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Your smartphone",
+      "lessons": [
+        {
+          "key": "foundations.smartphone-home-screen",
+          "title": "The home screen and apps",
+          "description": "Find your way around a smartphone home screen and open, switch and close apps.",
+          "competencies": [],
+          "en": {
+            "title": "The home screen and apps",
+            "objectives": ["Open, switch between and close apps on a smartphone."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Many people in Uganda first go online with a smartphone. The home screen is the starting point for everything you do on the phone."
+              },
+              {
+                "heading": "What is on the home screen",
+                "content": "The home screen shows app icons, small pictures you tap to open an app. At the top, the status bar shows the time, battery level, network signal and Wi-Fi. At the bottom there are buttons or gestures for Back, Home and Recent apps. Tap Home to return to the home screen from any app."
+              },
+              {
+                "heading": "Example: checking a mobile money balance",
+                "content": "Mukasa taps the phone app to dial his mobile money code and check his balance. Then a WhatsApp message arrives, so he opens Recent apps and taps WhatsApp to reply. When he is done, he swipes both apps away in Recent apps to close them and save battery."
+              },
+              {
+                "heading": "Try it",
+                "content": "On your phone, find the time and the battery level in the status bar. Open the Camera app, then press Home. Open Recent apps and switch back to the Camera. Finally, close the Camera by swiping it away in Recent apps."
+              }
+            ],
+            "keyPoints": [
+              "Tap an icon to open an app.",
+              "Home takes you back to the home screen.",
+              "Recent apps lets you switch between and close apps."
+            ],
+            "quiz": [
+              {
+                "question": "Where do you see the battery level?",
+                "options": ["In the status bar at the top", "Inside the Camera app", "On the back of the phone"],
+                "correctAnswerIndex": 0,
+                "explanation": "The status bar at the top shows battery, time and signal."
+              },
+              {
+                "question": "How do you switch quickly to an app you used a moment ago?",
+                "options": ["Restart the phone", "Open Recent apps and tap it", "Remove the SIM card"],
+                "correctAnswerIndex": 1,
+                "explanation": "Recent apps shows the apps you used recently so you can switch between them."
+              },
+              {
+                "question": "What does the Home button do?",
+                "options": ["Deletes the app", "Calls a friend", "Takes you back to the home screen"],
+                "correctAnswerIndex": 2,
+                "explanation": "Home always brings you back to the home screen."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Home screen n'apps",
+            "objectives": ["Okuggulawo apps, okuva ku app emu okudda ku ndala, n'okuziggala ku smartphone."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Abantu bangi mu Uganda batandika okukozesa internet ku smartphone. Home screen gy'otandikira buli kimu ky'okola ku ssimu."
+              },
+              {
+                "heading": "Ebiri ku home screen",
+                "content": "Home screen eraga app icons, obufaananyi obutono bw'onyiga okuggulawo app. Waggulu, status bar eraga essaawa, battery w'ali, amaanyi ga network ne Wi-Fi. Wansi waliwo amapeesa oba entambula za Back, Home ne Recent apps. Nyiga Home okudda ku home screen ng'oli mu app yonna."
+              },
+              {
+                "heading": "Ekyokulabirako: okukebera ssente za mobile money",
+                "content": "Mukasa anyiga app y'essimu n'akuba code ya mobile money okukebera ssente z'alina. Olwo obubaka bwa WhatsApp ne bujja, n'aggulawo Recent apps n'anyiga WhatsApp okuddamu. Bw'amaliriza, asindika apps zombi ebbali mu Recent apps okuziggala n'okukekkereza battery."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Ku ssimu yo, noonya essaawa ne battery mu status bar. Ggulawo app ya Camera, olwo onyige Home. Ggulawo Recent apps oddeyo ku Camera. Ku nkomerero, ggala Camera ng'ogisindika ebbali mu Recent apps."
+              }
+            ],
+            "keyPoints": [
+              "Nyiga icon okuggulawo app.",
+              "Home ekuzaayo ku home screen.",
+              "Recent apps ekusobozesa okuva ku app emu okudda ku ndala n'okuziggala."
+            ],
+            "quiz": [
+              {
+                "question": "Battery ogiraba wa?",
+                "options": ["Mu status bar waggulu", "Mu app ya Camera", "Emabega w'essimu"],
+                "correctAnswerIndex": 0,
+                "explanation": "Status bar eri waggulu eraga battery, essaawa ne network."
+              },
+              {
+                "question": "Odda otya mangu ku app gy'obadde okozesa akaseera akayise?",
+                "options": ["Okuzzaamu essimu amaanyi", "Okuggulawo Recent apps n'oginyiga", "Okuggyamu SIM card"],
+                "correctAnswerIndex": 1,
+                "explanation": "Recent apps eraga apps z'okozesezza gye buvuddeko osobole okuzikyusaamu."
+              },
+              {
+                "question": "Eppeesa lya Home likola ki?",
+                "options": ["Lisangula app", "Likuba essimu eri mukwano gwo", "Likuzaayo ku home screen"],
+                "correctAnswerIndex": 2,
+                "explanation": "Home bulijjo ekuzaayo ku home screen."
+              }
+            ]
+          }
+        },
+        {
+          "key": "foundations.smartphone-settings",
+          "title": "Settings and storage",
+          "description": "Use Settings to turn on Wi-Fi, change brightness and free up storage space.",
+          "competencies": [],
+          "en": {
+            "title": "Settings and storage",
+            "objectives": ["Use the Settings app to manage Wi-Fi, brightness and storage."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "The Settings app controls how your phone works. Learning a few settings helps you save data, save battery and keep space for new photos and apps."
+              },
+              {
+                "heading": "Useful settings",
+                "content": "Open Settings, the app with a gear icon. Under Wi-Fi you can join a network and stop using expensive mobile data. Under Display you can lower the brightness to save battery. Under Storage you can see what fills your phone, such as photos, videos and apps, and clear what you no longer need."
+              },
+              {
+                "heading": "Example: making space for photos",
+                "content": "Namubiru wants to take photos at her sister's introduction ceremony, but her phone says storage is full. She opens Settings, then Storage, and sees that old WhatsApp videos take most of the space. She deletes the videos she has already watched and now has room for new photos."
+              },
+              {
+                "heading": "Try it",
+                "content": "Open Settings on your phone. Find Wi-Fi and see which networks are near you. Go to Display and move the brightness down a little. Open Storage and write down which item uses the most space."
+              }
+            ],
+            "keyPoints": [
+              "Settings has a gear icon.",
+              "Wi-Fi can save your mobile data bundle.",
+              "Storage shows what fills your phone so you can clear space."
+            ],
+            "quiz": [
+              {
+                "question": "Your phone says storage is full. Where do you look first?",
+                "options": ["Settings, then Storage", "The Calculator app", "The phone's charger"],
+                "correctAnswerIndex": 0,
+                "explanation": "Storage in Settings shows what is using the space."
+              },
+              {
+                "question": "Which change helps the battery last longer?",
+                "options": ["Raise the volume", "Lower the screen brightness", "Take more photos"],
+                "correctAnswerIndex": 1,
+                "explanation": "A bright screen uses a lot of battery, so lowering it helps."
+              },
+              {
+                "question": "Why connect to Wi-Fi when you can?",
+                "options": ["It deletes your photos", "It saves your mobile data bundle", "It turns off the phone"],
+                "correctAnswerIndex": 1,
+                "explanation": "Using Wi-Fi means you spend less of your paid mobile data."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Settings ne storage",
+            "objectives": ["Okukozesa app ya Settings okufuga Wi-Fi, ekitangaala kya screen ne storage."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "App ya Settings y'efuga engeri essimu yo gy'ekolamu. Bw'oyiga settings ntono, kikuyamba okukekkereza data, battery, n'okusigaza ekifo eky'ebifaananyi n'apps empya."
+              },
+              {
+                "heading": "Settings ez'omugaso",
+                "content": "Ggulawo Settings, app eriko akabonero ka gear. Mu Wi-Fi osobola okwegatta ku network n'olekera awo okukozesa mobile data ey'ebbeeyi. Mu Display osobola okukendeeza ekitangaala okukekkereza battery. Mu Storage olaba ebijjuza essimu yo, nga ebifaananyi, vidiyo n'apps, n'osangula by'otakyetaaga."
+              },
+              {
+                "heading": "Ekyokulabirako: okufuna ekifo eky'ebifaananyi",
+                "content": "Namubiru ayagala okukuba ebifaananyi ku kwanjula kwa muganda we, naye essimu ye egamba nti storage ejjudde. Aggulawo Settings, n'agenda mu Storage, n'alaba nti vidiyo enkadde eza WhatsApp ze zitwala ekifo ekisinga. Asangula vidiyo ze yamala okulaba era kati alina ekifo eky'ebifaananyi ebipya."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Ggulawo Settings ku ssimu yo. Noonya Wi-Fi olabe networks eziri okumpi. Genda mu Display okendeezeeko ekitangaala katono. Ggulawo Storage owandiike ekintu ekisinga okutwala ekifo."
+              }
+            ],
+            "keyPoints": [
+              "Settings eriko akabonero ka gear.",
+              "Wi-Fi esobola okukekkereza mobile data yo.",
+              "Storage ekulaga ebijjuza essimu yo osobole okufuna ekifo."
+            ],
+            "quiz": [
+              {
+                "question": "Essimu yo egamba nti storage ejjudde. Osooka kutunuulira wa?",
+                "options": ["Settings, olwo Storage", "App ya Calculator", "Charger y'essimu"],
+                "correctAnswerIndex": 0,
+                "explanation": "Storage mu Settings ekulaga ebikozesa ekifo."
+              },
+              {
+                "question": "Nkyukakyuka ki eyamba battery okumala ebbanga ddene?",
+                "options": ["Okwongera eddoboozi", "Okukendeeza ekitangaala kya screen", "Okukuba ebifaananyi ebingi"],
+                "correctAnswerIndex": 1,
+                "explanation": "Screen eyaka ennyo ekozesa battery nnyingi, n'olwekyo okugikendeeza kiyamba."
+              },
+              {
+                "question": "Lwaki weegatta ku Wi-Fi bw'oba osobola?",
+                "options": ["Esangula ebifaananyi byo", "Ekekkereza mobile data yo", "Ezikiza essimu"],
+                "correctAnswerIndex": 1,
+                "explanation": "Okukozesa Wi-Fi kitegeeza nti okozesa data ntono gy'osasulira."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "title": "Digital Foundations check",
+    "passMark": 70,
+    "questions": [
+      {
+        "type": "single_choice",
+        "prompt": "Which part of a computer shows pictures and words? / Kitundu ki ekya kompyuta ekiraga ebifaananyi n'ebigambo?",
+        "explanation": "The screen shows information. / Screen eraga amawulire.",
+        "options": [
+          { "text": "The screen / Screen", "correct": true },
+          { "text": "The keyboard / Keyboard" },
+          { "text": "The power cable / Power cable" }
+        ]
+      },
+      {
+        "type": "true_false",
+        "prompt": "Pulling out the power cable is a safe way to switch off a computer. / Okusika power cable y'engeri ey'obukuumi ey'okuzikiza kompyuta.",
+        "explanation": "Use Start, Power, Shut down instead. / Kozesa Start, Power, Shut down.",
+        "options": [
+          { "text": "True / Kituufu" },
+          { "text": "False / Si kituufu", "correct": true }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "Which key deletes the letter before the cursor? / Kisumuluzo ki ekisangula ennukuta eri emabega wa cursor?",
+        "explanation": "Backspace deletes backwards. / Backspace esangula ng'edda emabega.",
+        "options": [
+          { "text": "Shift / Shift" },
+          { "text": "Backspace / Backspace", "correct": true },
+          { "text": "Enter / Enter" }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "How do you open an app on a smartphone? / Oggulawo otya app ku smartphone?",
+        "explanation": "Tap the app's icon. / Nyiga icon ya app.",
+        "options": [
+          { "text": "Tap its icon / Nyiga icon yaayo", "correct": true },
+          { "text": "Remove the battery / Ggyamu battery" },
+          { "text": "Shake the phone / Kankanya essimu" }
+        ]
+      },
+      {
+        "type": "multiple_choice",
+        "prompt": "Which of these help you save battery or data? Choose all that apply. / Biki ku bino ebikuyamba okukekkereza battery oba data? Londa byonna ebituufu.",
+        "explanation": "Lower brightness saves battery and Wi-Fi saves mobile data. / Ekitangaala ekitono kikekkereza battery ate Wi-Fi ekekkereza mobile data.",
+        "options": [
+          { "text": "Lower the screen brightness / Kendeeza ekitangaala kya screen", "correct": true },
+          { "text": "Use Wi-Fi when it is available / Kozesa Wi-Fi bw'eba weeri", "correct": true },
+          { "text": "Keep every video forever / Kuuma buli vidiyo emirembe gyonna" }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "Your phone storage is full. What should you do? / Storage y'essimu yo ejjudde. Okola ki?",
+        "explanation": "Check Storage in Settings and delete what you no longer need. / Kebera Storage mu Settings osangule by'otakyetaaga.",
+        "options": [
+          { "text": "Buy a new phone at once / Gula essimu empya amangu ddala" },
+          { "text": "Check Settings, Storage and delete what you do not need / Kebera Settings, Storage osangule by'otakyetaaga", "correct": true },
+          { "text": "Turn off Wi-Fi / Ggyako Wi-Fi" }
+        ]
+      }
+    ]
+  }
+}

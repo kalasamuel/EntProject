@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext.jsx";
 import { apiRequest } from "../lib/api.js";
 import { lessonLanguageName } from "../lib/lesson-languages.js";
 
@@ -69,8 +70,12 @@ function LessonLanguage({ code, name, content }) {
   );
 }
 
-// The organisation admin's queue of lessons that instructors sent for review.
-export default function LessonReview({ organisationId }) {
+const INTRO = "Instructors send lessons here once they have checked the AI draft. Read the English version and the translations, approve them or ask for changes, then publish the lesson.";
+
+// A queue of lessons waiting for review. Organisation admins see their
+// organisation's lessons; platform admins pass the platform queue endpoint.
+export default function LessonReview({ organisationId, endpoint, intro = INTRO }) {
+  const queuePath = endpoint || `/api/v1/organisations/${organisationId}/lessons/review`;
   const [queue, setQueue] = useState({ waiting: [], published: [] });
   const [loading, setLoading] = useState(true);
   const [openLesson, setOpenLesson] = useState(null);
@@ -79,11 +84,12 @@ export default function LessonReview({ organisationId }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
+  const { t } = useLanguage();
 
   const load = useCallback(async () => {
-    const payload = await apiRequest(`/api/v1/organisations/${organisationId}/lessons/review`);
+    const payload = await apiRequest(queuePath);
     setQueue({ waiting: payload.waiting || [], published: payload.published || [] });
-  }, [organisationId]);
+  }, [queuePath]);
 
   useEffect(() => {
     let active = true;
@@ -119,7 +125,7 @@ export default function LessonReview({ organisationId }) {
   function approve(lesson, language) {
     const message = language.code === "en"
       ? `The English version of "${lesson.title}" is approved.`
-      : `The selected-language translations of "${lesson.title}" are approved.`;
+      : `The translations of "${lesson.title}" are approved.`;
     return act(
       `/api/v1/lessons/${lesson.id}/reviews`,
       { reviewType: language.reviewType, decision: "approved", comments: comments[lesson.id] || "" },
@@ -147,22 +153,18 @@ export default function LessonReview({ organisationId }) {
   return (
     <section className="section" aria-labelledby="lesson-review-heading">
       <div className="section-title">
-        <span className="eyebrow">Lesson review</span>
-        <h2 id="lesson-review-heading">Lessons awaiting review</h2>
-        <p>
-          Instructors send lessons here once they have checked the AI draft. Read
-          the English and selected-language versions, approve them or request
-          changes, then publish the lesson.
-        </p>
+        <span className="eyebrow">{t("Lesson review")}</span>
+        <h2 id="lesson-review-heading">{t("Lessons awaiting review")}</h2>
+        <p>{t(intro)}</p>
       </div>
 
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
 
       {loading ? (
-        <p role="status">Loading lessons...</p>
+        <p role="status">{t("Loading lessons...")}</p>
       ) : queue.waiting.length === 0 ? (
-        <p>No lessons are waiting for review.</p>
+        <p>{t("No lessons are waiting for review.")}</p>
       ) : (
         <div className="stack">
           {queue.waiting.map((lesson) => {
@@ -172,8 +174,11 @@ export default function LessonReview({ organisationId }) {
             const bothApproved = lesson.review.englishApproved && translationsApproved;
             return (
               <article className="card" key={lesson.id}>
-                <span className="tag">{reviewSummary(lesson.review)}</span>
-                <h3>{lesson.title}</h3>
+                <span className="tag">{t(reviewSummary(lesson.review))}</span>
+                <h3 data-preserve-language>{lesson.title}</h3>
+                {lesson.courseTitle && (
+                  <p>{lesson.moduleTitle ? `${lesson.courseTitle}, ${lesson.moduleTitle}` : lesson.courseTitle}</p>
+                )}
                 {lesson.instructorName && <p>From {lesson.instructorName}</p>}
                 {lesson.description && <p>{lesson.description}</p>}
                 <div className="cluster">
@@ -183,7 +188,7 @@ export default function LessonReview({ organisationId }) {
                     aria-expanded={open}
                     onClick={() => setOpenLesson(open ? null : lesson.id)}
                   >
-                    {open ? "Hide lesson" : "Read lesson"}
+                    {t(open ? "Hide lesson" : "Read lesson")}
                   </button>
                   {bothApproved && (
                     <button
@@ -196,7 +201,7 @@ export default function LessonReview({ organisationId }) {
                         `"${lesson.title}" is published. Students in assigned classes can open it.`,
                       )}
                     >
-                      Publish
+                      {t("Publish")}
                     </button>
                   )}
                 </div>
@@ -246,7 +251,7 @@ export default function LessonReview({ organisationId }) {
                         disabled={busy}
                         onClick={() => requestChanges(lesson)}
                       >
-                        Request changes
+                        {t("Request changes")}
                       </button>
                     </div>
                   </>
@@ -259,7 +264,7 @@ export default function LessonReview({ organisationId }) {
 
       {queue.published.length > 0 && (
         <>
-          <h3>Published lessons</h3>
+          <h3>{t("Published lessons")}</h3>
           <ul className="stack">
             {queue.published.map((lesson) => (
               <li className="cluster" key={lesson.id}>
@@ -278,7 +283,7 @@ export default function LessonReview({ organisationId }) {
                     `"${lesson.title}" is unpublished. Students can no longer open it.`,
                   )}
                 >
-                  Unpublish
+                  {t("Unpublish")}
                 </button>
               </li>
             ))}

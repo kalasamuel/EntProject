@@ -17,8 +17,16 @@ export async function createPostgresTestPool() {
   if (!postgresUrl) throw new Error("TEST_DATABASE_URL is not set.");
   const schema = `t_${crypto.randomBytes(6).toString("hex")}`;
   const admin = new pg.Pool({ connectionString: postgresUrl, max: 1 });
-  await admin.query(`CREATE SCHEMA ${schema}`);
-  await admin.end();
+  try {
+    // Test files run in parallel. Install the extension once in public, under a
+    // lock, so they do not race on it or drop it with their own schema.
+    await admin.query("SELECT pg_advisory_lock(7201)");
+    await admin.query("CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public");
+    await admin.query("SELECT pg_advisory_unlock(7201)");
+    await admin.query(`CREATE SCHEMA ${schema}`);
+  } finally {
+    await admin.end();
+  }
 
   const pool = new pg.Pool({
     connectionString: postgresUrl,

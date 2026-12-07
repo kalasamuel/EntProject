@@ -18,8 +18,8 @@ function request(baseUrl, method, path, headers, body) {
   });
 }
 
-async function createLesson(pool, organisationId, title = "Assigned lesson") {
-  const { moduleId } = await createCourseModule(pool, { organisationId });
+async function createLesson(pool, organisationId, title = "Assigned lesson", moduleId = null) {
+  moduleId ||= (await createCourseModule(pool, { organisationId })).moduleId;
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   await pool.query(`
@@ -41,9 +41,12 @@ testOnBackends("instructors create classes, add students by email and assign les
   const colleague = await createMember(pool, { role: "instructor", organisationId: orgId });
   const session = await signIn(baseUrl, instructor.email);
 
+  const { courseId, moduleId } = await createCourseModule(pool, { organisationId: orgId });
+  assert.equal((await request(baseUrl, "POST", "/api/v1/classes", session.headers, { title: "No course" })).status, 400);
   const created = await request(baseUrl, "POST", "/api/v1/classes", session.headers, {
     title: "Primary 6 Digital Skills",
     description: "Tuesday afternoon group",
+    courseId,
   });
   assert.equal(created.status, 201);
   const classId = (await created.json()).class.id;
@@ -58,7 +61,9 @@ testOnBackends("instructors create classes, add students by email and assign les
   assert.ok(results["new.student@example.test"].inviteUrl);
   assert.equal(results[colleague.email].code, "ROLE_CONFLICT");
 
-  const lessonId = await createLesson(pool, orgId);
+  const lessonId = await createLesson(pool, orgId, "Assigned lesson", moduleId);
+  const otherCourseLesson = await createLesson(pool, orgId, "Other course lesson");
+  assert.equal((await request(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${otherCourseLesson}`, session.headers)).status, 409);
   const otherOrgLesson = await createLesson(pool, (await createMember(pool, { role: "instructor" })).organisationId);
   assert.equal((await request(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${otherOrgLesson}`, session.headers)).status, 404);
   const assigned = await request(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`, session.headers);
@@ -75,7 +80,8 @@ testOnBackends("instructors create classes, add students by email and assign les
   const detail = await (await request(baseUrl, "GET", `/api/v1/classes/${classId}`, session.headers)).json();
   assert.equal(detail.class.studentCount, 2);
   assert.equal(detail.class.invitedCount, 0);
-  assert.deepEqual(detail.class.lessons.map((lesson) => lesson.id), [lessonId]);
+  assert.equal(detail.class.course.id, courseId);
+  assert.deepEqual(detail.class.lessons, [], "course lessons are listed once published");
   const newStudent = detail.class.students.find((student) => student.email === "new.student@example.test");
   assert.equal(newStudent.name, "New Student");
   assert.equal(newStudent.status, "active");
@@ -100,13 +106,14 @@ testOnBackends("class counts follow the plan and archived classes are read-only"
     [admin.organisationId],
   );
   const session = await signIn(baseUrl, admin.email);
+  const { courseId } = await createCourseModule(pool, { organisationId: admin.organisationId });
   const ids = [];
   for (const title of ["Class A", "Class B"]) {
-    const response = await request(baseUrl, "POST", "/api/v1/classes", session.headers, { title });
+    const response = await request(baseUrl, "POST", "/api/v1/classes", session.headers, { title, courseId });
     assert.equal(response.status, 201);
     ids.push((await response.json()).class.id);
   }
-  const third = await request(baseUrl, "POST", "/api/v1/classes", session.headers, { title: "Class C" });
+  const third = await request(baseUrl, "POST", "/api/v1/classes", session.headers, { title: "Class C", courseId });
   assert.equal(third.status, 409);
   assert.equal((await third.json()).code, "PLAN_LIMIT_EXCEEDED");
 
@@ -115,7 +122,7 @@ testOnBackends("class counts follow the plan and archived classes are read-only"
   const blocked = await request(baseUrl, "POST", `/api/v1/classes/${ids[0]}/students`, session.headers, { email: "a@example.test" });
   assert.equal(blocked.status, 409);
 
-  assert.equal((await request(baseUrl, "POST", "/api/v1/classes", session.headers, { title: "Class C" })).status, 201);
+  assert.equal((await request(baseUrl, "POST", "/api/v1/classes", session.headers, { title: "Class C", courseId })).status, 201);
   const restore = await request(baseUrl, "PATCH", `/api/v1/classes/${ids[0]}`, session.headers, { status: "active" });
   assert.equal(restore.status, 409);
 

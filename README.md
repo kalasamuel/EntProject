@@ -32,6 +32,26 @@ The development server serves the 35 legacy page routes, including direct
   and publishes them.
 - A learner sees the lessons assigned to their classes, takes the quiz and gets
   a score from the server. The instructor sees the scores on the class page.
+- Paid plans start once a platform admin records the payment on the
+  Subscriptions page. Until then the organisation uses the Free trial limits.
+  Platform admins can also give demo access to a paid plan for up to 90 days.
+
+## Demo accounts
+
+To show the platform to lecturers, add demo organisations with ready made
+accounts, one for each plan:
+
+```powershell
+cd backend
+npm run seed:content
+$env:DEMO_PASSWORD="<at least 12 characters>"
+npm run seed:demo
+```
+
+The script prints the accounts. Each organisation has an admin, a lecturer and
+three students in a Digital Safety class. See the
+[deployment guide](./docs/DEPLOYMENT.md#billing-and-demo-accounts) for billing
+settings.
 
 ## Run the app
 
@@ -64,11 +84,20 @@ Run these commands from `react-app/`:
 npm test
 npm run build
 npm run test:e2e
+npm run test:workflow
 ```
 
 Vitest covers React component behavior. Playwright covers route and
 interaction behavior, language controls, internal links/anchors, and the
-desktop/tablet/mobile visual capture matrix.
+desktop/tablet/mobile visual capture matrix. The visual capture is skipped
+while `docs/visual-baselines/manifest.json` is missing.
+
+`npm run test:workflow` starts the backend on a new SQLite database with the
+course content seeded, then walks through the roles in the browser: a platform
+admin publishes a lesson, an organisation signs up and invites an instructor,
+the instructor creates a class and assigns the lesson, and a student opens it
+and takes its quiz. Set `PLAYWRIGHT_CHROMIUM_PATH` to use a Chromium that is
+already installed.
 
 ## Project documentation
 

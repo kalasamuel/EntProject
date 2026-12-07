@@ -55,19 +55,36 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
     try {
       const session = await requireSession(request, response);
       if (!session) return;
-      const result = await db.pool.query(`
-        SELECT l.id, l.title, l.description, l.course_id, l.created_at, l.updated_at,
-               c.id AS class_id, c.title AS class_title, cl.assigned_at
-        FROM class_members m
-        JOIN classes c ON c.id=m.class_id AND c.status='active'
-        JOIN class_lessons cl ON cl.class_id=c.id
-        JOIN lessons l ON l.id=cl.lesson_id
-        WHERE m.learner_id=$1 AND m.status='active'
-          AND l.status='published' AND l.published_lesson_version_id IS NOT NULL
-        ORDER BY cl.assigned_at DESC
-      `, [session.user_id]);
+      // The class's course lessons in course order, then extra lessons the
+      // lecturer added, newest first.
+      const [courseLessons, extraLessons] = await Promise.all([
+        db.pool.query(`
+          SELECT l.id, l.title, l.description, l.course_id, l.created_at, l.updated_at,
+                 c.id AS class_id, c.title AS class_title, s.opens_at AS assigned_at
+          FROM class_members m
+          JOIN classes c ON c.id=m.class_id AND c.status='active'
+          JOIN modules mo ON mo.course_id=c.course_id
+          JOIN lessons l ON l.module_id=mo.id
+          LEFT JOIN class_lesson_settings s ON s.class_id=c.id AND s.lesson_id=l.id
+          WHERE m.learner_id=$1 AND m.status='active'
+            AND l.status='published' AND l.published_lesson_version_id IS NOT NULL
+            AND s.hidden IS NOT TRUE AND (s.opens_at IS NULL OR s.opens_at <= now())
+          ORDER BY c.title, mo.position, l.position, l.created_at
+        `, [session.user_id]),
+        db.pool.query(`
+          SELECT l.id, l.title, l.description, l.course_id, l.created_at, l.updated_at,
+                 c.id AS class_id, c.title AS class_title, cl.assigned_at
+          FROM class_members m
+          JOIN classes c ON c.id=m.class_id AND c.status='active'
+          JOIN class_lessons cl ON cl.class_id=c.id
+          JOIN lessons l ON l.id=cl.lesson_id
+          WHERE m.learner_id=$1 AND m.status='active'
+            AND l.status='published' AND l.published_lesson_version_id IS NOT NULL
+          ORDER BY cl.assigned_at DESC
+        `, [session.user_id]),
+      ]);
       const lessons = new Map();
-      for (const row of result.rows) {
+      for (const row of [...courseLessons.rows, ...extraLessons.rows]) {
         if (!lessons.has(row.id)) {
           lessons.set(row.id, {
             id: row.id,
@@ -81,7 +98,10 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
             bestScore: null,
           });
         }
-        lessons.get(row.id).classes.push({ id: row.class_id, title: row.class_title });
+        const entry = lessons.get(row.id);
+        if (!entry.classes.some((item) => item.id === row.class_id)) {
+          entry.classes.push({ id: row.class_id, title: row.class_title });
+        }
       }
       const scores = await quizAttempts.bestScores([...lessons.keys()], [session.user_id]);
       for (const score of scores) {
@@ -114,7 +134,7 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
           transcript: lesson.transcript,
           subtitles: lesson.subtitles,
           contentVersion: String(version.rows[0]?.version || "0"),
-          videoUrl: `/api/learner/lessons/${lesson.id}/video`,
+          videoUrl: lesson.video_storage_key || lesson.video_path ? `/api/learner/lessons/${lesson.id}/video` : null,
           quiz: { bestScore: best, attemptCount: attempts.length },
           previousLesson,
           nextLesson,

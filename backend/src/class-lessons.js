@@ -68,7 +68,8 @@ export async function listTeachingModules(pool, session) {
   if (platformAdmin) conditions.push("c.ownership_type='platform'");
   const result = await pool.query(`
     SELECT m.id, m.title, m.position, c.id AS course_id, c.title AS course_title,
-           c.organisation_id, o.name AS organisation_name
+           c.organisation_id, o.name AS organisation_name,
+           CASE WHEN o.class_lessons_module_id=m.id THEN 1 ELSE 0 END AS class_lessons
     FROM modules m
     JOIN courses c ON c.id=m.course_id
     LEFT JOIN organisations o ON o.id=c.organisation_id
@@ -82,5 +83,6 @@ export async function listTeachingModules(pool, session) {
     courseTitle: row.course_title,
     organisationId: row.organisation_id,
     organisationName: row.organisation_name,
+    classLessons: Number(row.class_lessons) === 1,
   }));
 }

@@ -26,6 +26,17 @@
       "lang": "en"
     },
     {
+      "page": "pages/admin/subscriptions.html",
+      "route": "/pages/admin/subscriptions.html",
+      "signed_in_as": "platform.admin@example.org",
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "docs/phase-10-screenshots/desktop/pages--admin--subscriptions.png",
+      "title": "Subscriptions - EdTech",
+      "lang": "en"
+    },
+    {
       "page": "pages/admin/content-library.html",
       "route": "/pages/admin/content-library.html",
       "signed_in_as": "platform.admin@example.org",
@@ -49,7 +60,7 @@
     },
     {
       "page": "pages/admin/lesson-editor.html",
-      "route": "/pages/admin/lesson-editor.html?course=5217d5b0-e806-4bd6-b844-121ddc59d187",
+      "route": "/pages/admin/lesson-editor.html?course=1ae9765f-de22-4a0a-81eb-2e6ac1f9deb3",
       "signed_in_as": "platform.admin@example.org",
       "viewport": "desktop",
       "width": 1440,
@@ -126,7 +137,7 @@
     },
     {
       "page": "pages/instructor/class-detail.html",
-      "route": "/pages/instructor/class-detail.html?id=70fb1133-4035-4e5c-875a-3a9cd4e0ec93",
+      "route": "/pages/instructor/class-detail.html?id=1715162a-163a-4353-a8c4-294bf9350e22",
       "signed_in_as": "peter.okello@example.org",
       "viewport": "desktop",
       "width": 1440,
@@ -159,13 +170,24 @@
     },
     {
       "page": "pages/instructor/learner-detail.html",
-      "route": "/pages/instructor/learner-detail.html?class=70fb1133-4035-4e5c-875a-3a9cd4e0ec93&student=12e9ed9d-c574-4815-82c4-7edf422bd552",
+      "route": "/pages/instructor/learner-detail.html?class=1715162a-163a-4353-a8c4-294bf9350e22&student=2322426a-45c4-4362-871f-c25991cc9575",
       "signed_in_as": "peter.okello@example.org",
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
       "screenshot": "docs/phase-10-screenshots/desktop/pages--instructor--learner-detail.png",
       "title": "Learner Detail - EdTech",
+      "lang": "en"
+    },
+    {
+      "page": "pages/instructor/practical-work.html",
+      "route": "/pages/instructor/practical-work.html",
+      "signed_in_as": "peter.okello@example.org",
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "docs/phase-10-screenshots/desktop/pages--instructor--practical-work.png",
+      "title": "Practical Work - EdTech",
       "lang": "en"
     },
     {
@@ -214,7 +236,7 @@
     },
     {
       "page": "pages/learner/lesson.html",
-      "route": "/pages/learner/lesson.html?id=64946cbd-c9c8-4a56-9f07-f46a748f4f7d",
+      "route": "/pages/learner/lesson.html?id=fbef9470-812b-4908-ab54-e7e0bf5ae14a",
       "signed_in_as": "amina.nakato@example.org",
       "viewport": "desktop",
       "width": 1440,
@@ -357,7 +379,7 @@
     },
     {
       "page": "pages/public/course-detail.html",
-      "route": "/pages/public/course-detail.html?course=5217d5b0-e806-4bd6-b844-121ddc59d187",
+      "route": "/pages/public/course-detail.html?course=1ae9765f-de22-4a0a-81eb-2e6ac1f9deb3",
       "signed_in_as": null,
       "viewport": "desktop",
       "width": 1440,
@@ -411,6 +433,17 @@
       "lang": "en"
     },
     {
+      "page": "pages/admin/subscriptions.html",
+      "route": "/pages/admin/subscriptions.html",
+      "signed_in_as": "platform.admin@example.org",
+      "viewport": "tablet",
+      "width": 768,
+      "height": 1024,
+      "screenshot": "docs/phase-10-screenshots/tablet/pages--admin--subscriptions.png",
+      "title": "Subscriptions - EdTech",
+      "lang": "en"
+    },
+    {
       "page": "pages/admin/content-library.html",
       "route": "/pages/admin/content-library.html",
       "signed_in_as": "platform.admin@example.org",
@@ -434,7 +467,7 @@
     },
     {
       "page": "pages/admin/lesson-editor.html",
-      "route": "/pages/admin/lesson-editor.html?course=5217d5b0-e806-4bd6-b844-121ddc59d187",
+      "route": "/pages/admin/lesson-editor.html?course=1ae9765f-de22-4a0a-81eb-2e6ac1f9deb3",
       "signed_in_as": "platform.admin@example.org",
       "viewport": "tablet",
       "width": 768,
@@ -511,7 +544,7 @@
     },
     {
       "page": "pages/instructor/class-detail.html",
-      "route": "/pages/instructor/class-detail.html?id=70fb1133-4035-4e5c-875a-3a9cd4e0ec93",
+      "route": "/pages/instructor/class-detail.html?id=1715162a-163a-4353-a8c4-294bf9350e22",
       "signed_in_as": "peter.okello@example.org",
       "viewport": "tablet",
       "width": 768,
@@ -544,13 +577,24 @@
     },
     {
       "page": "pages/instructor/learner-detail.html",
-      "route": "/pages/instructor/learner-detail.html?class=70fb1133-4035-4e5c-875a-3a9cd4e0ec93&student=12e9ed9d-c574-4815-82c4-7edf422bd552",
+      "route": "/pages/instructor/learner-detail.html?class=1715162a-163a-4353-a8c4-294bf9350e22&student=2322426a-45c4-4362-871f-c25991cc9575",
       "signed_in_as": "peter.okello@example.org",
       "viewport": "tablet",
       "width": 768,
       "height": 1024,
       "screenshot": "docs/phase-10-screenshots/tablet/pages--instructor--learner-detail.png",
       "title": "Learner Detail - EdTech",
+      "lang": "en"
+    },
+    {
+      "page": "pages/instructor/practical-work.html",
+      "route": "/pages/instructor/practical-work.html",
+      "signed_in_as": "peter.okello@example.org",
+      "viewport": "tablet",
+      "width": 768,
+      "height": 1024,
+      "screenshot": "docs/phase-10-screenshots/tablet/pages--instructor--practical-work.png",
+      "title": "Practical Work - EdTech",
       "lang": "en"
     },
     {
@@ -599,7 +643,7 @@
     },
     {
       "page": "pages/learner/lesson.html",
-      "route": "/pages/learner/lesson.html?id=64946cbd-c9c8-4a56-9f07-f46a748f4f7d",
+      "route": "/pages/learner/lesson.html?id=fbef9470-812b-4908-ab54-e7e0bf5ae14a",
       "signed_in_as": "amina.nakato@example.org",
       "viewport": "tablet",
       "width": 768,
@@ -742,7 +786,7 @@
     },
     {
       "page": "pages/public/course-detail.html",
-      "route": "/pages/public/course-detail.html?course=5217d5b0-e806-4bd6-b844-121ddc59d187",
+      "route": "/pages/public/course-detail.html?course=1ae9765f-de22-4a0a-81eb-2e6ac1f9deb3",
       "signed_in_as": null,
       "viewport": "tablet",
       "width": 768,
@@ -796,6 +840,17 @@
       "lang": "en"
     },
     {
+      "page": "pages/admin/subscriptions.html",
+      "route": "/pages/admin/subscriptions.html",
+      "signed_in_as": "platform.admin@example.org",
+      "viewport": "mobile",
+      "width": 375,
+      "height": 812,
+      "screenshot": "docs/phase-10-screenshots/mobile/pages--admin--subscriptions.png",
+      "title": "Subscriptions - EdTech",
+      "lang": "en"
+    },
+    {
       "page": "pages/admin/content-library.html",
       "route": "/pages/admin/content-library.html",
       "signed_in_as": "platform.admin@example.org",
@@ -819,7 +874,7 @@
     },
     {
       "page": "pages/admin/lesson-editor.html",
-      "route": "/pages/admin/lesson-editor.html?course=5217d5b0-e806-4bd6-b844-121ddc59d187",
+      "route": "/pages/admin/lesson-editor.html?course=1ae9765f-de22-4a0a-81eb-2e6ac1f9deb3",
       "signed_in_as": "platform.admin@example.org",
       "viewport": "mobile",
       "width": 375,
@@ -896,7 +951,7 @@
     },
     {
       "page": "pages/instructor/class-detail.html",
-      "route": "/pages/instructor/class-detail.html?id=70fb1133-4035-4e5c-875a-3a9cd4e0ec93",
+      "route": "/pages/instructor/class-detail.html?id=1715162a-163a-4353-a8c4-294bf9350e22",
       "signed_in_as": "peter.okello@example.org",
       "viewport": "mobile",
       "width": 375,
@@ -929,13 +984,24 @@
     },
     {
       "page": "pages/instructor/learner-detail.html",
-      "route": "/pages/instructor/learner-detail.html?class=70fb1133-4035-4e5c-875a-3a9cd4e0ec93&student=12e9ed9d-c574-4815-82c4-7edf422bd552",
+      "route": "/pages/instructor/learner-detail.html?class=1715162a-163a-4353-a8c4-294bf9350e22&student=2322426a-45c4-4362-871f-c25991cc9575",
       "signed_in_as": "peter.okello@example.org",
       "viewport": "mobile",
       "width": 375,
       "height": 812,
       "screenshot": "docs/phase-10-screenshots/mobile/pages--instructor--learner-detail.png",
       "title": "Learner Detail - EdTech",
+      "lang": "en"
+    },
+    {
+      "page": "pages/instructor/practical-work.html",
+      "route": "/pages/instructor/practical-work.html",
+      "signed_in_as": "peter.okello@example.org",
+      "viewport": "mobile",
+      "width": 375,
+      "height": 812,
+      "screenshot": "docs/phase-10-screenshots/mobile/pages--instructor--practical-work.png",
+      "title": "Practical Work - EdTech",
       "lang": "en"
     },
     {
@@ -984,7 +1050,7 @@
     },
     {
       "page": "pages/learner/lesson.html",
-      "route": "/pages/learner/lesson.html?id=64946cbd-c9c8-4a56-9f07-f46a748f4f7d",
+      "route": "/pages/learner/lesson.html?id=fbef9470-812b-4908-ab54-e7e0bf5ae14a",
       "signed_in_as": "amina.nakato@example.org",
       "viewport": "mobile",
       "width": 375,
@@ -1127,7 +1193,7 @@
     },
     {
       "page": "pages/public/course-detail.html",
-      "route": "/pages/public/course-detail.html?course=5217d5b0-e806-4bd6-b844-121ddc59d187",
+      "route": "/pages/public/course-detail.html?course=1ae9765f-de22-4a0a-81eb-2e6ac1f9deb3",
       "signed_in_as": null,
       "viewport": "mobile",
       "width": 375,
@@ -1161,23 +1227,6 @@
   ],
   "retries": [
     {
-      "page": "pages/admin/certificates.html",
-      "viewport": "desktop",
-      "attempt": 1,
-      "errors": [
-        "https://fonts.gstatic.com/s/caveat/v23/WnznHAc5bAfYB2QRah7pcpNvOx-pjRV6eIWpYQ.woff2: net::ERR_ABORTED",
-        "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2: net::ERR_ABORTED",
-        "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2: net::ERR_ABORTED",
-        "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2: net::ERR_ABORTED",
-        "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2: net::ERR_ABORTED",
-        "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2: net::ERR_ABORTED",
-        "http://127.0.0.1:5173/api/v1/admin/summary: net::ERR_ABORTED",
-        "http://127.0.0.1:5173/api/v1/admin/organisations: net::ERR_ABORTED",
-        "http://127.0.0.1:5173/api/v1/admin/summary: net::ERR_ABORTED",
-        "http://127.0.0.1:5173/api/v1/admin/organisations: net::ERR_ABORTED"
-      ]
-    },
-    {
       "page": "pages/learner/assessment.html",
       "viewport": "desktop",
       "attempt": 1,
@@ -1187,14 +1236,6 @@
         "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2: net::ERR_ABORTED",
         "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2: net::ERR_ABORTED",
         "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2: net::ERR_ABORTED"
-      ]
-    },
-    {
-      "page": "pages/organisation/certificates.html",
-      "viewport": "desktop",
-      "attempt": 1,
-      "errors": [
-        "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap: net::ERR_ABORTED"
       ]
     }
   ],

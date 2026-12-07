@@ -65,7 +65,20 @@ Every request is authenticated with the session cookie set by
 
 Organisations and invitations:
 
-- `GET /api/v1/plans`: the available plans and their limits.
+- `GET /api/v1/plans`: the available plans, their yearly price and limits.
+  The plans follow the business plan's institution packages. Small is priced
+  at UGX 10,000 per learner a year, Medium gives a volume discount. The limits
+  are a proposal for the team to confirm; change them in a new migration.
+
+  | Plan | Price | Instructors | Learners | Classes |
+  | --- | --- | --- | --- | --- |
+  | Free trial | Free | 2 | 30 | 2 |
+  | Small | UGX 1,000,000 a year | 5 | 100 | no limit |
+  | Medium | UGX 2,500,000 a year | 15 | 300 | no limit |
+  | Large | UGX 5,000,000 a year | no limit | no limit | no limit |
+
+  The older Standard and Premium plans are retired; their subscriptions moved
+  to Medium and Large.
 - `POST /api/v1/auth/register-organisation`: create an organisation, its
   administrator account and its plan, then sign in.
 - `GET` and `PUT /api/v1/organisations/:id/subscription`: the current plan,

@@ -11,6 +11,7 @@ function mapPlan(row) {
     name: row.name,
     description: row.description,
     priceLabel: row.price_label,
+    annualPriceUgx: row.annual_price_ugx === null || row.annual_price_ugx === undefined ? null : Number(row.annual_price_ugx),
     limits: {
       instructors: row.max_instructors,
       learners: row.max_learners,

@@ -14,7 +14,7 @@ function jsonResponse(payload, status = 200) {
 
 const plans = [
   { id: "free", name: "Free", priceLabel: "Free", limits: { instructors: 2, learners: 30, classes: 2 } },
-  { id: "standard", name: "Standard", priceLabel: "Billing not enabled yet", limits: { instructors: 10, learners: 300, classes: null } },
+  { id: "small", name: "Small", priceLabel: "UGX 1,000,000 a year", limits: { instructors: 5, learners: 100, classes: null } },
 ];
 
 // Answers fetch calls by "METHOD path" so each test can describe the API it needs.
@@ -58,7 +58,7 @@ describe("organisation signup", () => {
     }));
     renderAt("/pages/auth/register.html", <RegisterPage />);
 
-    fireEvent.click(await screen.findByRole("radio", { name: /Standard/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Small/ }));
     fireEvent.change(screen.getByLabelText("Organisation name"), { target: { value: "Mukono Youth Centre" } });
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ruth" } });
     fireEvent.change(screen.getByLabelText("Email", { selector: "#org-email" }), { target: { value: "ruth@example.org" } });
@@ -71,7 +71,7 @@ describe("organisation signup", () => {
     expect(await screen.findByText("Settings landing")).toBeInTheDocument();
     expect(sent).toMatchObject({
       organisationName: "Mukono Youth Centre",
-      planId: "standard",
+      planId: "small",
       termsAccepted: true,
       privacyAccepted: true,
     });

@@ -74,3 +74,51 @@ testOnBackends("learners open platform lessons only through their organisation",
 
   assert.equal(await open(platformAdmin), 200, "platform admins can read every platform lesson");
 });
+
+testOnBackends("a course is complete only when every published lesson in it is complete", async (_t, { pool, startBackend }) => {
+  const config = testConfig();
+  const { baseUrl, db } = await startBackend(config, {
+    queue: { enqueue() {}, resumeQueued() {} },
+    email: { async send() { return { accepted: true }; } },
+  });
+  const platformAdmin = await signIn(baseUrl, (await createMember(pool, { role: "platform_admin" })).email);
+  const first = await publishedPlatformLesson({ baseUrl, db, pool, platformAdmin, title: "First lesson" });
+  const second = await db.createTextLesson({
+    moduleId: first.moduleId, title: "Second lesson", content: textLesson(), editorialStatus: "pending_educational_review",
+  });
+  for (const reviewType of ["educational", "language"]) {
+    await call(baseUrl, platformAdmin, "POST", `/api/v1/lessons/${second.id}/reviews`, { reviewType, decision: "approved" });
+  }
+  assert.equal((await call(baseUrl, platformAdmin, "POST", `/api/v1/lessons/${second.id}/publish`)).status, 200);
+
+  const instructor = await createMember(pool, { role: "instructor" });
+  const student = await createMember(pool, { role: "learner", organisationId: instructor.organisationId });
+  const teacher = await signIn(baseUrl, instructor.email);
+  const learner = await signIn(baseUrl, student.email);
+  const classId = (await (await call(baseUrl, teacher, "POST", "/api/v1/classes", { title: "Group A" })).json()).class.id;
+  await call(baseUrl, teacher, "POST", `/api/v1/classes/${classId}/students`, { email: student.email });
+  for (const lessonId of [first.lessonId, second.id]) {
+    await call(baseUrl, teacher, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`);
+  }
+
+  const finish = (lessonId) => call(baseUrl, learner, "PUT", `/api/v1/learner/progress/lessons/${lessonId}`, { progress: 100 });
+  const course = async () => (await pool.query(
+    "SELECT progress, status FROM course_progress WHERE learner_id=$1 AND course_id=$2",
+    [student.userId, first.courseId],
+  )).rows[0];
+  const completedEvents = async () => Number((await pool.query(
+    "SELECT count(*) AS total FROM learning_events WHERE learner_id=$1 AND event_type='course_completed'",
+    [student.userId],
+  )).rows[0].total);
+
+  assert.equal((await finish(first.lessonId)).status, 200);
+  assert.deepEqual({ ...(await course()), progress: Number((await course()).progress) }, { progress: 50, status: "in_progress" });
+  assert.equal(await completedEvents(), 0);
+
+  assert.equal((await finish(second.id)).status, 200);
+  assert.deepEqual({ ...(await course()), progress: Number((await course()).progress) }, { progress: 100, status: "completed" });
+  assert.equal(await completedEvents(), 1);
+
+  assert.equal((await finish(second.id)).status, 200);
+  assert.equal(await completedEvents(), 1);
+});

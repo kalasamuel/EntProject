@@ -142,6 +142,12 @@ Learners:
 - `GET /api/learner/lessons`: published lessons assigned to the learner's
   classes, with their best score.
 - `GET /api/learner/lessons/:id`: lesson content. Quiz answers are not sent.
+  A learner opens a lesson through their organisation: a class it is assigned
+  to, or an active enrolment in its course. This holds for platform lessons
+  too.
+- `PUT /api/v1/learner/progress/lessons/:id`: lesson progress. The course is
+  complete once every published lesson in it is complete; until then its
+  progress is the share of those lessons finished.
 - `POST /api/learner/lessons/:id/quiz-attempts`: submit answers. The server
   scores and saves the attempt and returns per-question feedback.
 - `GET /api/learner/lessons/:id/video` and

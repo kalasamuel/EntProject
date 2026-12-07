@@ -1222,20 +1222,36 @@ export function createApp({
             JSON.stringify({ progress,exerciseCompleted:request.body?.exerciseCompleted === true }),
           ]);
           if (row.course_id) {
+            // The course is complete once every published lesson in it is complete.
+            const lessons = await client.query(`
+              SELECT count(*) AS total,
+                     count(lp.lesson_id) FILTER (WHERE lp.status='completed') AS completed
+              FROM lessons l
+              JOIN modules m ON m.id=l.module_id
+              LEFT JOIN lesson_progress lp ON lp.lesson_id=l.id AND lp.learner_id=$1
+              WHERE m.course_id=$2 AND l.status='published'
+            `, [session.user_id,row.course_id]);
+            const total = Number(lessons.rows[0].total);
+            const completed = Number(lessons.rows[0].completed);
+            const courseProgress = total ? Math.round((completed / total) * 100) : 0;
             await client.query(`
               INSERT INTO course_progress
                 (learner_id,course_id,progress,status,completed_at,last_activity_at)
               VALUES ($1,$2,$3,
-                      CASE WHEN $3>=100 THEN 'completed' ELSE 'in_progress' END,
+                      CASE WHEN $3>=100 THEN 'completed' WHEN $3>0 THEN 'in_progress' ELSE 'not_started' END,
                       CASE WHEN $3>=100 THEN now() ELSE NULL END,now())
               ON CONFLICT (learner_id,course_id) DO UPDATE SET
                 progress=GREATEST(course_progress.progress,EXCLUDED.progress),
-                status=CASE WHEN EXCLUDED.status='completed' THEN 'completed' ELSE course_progress.status END,
-                completed_at=COALESCE(EXCLUDED.completed_at,course_progress.completed_at),
+                status=CASE
+                  WHEN course_progress.status='completed' OR EXCLUDED.status='completed' THEN 'completed'
+                  WHEN GREATEST(course_progress.progress,EXCLUDED.progress)>0 THEN 'in_progress'
+                  ELSE 'not_started'
+                END,
+                completed_at=COALESCE(course_progress.completed_at,EXCLUDED.completed_at),
                 last_activity_at=now(),
                 updated_at=now()
-            `, [session.user_id,row.course_id,progress]);
-            if (progress >= 100) {
+            `, [session.user_id,row.course_id,courseProgress]);
+            if (courseProgress >= 100) {
               await client.query(`
                 INSERT INTO learning_events
                   (learner_id,course_id,event_type,dedupe_key,payload_json)
@@ -1244,7 +1260,7 @@ export function createApp({
               `, [
                 session.user_id,row.course_id,
                 `course-completed:${session.user_id}:${row.course_id}`,
-                JSON.stringify({ progress }),
+                JSON.stringify({ progress: courseProgress }),
               ]);
             }
           }

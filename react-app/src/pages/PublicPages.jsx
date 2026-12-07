@@ -696,10 +696,6 @@ export function CoursesPage({ currentPath }) {
   );
 }
 
-const outcomeLooks = [
-  { icon: "fa-circle-check", tone: "yellow" },
-  { icon: "fa-circle-check", tone: "blue" },
-];
 
 export function CourseDetailPage({ currentPath }) {
   const [searchParams] = useSearchParams();
@@ -778,13 +774,14 @@ export function CourseDetailPage({ currentPath }) {
           <SectionHeading eyebrow="Course outcomes" id="outcomes-title">
             What You Will Learn
           </SectionHeading>
-          <div className="principles-grid">
-            {course.objectives.map((objective, index) => (
-              <BenefitCard
-                key={objective}
-                item={{ title: objective, description: "", ...outcomeLooks[index % 2] }}
-              />
-            ))}
+          <div className="card card-yellow">
+            <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {course.objectives.map((objective) => (
+                <li key={objective}>
+                  <i className="fas fa-circle-check text-purple" aria-hidden="true" /> {objective}
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
       )}

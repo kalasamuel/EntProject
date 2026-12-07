@@ -1,3 +1,5 @@
+import { createProviderHttpError } from "./provider-http-error.js";
+
 const MAX_BATCH_ITEMS = 20;
 const MAX_BATCH_CHARACTERS = 12_000;
 
@@ -75,8 +77,12 @@ export function createGeminiTranslateProvider(config, fetchImpl = fetch) {
         );
 
         if (!response.ok) {
-          const detail = await response.text();
-          throw new Error(`Gemini Luganda translation failed (${response.status}): ${detail.slice(0, 500)}`);
+          throw await createProviderHttpError(response, {
+            provider: "Gemini",
+            operation: "Luganda translation",
+            apiKey: config.geminiApiKey,
+            sensitiveValues: batch,
+          });
         }
 
         const payload = await response.json();

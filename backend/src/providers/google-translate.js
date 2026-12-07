@@ -1,3 +1,5 @@
+import { createProviderHttpError } from "./provider-http-error.js";
+
 const TRANSLATE_URL = "https://translation.googleapis.com/language/translate/v2";
 const BATCH_SIZE = 100;
 
@@ -34,8 +36,12 @@ export function createGoogleTranslateProvider(config, fetchImpl = fetch) {
         );
 
         if (!response.ok) {
-          const detail = await response.text();
-          throw new Error(`Luganda translation failed (${response.status}): ${detail.slice(0, 500)}`);
+          throw await createProviderHttpError(response, {
+            provider: "Google Translate",
+            operation: "Luganda translation",
+            apiKey: config.googleTranslateApiKey,
+            sensitiveValues: batch,
+          });
         }
 
         const payload = await response.json();

@@ -33,12 +33,33 @@ function safeErrorDetails(error) {
       && /^[A-Za-z0-9 ,:-]{1,60}$/.test(error.retryAfter)
     ? error.retryAfter
     : undefined;
+  const providerErrorCode = Number.isSafeInteger(error?.providerErrorCode)
+    ? error.providerErrorCode
+    : typeof error?.providerErrorCode === "string"
+        && /^[A-Za-z0-9_-]{1,60}$/.test(error.providerErrorCode)
+      ? error.providerErrorCode
+      : undefined;
+  const providerErrorStatus = typeof error?.providerErrorStatus === "string"
+      && /^[A-Za-z0-9_-]{1,60}$/.test(error.providerErrorStatus)
+    ? error.providerErrorStatus
+    : undefined;
+  const providerErrorMessage = typeof error?.providerErrorMessage === "string"
+      && /^((GEMINI|SUNBIRD|GOOGLE_TRANSLATE)_HTTP_ERROR)$/.test(code || "")
+    ? error.providerErrorMessage
+      .replace(/[\u0000-\u001f\u007f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 300)
+    : undefined;
   return {
     errorName: error instanceof Error ? error.name : "UnknownError",
     ...(httpStatus ? { httpStatus } : {}),
     ...(code ? { errorCode: code } : {}),
     ...(causeCode ? { errorCauseCode: causeCode } : {}),
     ...(retryAfter ? { retryAfter } : {}),
+    ...(providerErrorCode !== undefined ? { providerErrorCode } : {}),
+    ...(providerErrorStatus ? { providerErrorStatus } : {}),
+    ...(providerErrorMessage ? { providerErrorMessage } : {}),
   };
 }
 

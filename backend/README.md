@@ -12,7 +12,9 @@ succeeds and reviewers approve the English and selected-language versions.
 
 The backend console logs lesson-job and pipeline stage events, including the
 selected providers/models, stage durations, and translation language. Logs
-exclude transcript text, media paths, API keys, and provider response bodies.
+exclude transcript text, media paths, API keys, and full provider response
+bodies. Provider HTTP errors include only bounded, sanitized error code/status
+and message fields.
 English transcripts and generated lessons are checkpointed so translation
 retries can resume without repeating transcription or generation.
 Sunbird translates the first generated section's heading and content in

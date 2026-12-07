@@ -1,3 +1,5 @@
+import { createProviderHttpError } from "./provider-http-error.js";
+
 export const SUNBIRD_TARGET_LANGUAGES = Object.freeze({
   lg: { name: "Luganda", sunbirdCode: "lug" },
   ach: { name: "Acholi", sunbirdCode: "ach" },
@@ -92,17 +94,12 @@ export function createSunbirdTranslateProvider(
             signal: AbortSignal.timeout(300_000),
           });
           if (!response.ok) {
-            const detail = await response.text();
-            throw translationError(
-              `Sunbird ${language.name} translation failed (${response.status}): ${detail.slice(0, 500)}`,
-              "SUNBIRD_HTTP_ERROR",
-              {
-                httpStatus: response.status,
-                ...(response.headers.get("retry-after")
-                  ? { retryAfter: response.headers.get("retry-after") }
-                  : {}),
-              },
-            );
+            throw await createProviderHttpError(response, {
+              provider: "Sunbird",
+              operation: `${language.name} translation`,
+              apiKey: config.sunbirdApiKey,
+              sensitiveValues: [text],
+            });
           }
 
           let payload;

@@ -1,4 +1,5 @@
 import { buildLessonSchema, validateLessonContent } from "../lesson-content.js";
+import { createProviderHttpError } from "./provider-http-error.js";
 
 export function createGeminiProvider(config, fetchImpl = fetch) {
   return {
@@ -50,8 +51,18 @@ export function createGeminiProvider(config, fetchImpl = fetch) {
       );
 
       if (!response.ok) {
-        const detail = await response.text();
-        throw new Error(`Gemini lesson generation failed (${response.status}): ${detail.slice(0, 500)}`);
+        throw await createProviderHttpError(response, {
+          provider: "Gemini",
+          operation: "lesson generation",
+          apiKey: config.geminiApiKey,
+          sensitiveValues: [
+            ...transcriptSegments.map((segment) => segment.text),
+            context.lessonTitle,
+            context.instructorDescription,
+            context.courseTitle,
+            context.moduleTitle,
+          ],
+        });
       }
 
       const payload = await response.json();

@@ -168,6 +168,9 @@ test("logs safe provider diagnostics without logging the provider error message"
           code: "SUNBIRD_HTTP_ERROR",
           httpStatus: 429,
           retryAfter: "30",
+          providerErrorCode: 429,
+          providerErrorStatus: "RESOURCE_EXHAUSTED",
+          providerErrorMessage: "Too many requests.",
         });
       },
     },
@@ -180,6 +183,9 @@ test("logs safe provider diagnostics without logging the provider error message"
   assert.equal(logged[0].details.errorCode, "SUNBIRD_HTTP_ERROR");
   assert.equal(logged[0].details.httpStatus, 429);
   assert.equal(logged[0].details.retryAfter, "30");
+  assert.equal(logged[0].details.providerErrorCode, 429);
+  assert.equal(logged[0].details.providerErrorStatus, "RESOURCE_EXHAUSTED");
+  assert.equal(logged[0].details.providerErrorMessage, "Too many requests.");
   assert.equal(logged[0].details.errorMessage, undefined);
   assert.ok(logged[0].details.durationMs >= 0);
 });

@@ -126,6 +126,35 @@ test("rejects incomplete Gemini translation results", async () => {
   );
 });
 
+test("captures safe Gemini API error details without logging the key or prompt", async () => {
+  const apiKey = "gemini-secret";
+  const prompt = "private lesson text to translate";
+  const provider = createGeminiTranslateProvider({
+    geminiApiKey: apiKey,
+    geminiModel: "test-model",
+  }, async () => Response.json({
+    error: {
+      code: 503,
+      status: "UNAVAILABLE",
+      message: `Model overloaded for ${prompt}; key ${apiKey}`,
+    },
+  }, {
+    status: 503,
+    headers: { "Retry-After": "30" },
+  }));
+
+  await assert.rejects(
+    provider.translateMany([prompt]),
+    (error) => error.code === "GEMINI_HTTP_ERROR"
+      && error.httpStatus === 503
+      && error.providerErrorCode === 503
+      && error.providerErrorStatus === "UNAVAILABLE"
+      && error.retryAfter === "30"
+      && !error.providerErrorMessage.includes(apiKey)
+      && !error.providerErrorMessage.includes(prompt),
+  );
+});
+
 test("sends section fields as separate plain-text Sunbird requests", async () => {
   const requests = [];
   const progress = [];

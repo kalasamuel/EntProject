@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LessonReview from "./LessonReview.jsx";
+import { LanguageProvider } from "../context/LanguageContext.jsx";
 import "@testing-library/jest-dom/vitest";
 
 function jsonResponse(payload, status = 200) {
@@ -55,7 +56,7 @@ describe("organisation lesson review", () => {
       "POST /api/v1/lessons/lesson-1/reviews": [jsonResponse({ review: {} }, 201)],
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<LessonReview organisationId="org-1" />);
+    render(<LanguageProvider><LessonReview organisationId="org-1" /></LanguageProvider>);
 
     expect(await screen.findByText("From Grace")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
@@ -80,7 +81,7 @@ describe("organisation lesson review", () => {
       "POST /api/v1/lessons/lesson-1/reviews": [jsonResponse({ review: {} }, 201)],
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<LessonReview organisationId="org-1" />);
+    render(<LanguageProvider><LessonReview organisationId="org-1" /></LanguageProvider>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Read lesson" }));
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
@@ -112,7 +113,7 @@ describe("organisation lesson review", () => {
       "POST /api/v1/lessons/lesson-2/unpublish": [jsonResponse({ status: "unpublished" })],
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<LessonReview organisationId="org-1" />);
+    render(<LanguageProvider><LessonReview organisationId="org-1" /></LanguageProvider>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Publish" }));
     expect(await screen.findByText(/"Safe browsing" is published/)).toBeInTheDocument();
@@ -124,7 +125,7 @@ describe("organisation lesson review", () => {
 
   it("stays hidden from people who cannot manage the organisation", async () => {
     vi.stubGlobal("fetch", routedFetch({ [QUEUE]: [jsonResponse({ error: "Organisation admin access is required." }, 403)] }));
-    const { container } = render(<LessonReview organisationId="org-1" />);
+    const { container } = render(<LanguageProvider><LessonReview organisationId="org-1" /></LanguageProvider>);
     await vi.waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });
@@ -138,7 +139,7 @@ describe("platform lesson review", () => {
       })],
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(<LessonReview endpoint="/api/v1/platform/lessons/review" intro="Platform lessons wait here." />);
+    render(<LanguageProvider><LessonReview endpoint="/api/v1/platform/lessons/review" intro="Platform lessons wait here." /></LanguageProvider>);
 
     expect(await screen.findByText("Digital Safety, Protect your accounts")).toBeInTheDocument();
     expect(screen.getByText("Platform lessons wait here.")).toBeInTheDocument();

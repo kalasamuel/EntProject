@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import LessonReview from "../components/LessonReview.jsx";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { AdminHeader } from "../components/SiteHeaders.jsx";
-import { LocalizedContent } from "../context/LanguageContext.jsx";
+import { LocalizedContent, useLanguage } from "../context/LanguageContext.jsx";
 import { ROLE_LABELS, formatDate, useApi } from "../lib/api.js";
 import adminStyles from "../styles/legacy/pages/admin.css?inline";
 
@@ -29,7 +29,9 @@ function contentCsrfHeaders(headers = {}) {
     : headers;
 }
 
+// Values are worked out at render time, so they are translated here.
 function SummaryCard({ title, value, tone }) {
+  const { t } = useLanguage();
   const toneClass = {
     purple: "summary-purple",
     yellow: "summary-yellow",
@@ -40,7 +42,7 @@ function SummaryCard({ title, value, tone }) {
   return (
     <article className={`summary-card ${toneClass}`}>
       <p>{title}</p>
-      <h2>{value}</h2>
+      <h2>{t(String(value))}</h2>
     </article>
   );
 }
@@ -56,10 +58,11 @@ function titleCase(value) {
   return value ? value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, " ") : "";
 }
 
-function LoadState({ state, empty, isEmpty }) {
-  if (state.status === "loading") return <p className="card" role="status">Loading...</p>;
+function LoadState({ state, text, isEmpty }) {
+  const { t } = useLanguage();
+  if (state.status === "loading") return <p className="card" role="status">{t("Loading...")}</p>;
   if (state.status === "error") return <p className="card" role="alert">{state.error}</p>;
-  if (isEmpty) return <p className="card">{empty}</p>;
+  if (isEmpty) return <p className="card">{text}</p>;
   return null;
 }
 
@@ -145,7 +148,7 @@ export function DashboardPage({ currentPath }) {
         <section className="section">
           <span className="eyebrow">Recent organisations</span>
           <h2>Register snapshot</h2>
-          <LoadState state={register} isEmpty={!recent.length} empty="No organisations have signed up yet." />
+          <LoadState state={register} isEmpty={!recent.length} text="No organisations have signed up yet." />
           {recent.length > 0 && (
             <div className="table-wrap">
               <table className="data-table admin-table">
@@ -160,7 +163,7 @@ export function DashboardPage({ currentPath }) {
                 <tbody>
                   {recent.map((row) => (
                     <tr key={row.id}>
-                      <td>{row.name}</td>
+                      <td data-preserve-language>{row.name}</td>
                       <td>{ORGANISATION_TYPES[row.type] || titleCase(row.type)}</td>
                       <td>{row.learnerCount}</td>
                       <td><span className="tag">{titleCase(row.status)}</span></td>
@@ -219,7 +222,7 @@ export function OrganisationsPage({ currentPath }) {
         <LoadState
           state={register}
           isEmpty={!visibleRows.length}
-          empty={rows.length ? "No organisations match these filters." : "No organisations have signed up yet."}
+          text={rows.length ? "No organisations match these filters." : "No organisations have signed up yet."}
         />
         {visibleRows.length > 0 && (
           <div className="table-wrap">
@@ -239,7 +242,7 @@ export function OrganisationsPage({ currentPath }) {
               <tbody>
                 {visibleRows.map((row) => (
                   <tr key={row.id} data-admin-row>
-                    <td>{row.name}</td>
+                    <td data-preserve-language>{row.name}</td>
                     <td>{ORGANISATION_TYPES[row.type] || titleCase(row.type)}</td>
                     <td>{row.learnerCount}</td>
                     <td>{row.instructorCount}</td>
@@ -299,7 +302,7 @@ export function UsersPage({ currentPath }) {
         <LoadState
           state={users}
           isEmpty={!visibleRows.length}
-          empty={rows.length ? "No users match this search." : "No users have this role yet."}
+          text={rows.length ? "No users match this search." : "No users have this role yet."}
         />
         {visibleRows.length > 0 && (
           <div className="table-wrap">
@@ -317,10 +320,12 @@ export function UsersPage({ currentPath }) {
               <tbody>
                 {visibleRows.map((row) => (
                   <tr key={row.id} data-admin-row>
-                    <td>{row.name}</td>
-                    <td>{row.email}</td>
+                    <td data-preserve-language>{row.name}</td>
+                    <td data-preserve-language>{row.email}</td>
                     <td>{[...new Set(row.memberships.map((item) => ROLE_LABELS[item.role] || item.role))].join(", ") || "None"}</td>
-                    <td>{row.memberships.map((item) => item.organisationName).filter(Boolean).join(", ") || "Platform"}</td>
+                    <td>{row.memberships.some((item) => item.organisationName)
+                      ? <span data-preserve-language>{row.memberships.map((item) => item.organisationName).filter(Boolean).join(", ")}</span>
+                      : "Platform"}</td>
                     <td><span className="tag">{titleCase(row.status)}</span></td>
                     <td>{formatDate(row.createdAt)}</td>
                   </tr>
@@ -623,7 +628,7 @@ export function CertificatesPage({ currentPath }) {
         <LoadState
           state={registry}
           isEmpty={!visibleRows.length}
-          empty={rows.length ? "No certificates match these filters." : "No certificates have been issued yet."}
+          text={rows.length ? "No certificates match these filters." : "No certificates have been issued yet."}
         />
         {visibleRows.length > 0 && (
           <div className="table-wrap">
@@ -642,10 +647,10 @@ export function CertificatesPage({ currentPath }) {
               <tbody>
                 {visibleRows.map((row) => (
                   <tr key={row.id} data-admin-row data-status={row.status}>
-                    <td>{row.certificateNumber || row.verificationCode}</td>
-                    <td>{row.learnerName}</td>
-                    <td>{row.organisationName || "Platform"}</td>
-                    <td>{row.courseTitle || row.programmeTitle || ""}</td>
+                    <td data-preserve-language>{row.certificateNumber || row.verificationCode}</td>
+                    <td data-preserve-language>{row.learnerName}</td>
+                    <td>{row.organisationName ? <span data-preserve-language>{row.organisationName}</span> : "Platform"}</td>
+                    <td data-preserve-language>{row.courseTitle || row.programmeTitle || ""}</td>
                     <td>{formatDate(row.issuedAt)}</td>
                     <td><span className="tag">{titleCase(row.status)}</span></td>
                     <td>

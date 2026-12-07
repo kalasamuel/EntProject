@@ -4,7 +4,7 @@ import CopyLinkField from "../components/CopyLinkField.jsx";
 import { apiRequest, formatDate, organisationsWithRole, useApi, useSession } from "../lib/api.js";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { InstructorHeader } from "../components/SiteHeaders.jsx";
-import { LocalizedContent } from "../context/LanguageContext.jsx";
+import { LocalizedContent, useLanguage } from "../context/LanguageContext.jsx";
 import InstructorLessonWorkflow from "./InstructorLessonWorkflow.jsx";
 import instructorStyles from "../styles/legacy/pages/instructor.css?inline";
 
@@ -23,7 +23,9 @@ function InstructorLayout({ currentPath, children }) {
   );
 }
 
+// Values are worked out at render time, so they are translated here.
 function SummaryCard({ title, value, tone }) {
+  const { t } = useLanguage();
   const toneClass = {
     purple: "summary-purple",
     yellow: "summary-yellow",
@@ -34,7 +36,7 @@ function SummaryCard({ title, value, tone }) {
   return (
     <article className={`summary-card ${toneClass}`}>
       <p>{title}</p>
-      <h2>{value}</h2>
+      <h2>{t(String(value))}</h2>
     </article>
   );
 }
@@ -92,7 +94,7 @@ function studentsNeedingAttention(classes, limit = 5) {
       });
       if (!missing && !low.length) continue;
       const reasons = [];
-      if (low.length) reasons.push(`below ${PASS_MARK}% on ${low.length} lesson${low.length === 1 ? "" : "s"}`);
+      if (low.length) reasons.push(`${low.length} lesson${low.length === 1 ? "" : "s"} below ${PASS_MARK}%`);
       if (missing) reasons.push(`${missing} lesson${missing === 1 ? "" : "s"} not taken`);
       list.push({
         key: `${item.id}:${student.id}`,
@@ -105,6 +107,10 @@ function studentsNeedingAttention(classes, limit = 5) {
     }
   }
   return list.slice(0, limit);
+}
+
+function countOf(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
 function learnerDetailPath(classId, studentId) {
@@ -167,10 +173,8 @@ export function DashboardPage({ currentPath }) {
               return (
                 <article key={item.id} className={`card class-card${index % 3 === 0 ? " card-yellow" : index % 3 === 1 ? " card-blue" : ""}`}>
                   <span className="tag">Active</span>
-                  <h2>{item.title}</h2>
-                  <p>
-                    {item.studentCount} student{item.studentCount === 1 ? "" : "s"} · {item.lessonCount} lesson{item.lessonCount === 1 ? "" : "s"}
-                  </p>
+                  <h2 data-preserve-language>{item.title}</h2>
+                  <p>{`${countOf(item.studentCount, "student")} · ${countOf(item.lessonCount, "lesson")}`}</p>
                   <div className="progress">
                     <div className="progress-value" style={{ width: `${score || 0}%` }} />
                   </div>
@@ -197,9 +201,9 @@ export function DashboardPage({ currentPath }) {
               {attention.map((item) => (
                 <div className="attention-item" key={item.key}>
                   <span>
-                    <strong>{item.name}</strong>
+                    <strong data-preserve-language>{item.name}</strong>
                     <br />
-                    <small>{item.className}: {item.reason}</small>
+                    <small><span data-preserve-language>{item.className}</span>: {item.reason}</small>
                   </span>
                   <Link className="btn btn-secondary" to={learnerDetailPath(item.classId, item.studentId)}>
                     View
@@ -733,11 +737,11 @@ export function LearnerDetailPage({ currentPath }) {
           <>
             <div className="instructor-top">
               <div>
-                <span className="eyebrow">Learner in {data.class.title}</span>
+                <span className="eyebrow">Learner in <span data-preserve-language>{data.class.title}</span></span>
                 <h1>
-                  <span className="text-purple">{data.student.name || data.student.email}</span>
+                  <span className="text-purple" data-preserve-language>{data.student.name || data.student.email}</span>
                 </h1>
-                <p>{data.student.email}</p>
+                <p data-preserve-language>{data.student.email}</p>
               </div>
               <Link className="btn btn-secondary" to={`/pages/instructor/class-detail.html?id=${encodeURIComponent(data.class.id)}`}>
                 Back to class
@@ -770,7 +774,7 @@ export function LearnerDetailPage({ currentPath }) {
                   <tbody>
                     {data.lessons.map((lesson) => (
                       <tr key={lesson.id}>
-                        <td>{lesson.title}</td>
+                        <td data-preserve-language>{lesson.title}</td>
                         <td>{lesson.bestPercentage === null ? "Not taken" : `${lesson.bestPercentage}%`}</td>
                         <td>{lesson.attempts}</td>
                         <td>{formatDate(lesson.lastAttemptAt)}</td>
@@ -850,7 +854,7 @@ export function ReportsPage({ currentPath }) {
         <div className="filter-row">
           <select className="select-control" aria-label="Class" value={classId} onChange={(event) => setClassId(event.target.value)}>
             <option value="all">All classes</option>
-            {teaching.classes.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            {teaching.classes.map((item) => <option key={item.id} value={item.id} data-preserve-language>{item.title}</option>)}
           </select>
         </div>
 
@@ -870,7 +874,7 @@ export function ReportsPage({ currentPath }) {
                 return (
                   <div key={item.id}>
                     <div className="metric-row">
-                      <span>{item.title}</span>
+                      <span data-preserve-language>{item.title}</span>
                       <strong>{percentLabel(score)}</strong>
                     </div>
                     <div className="progress">
@@ -888,13 +892,13 @@ export function ReportsPage({ currentPath }) {
               {lessonRows.map((row) => (
                 <div key={row.key}>
                   <div className="metric-row">
-                    <span>{row.title}</span>
+                    <span data-preserve-language>{row.title}</span>
                     <strong>{percentLabel(row.average)}</strong>
                   </div>
                   <div className="progress">
                     <div className="progress-value" style={{ width: `${row.average || 0}%` }} />
                   </div>
-                  <small>{row.taken} of {row.students} students took it</small>
+                  <small>{`Taken by ${row.taken}/${row.students} students`}</small>
                 </div>
               ))}
             </article>
@@ -904,7 +908,7 @@ export function ReportsPage({ currentPath }) {
               <h2>Students taking quizzes</h2>
               <div className="metric-row">
                 <span>Students with at least one quiz</span>
-                <strong>{participating} of {students.length}</strong>
+                <strong>{participating}/{students.length}</strong>
               </div>
               <div className="progress">
                 <div className="progress-value" style={{ width: `${students.length ? Math.round((participating / students.length) * 100) : 0}%` }} />

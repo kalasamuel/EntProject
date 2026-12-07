@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { OrganisationHeader } from "../components/SiteHeaders.jsx";
-import { LocalizedContent } from "../context/LanguageContext.jsx";
+import { LocalizedContent, useLanguage } from "../context/LanguageContext.jsx";
 import organisationStyles from "../styles/legacy/pages/organisation.css?inline";
 import CopyLinkField from "../components/CopyLinkField.jsx";
 import { apiRequest, formatDate, useApi } from "../lib/api.js";
@@ -22,7 +22,9 @@ function OrganisationLayout({ currentPath, children }) {
   );
 }
 
+// Values are worked out at render time, so they are translated here.
 function SummaryCard({ title, value, tone }) {
+  const { t } = useLanguage();
   const toneClass = {
     purple: "summary-purple",
     yellow: "summary-yellow",
@@ -33,7 +35,7 @@ function SummaryCard({ title, value, tone }) {
   return (
     <article className={`summary-card ${toneClass}`}>
       <p>{title}</p>
-      <h2>{value}</h2>
+      <h2>{t(String(value))}</h2>
     </article>
   );
 }
@@ -52,7 +54,7 @@ function percentOf(part, whole) {
 function formatRange(start, end) {
   const from = formatDate(start);
   const to = formatDate(end);
-  if (from && to) return `${from} to ${to}`;
+  if (from && to) return `From ${from} until ${to}`;
   return from ? `From ${from}` : to ? `Until ${to}` : "No dates set";
 }
 
@@ -77,7 +79,7 @@ export function DashboardPage({ currentPath }) {
       <main className="page-main">
         <div className="organisation-top">
           <div>
-            <span className="eyebrow">{organisation?.name || "Your organisation"}</span>
+            <span className="eyebrow">{organisation ? <span data-preserve-language>{organisation.name}</span> : "Your organisation"}</span>
             <h1>
               Organisation <span className="text-purple">Overview</span>
             </h1>
@@ -126,9 +128,9 @@ export function DashboardPage({ currentPath }) {
               return (
                 <article key={programme.id} className={`card programme-card${index % 3 === 0 ? " card-yellow" : index % 3 === 1 ? " card-blue" : ""}`}>
                   <span className="tag">{programme.status}</span>
-                  <h2>{programme.title}</h2>
+                  <h2 data-preserve-language>{programme.title}</h2>
                   <p>
-                    {learners} learner{learners === 1 ? "" : "s"} in {own.length} cohort{own.length === 1 ? "" : "s"} · {formatRange(programme.starts_at, programme.ends_at)}
+                    {`${learners} learner${learners === 1 ? "" : "s"} in ${own.length} cohort${own.length === 1 ? "" : "s"} · ${formatRange(programme.starts_at, programme.ends_at)}`}
                   </p>
                   <div className="progress">
                     <div className="progress-value" style={{ width: `${progress}%` }} />
@@ -498,7 +500,7 @@ export function LearnersPage({ currentPath }) {
           <input className="search-control" type="search" placeholder="Search learners" aria-label="Search learners" value={query} onChange={(event) => setQuery(event.target.value)} />
           <select className="select-control" aria-label="Class" value={className} onChange={(event) => setClassName(event.target.value)}>
             <option value="">All classes</option>
-            {classNames.map((name) => <option key={name} value={name}>{name}</option>)}
+            {classNames.map((name) => <option key={name} value={name} data-preserve-language>{name}</option>)}
           </select>
         </div>
 
@@ -521,10 +523,10 @@ export function LearnersPage({ currentPath }) {
             <tbody>
               {visible.map((member) => (
                 <tr key={member.membership_id || member.id}>
-                  <td>{member.display_name}</td>
-                  <td>{member.email}</td>
-                  <td>{(member.classes || []).join(", ") || "No class"}</td>
-                  <td>{member.lessons_assigned ? `${member.lessons_attempted} of ${member.lessons_assigned} lessons` : "No lessons assigned"}</td>
+                  <td data-preserve-language>{member.display_name}</td>
+                  <td data-preserve-language>{member.email}</td>
+                  <td>{member.classes?.length ? <span data-preserve-language>{member.classes.join(", ")}</span> : "No class"}</td>
+                  <td>{member.lessons_assigned ? `${member.lessons_attempted}/${member.lessons_assigned} lessons` : "No lessons assigned"}</td>
                   <td>{formatDate(member.joined_at)}</td>
                   <td><span className="tag">{member.membership_status}</span></td>
                 </tr>
@@ -602,7 +604,7 @@ export function ReportsPage({ currentPath }) {
                   : "No active learners yet"
                 : "-"}
             </h2>
-            <p>{metrics ? `${metrics.completedLearners} of ${metrics.activeLearners} active learners completed a course.` : "Completed courses against active learners."}</p>
+            <p>{metrics ? `Active learners who completed a course: ${metrics.completedLearners}/${metrics.activeLearners}.` : "Completed courses against active learners."}</p>
             <div className="progress">
               <div className="progress-value" style={{ width: `${percentOf(metrics?.completedLearners, metrics?.activeLearners)}%` }} />
             </div>
@@ -620,7 +622,7 @@ export function ReportsPage({ currentPath }) {
           <article className="card report-card card-blue">
             <span className="eyebrow">Certificate issuance</span>
             <h2>{certificates.status === "ready" ? `${issued.length} certificate${issued.length === 1 ? "" : "s"} issued` : "-"}</h2>
-            <p>{metrics ? `${certificateHolders} of ${metrics.totalEnrolledLearners} enrolled learners hold one.` : "Valid certificates issued by your organisation."}</p>
+            <p>{metrics ? `Enrolled learners holding one: ${certificateHolders}/${metrics.totalEnrolledLearners}.` : "Valid certificates issued by your organisation."}</p>
             <div className="progress">
               <div className="progress-value" style={{ width: `${percentOf(certificateHolders, metrics?.totalEnrolledLearners)}%` }} />
             </div>
@@ -632,7 +634,7 @@ export function ReportsPage({ currentPath }) {
             <span className="eyebrow">Class lessons</span>
             <h2>
               {members.status === "ready"
-                ? `${quizTakers} of ${classLearners.length} class learner${classLearners.length === 1 ? "" : "s"} took a lesson quiz`
+                ? `Class learners who took a lesson quiz: ${quizTakers}/${classLearners.length}`
                 : "-"}
             </h2>
             <p>Learners in instructors' classes with at least one lesson assigned.</p>
@@ -650,14 +652,14 @@ export function ReportsPage({ currentPath }) {
             <div className="activity-list">
               {courses.map((course) => (
                 <div className="activity-item" key={course.id}>
-                  <span>{course.title} ({course.completed_learners} of {course.enrolled_learners} learners)</span>
+                  <span><span data-preserve-language>{course.title}</span>{` (${course.completed_learners}/${course.enrolled_learners} learners)`}</span>
                   <strong>{Math.round(Number(course.completion_rate || 0))}%</strong>
                 </div>
               ))}
             </div>
             {metrics && (
               <p>
-                {metrics.competencyLearners} learner{metrics.competencyLearners === 1 ? "" : "s"} have competency records, with {metrics.achievedCompetencyRecords} competencies demonstrated.
+                Learners with competency records: {metrics.competencyLearners}. Competencies demonstrated: {metrics.achievedCompetencyRecords}.
               </p>
             )}
           </div>
@@ -722,8 +724,8 @@ export function CertificatesPage({ currentPath }) {
           {visible.map((row, index) => (
             <article key={row.id} className={`card certificate-card${index % 2 ? " card-blue" : ""}`}>
               <span className="eyebrow">{row.status === "valid" ? "Issued" : "Revoked"}</span>
-              <h2>{row.courseTitle || row.programmeTitle || "Certificate"}</h2>
-              <p>{row.learnerName} · {row.certificateNumber || row.verificationCode}</p>
+              <h2 data-preserve-language>{row.courseTitle || row.programmeTitle || "Certificate"}</h2>
+              <p data-preserve-language>{row.learnerName} · {row.certificateNumber || row.verificationCode}</p>
               <p>Issued {formatDate(row.issuedAt)}</p>
               <div className="certificate-actions">
                 <a className="btn btn-secondary" href={`/verify-certificate/${encodeURIComponent(row.verificationCode)}`}>

@@ -175,7 +175,7 @@ test("platform admin, organisation, instructor and student complete the lesson w
     await expect(summaryCard(orgAdmin, "Learners")).toContainText("1");
     await expect(summaryCard(orgAdmin, "Instructors")).toContainText("1");
     await orgAdmin.goto("/pages/organisation/reports.html");
-    await expect(orgAdmin.getByRole("heading", { name: "1 of 1 class learner took a lesson quiz" })).toBeVisible();
+    await expect(orgAdmin.getByRole("heading", { name: "Class learners who took a lesson quiz: 1/1" })).toBeVisible();
     await orgAdmin.goto("/pages/organisation/learners.html");
     await expect(orgAdmin.getByRole("row").filter({ hasText: people.student.email })).toContainText("Evening group");
 
@@ -184,6 +184,10 @@ test("platform admin, organisation, instructor and student complete the lesson w
     await expect(summaryCard(admin, "Organisations")).toContainText("1");
     await expect(summaryCard(admin, "Learners")).toContainText("1");
     await expect(admin.getByRole("row").filter({ hasText: "Mukono Youth Centre" })).toContainText("NGO");
+
+    await admin.locator("[data-language-label]").click();
+    await expect(admin.getByRole("heading", { name: "23 amasomo agalinda okukeberebwa" })).toBeVisible();
+    await expect(admin.getByRole("row").filter({ hasText: "Mukono Youth Centre" })).toBeVisible();
   });
 
   expect(pageErrors).toEqual([]);

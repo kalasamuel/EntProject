@@ -74,8 +74,8 @@ describe("dashboards show figures from the server", () => {
     renderPage(<InstructorDashboardPage currentPath="/pages/instructor/dashboard.html" />);
     expect(await screen.findByRole("heading", { name: "Evening group" })).toBeInTheDocument();
     expect(screen.getByText("77% average best score")).toBeInTheDocument();
-    expect(screen.getByText("Evening group: 1 lesson not taken")).toBeInTheDocument();
-    expect(screen.getByText(/below 70% on 1 lesson/)).toBeInTheDocument();
+    expect(screen.getByText(/1 lesson not taken/)).toBeInTheDocument();
+    expect(screen.getByText(/1 lesson below 70%/)).toBeInTheDocument();
     const links = screen.getAllByRole("link", { name: "View" }).map((link) => link.getAttribute("href"));
     expect(links).toContain("/pages/instructor/learner-detail.html?class=c1&student=s1");
     expect(screen.queryByText(/Kasubi|Alex N/)).not.toBeInTheDocument();
@@ -88,7 +88,7 @@ describe("dashboards show figures from the server", () => {
     });
     renderPage(<ReportsPage currentPath="/pages/instructor/reports.html" />);
     expect(await screen.findByText("Evening group: Mobile money scams")).toBeInTheDocument();
-    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    expect(screen.getByText("2/2")).toBeInTheDocument();
     expect(screen.getByText("70%")).toBeInTheDocument();
   });
 
@@ -136,7 +136,38 @@ describe("dashboards show figures from the server", () => {
     renderPage(<LearnersPage currentPath="/pages/organisation/learners.html" />);
     const row = (await screen.findByText("amina@example.org")).closest("tr");
     expect(within(row).getByText("Evening group")).toBeInTheDocument();
-    expect(within(row).getByText("1 of 2 lessons")).toBeInTheDocument();
+    expect(within(row).getByText("1/2 lessons")).toBeInTheDocument();
     expect(screen.queryByText("peter@example.org")).not.toBeInTheDocument();
+  });
+
+  it("dashboards switch to Luganda and keep names and titles as entered", async () => {
+    window.localStorage.setItem("edtech-language", "Luganda");
+    serve({
+      "/api/v1/auth/session": { user: { id: "u1", name: "Peter Okello" }, memberships: [] },
+      "/api/v1/classes": { classes: [{ id: "c1", title: "Evening group", status: "active", studentCount: 2, lessonCount: 2 }] },
+      "/api/v1/classes/c1/results": classResults,
+      "/api/v1/admin/summary": {
+        organisations: 1, users: 2, usersByRole: { learner: 1, instructor: 1, organisation_admin: 0, platform_admin: 1 },
+        courses: 5, publishedCourses: 5, modules: 10, lessons: 24, publishedLessons: 1, lessonsWaitingForReview: 23, certificates: 0,
+      },
+      "/api/v1/admin/organisations": { organisations: [{ id: "o1", name: "Mukono Youth Centre", type: "ngo", status: "active", learnerCount: 1 }] },
+    });
+    try {
+      renderPage(<InstructorDashboardPage currentPath="/pages/instructor/dashboard.html" />);
+      expect(await screen.findByText("77% ekigero ky’obubonero obusinga")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Evening group" })).toBeInTheDocument();
+      expect(screen.getByText(/1 essomo eritakoleddwa/)).toBeInTheDocument();
+
+      renderPage(<AdminDashboardPage currentPath="/pages/admin/dashboard.html" />);
+      expect(await screen.findByRole("heading", { name: "23 amasomo agalinda okukeberebwa" })).toBeInTheDocument();
+      expect(await screen.findByText("Mukono Youth Centre")).toBeInTheDocument();
+
+      const text = document.body.textContent;
+      for (const english of ["average best score", "waiting for review", "not taken", "Learners to check in with", "Loading", "Sign out"]) {
+        expect(text).not.toContain(english);
+      }
+    } finally {
+      window.localStorage.removeItem("edtech-language");
+    }
   });
 });

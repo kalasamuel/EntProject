@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext.jsx";
 import { apiRequest } from "../lib/api.js";
 
 const LANGUAGES = [
@@ -81,6 +82,7 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
+  const { t } = useLanguage();
 
   const load = useCallback(async () => {
     const payload = await apiRequest(queuePath);
@@ -146,18 +148,18 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
   return (
     <section className="section" aria-labelledby="lesson-review-heading">
       <div className="section-title">
-        <span className="eyebrow">Lesson review</span>
-        <h2 id="lesson-review-heading">Lessons awaiting review</h2>
-        <p>{intro}</p>
+        <span className="eyebrow">{t("Lesson review")}</span>
+        <h2 id="lesson-review-heading">{t("Lessons awaiting review")}</h2>
+        <p>{t(intro)}</p>
       </div>
 
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
 
       {loading ? (
-        <p role="status">Loading lessons...</p>
+        <p role="status">{t("Loading lessons...")}</p>
       ) : queue.waiting.length === 0 ? (
-        <p>No lessons are waiting for review.</p>
+        <p>{t("No lessons are waiting for review.")}</p>
       ) : (
         <div className="stack">
           {queue.waiting.map((lesson) => {
@@ -165,8 +167,8 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
             const bothApproved = lesson.review.englishApproved && lesson.review.lugandaApproved;
             return (
               <article className="card" key={lesson.id}>
-                <span className="tag">{reviewSummary(lesson.review)}</span>
-                <h3>{lesson.title}</h3>
+                <span className="tag">{t(reviewSummary(lesson.review))}</span>
+                <h3 data-preserve-language>{lesson.title}</h3>
                 {lesson.courseTitle && (
                   <p>{lesson.moduleTitle ? `${lesson.courseTitle}, ${lesson.moduleTitle}` : lesson.courseTitle}</p>
                 )}
@@ -179,7 +181,7 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
                     aria-expanded={open}
                     onClick={() => setOpenLesson(open ? null : lesson.id)}
                   >
-                    {open ? "Hide lesson" : "Read lesson"}
+                    {t(open ? "Hide lesson" : "Read lesson")}
                   </button>
                   {bothApproved && (
                     <button
@@ -192,7 +194,7 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
                         `"${lesson.title}" is published. Students in assigned classes can open it.`,
                       )}
                     >
-                      Publish
+                      {t("Publish")}
                     </button>
                   )}
                 </div>
@@ -230,7 +232,7 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
                         disabled={busy}
                         onClick={() => requestChanges(lesson)}
                       >
-                        Request changes
+                        {t("Request changes")}
                       </button>
                     </div>
                   </>
@@ -243,7 +245,7 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
 
       {queue.published.length > 0 && (
         <>
-          <h3>Published lessons</h3>
+          <h3>{t("Published lessons")}</h3>
           <ul className="stack">
             {queue.published.map((lesson) => (
               <li className="cluster" key={lesson.id}>
@@ -262,7 +264,7 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
                     `"${lesson.title}" is unpublished. Students can no longer open it.`,
                   )}
                 >
-                  Unpublish
+                  {t("Unpublish")}
                 </button>
               </li>
             ))}

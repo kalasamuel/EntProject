@@ -1,13 +1,13 @@
 {
   "planHash": "a460636bbc0f64921f0b74b9b54a1480c0849fd25866476f554cade5d58d98ee",
   "phase": "standalone",
-  "recordedAtUtc": "2026-12-05T22:52:36.2669456Z",
+  "recordedAtUtc": "2026-12-07T12:31:36.3623352Z",
   "retryCount": 1,
   "resetBaseline": false,
   "complete": true,
   "result": {
     "setupSucceeded": true,
-    "setupDurationMs": 107544,
+    "setupDurationMs": 111389,
     "setupFailureOutput": null,
     "assertions": [
       {
@@ -20,7 +20,7 @@
         "skippedReason": null,
         "exitCode": 0,
         "outputSample": "",
-        "durationMs": 1752
+        "durationMs": 1368
       },
       {
         "name": "tests-pass",
@@ -31,8 +31,8 @@
         "skipped": false,
         "skippedReason": null,
         "exitCode": 0,
-        "outputSample": "\r\n\u003E edtech-backend@0.1.0 test\r\n\u003E node --test test/*.test.js\r\n\r\nTAP version 13\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Subtest: learning events deduplicate and organisation metrics are scoped [sqlite]\r\nok 1 - learning events deduplicate and organisation metrics are scoped [sqlite]\r\n  ---\r\n  duration_ms: 4164.3082\r\n  ...\r\n# Subtest: learning events deduplicate and organisation metrics are scoped [postgres]\r\nok 2 - learning events deduplicate and organisation metrics are scoped [postgres] # SKIP TEST_DATABASE_URL is not set\r\n  ---\r\n  duration_ms: 2.0483\r\n  ...\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Subtest: protects instructor endpoints and queues valid uploads without exposing paths [sqlite]\r\nok 3 - protects instructor endpoints and queues valid uploads without exposing paths [sqlite]\r\n  ---\r\n  duration_ms: 1280.5342\r\n  ...\r\n# Subtest: protects instructor endpoints and queues valid uploads without exposing paths [postgres]\r\nok 4 - protects instructor endpoints and queues valid uploads without exposing paths [postgres] # SKIP TEST_DATABASE_URL is not set\r\n  ---\r\n  duration_ms: 1.1911\r\n  ...\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_inte\n\u2026[truncated]",
-        "durationMs": 74173
+        "outputSample": "\r\n\u003E edtech-backend@0.1.0 test\r\n\u003E node --test test/*.test.js\r\n\r\nTAP version 13\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Applied migration 026_lesson_quiz_languages.sql\r\n# Subtest: learning events deduplicate and organisation metrics are scoped [sqlite]\r\nok 1 - learning events deduplicate and organisation metrics are scoped [sqlite]\r\n  ---\r\n  duration_ms: 4504.4736\r\n  ...\r\n# Subtest: learning events deduplicate and organisation metrics are scoped [postgres]\r\nok 2 - learning events deduplicate and organisation metrics are scoped [postgres] # SKIP TEST_DATABASE_URL is not set\r\n  ---\r\n  duration_ms: 0.8989\r\n  ...\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Applied migration 026_lesson_quiz_languages.sql\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analytics_integrity.sql\r\n# Applied migration 019_plans.sql\r\n# Applied migration 020_invitation_revocation.sql\r\n# Applied migration 020_phase36_certificate_integrity.sql\r\n# Applied migration 021_classes.sql\r\n# Applied migration 022_instructor_lessons.sql\r\n# Applied migration 023_supersede_published_versions.sql\r\n# Applied migration 024_lesson_quiz_attempts.sql\r\n# Applied migration 025_phase37_offline_pwa.sql\r\n# Applied migration 026_lesson_quiz_languages.sql\r\n# Subtest: protects instructor endpoints and queues valid uploads without exposing paths [sqlite]\r\nok 3 - protects instructor endpoints and queues valid uploads without exposing paths [sqlite]\r\n  ---\r\n  duration_ms: 1323.1714\r\n  ...\r\n# Subtest: protects instructor endpoints and queues valid uploads without exposing paths [postgres]\r\nok 4 - protects instructor endpoints and queues valid uploads without exposing paths [postgres] # SKIP TEST_DATABASE_URL is not set\r\n  ---\r\n  duration_ms: 1.3652\r\n  ...\r\n# Applied migration 001_baseline_schema.sql\r\n# Applied migration 014_phase30_institutional_management.sql\r\n# Applied migration 015_phase31_course_content.sql\r\n# Applied migration 016_phase32_ai_editorial.sql\r\n# Applied migration 017_1_competency_framework_description.sql\r\n# Applied migration 017_phase33_learner_delivery.sql\r\n# Applied migration 018_phase34_assessment_integrity.sql\r\n# Applied migration 019_phase35_analyt\n\u2026[truncated]",
+        "durationMs": 94302
       },
       {
         "name": "react-tests-pass",
@@ -43,8 +43,8 @@
         "skipped": false,
         "skippedReason": null,
         "exitCode": 0,
-        "outputSample": "\r\n\u003E edtech-react-app@0.1.0 test\r\n\u003E vitest run\r\n\r\n\r\n RUN  v5.1.0 D:/computer_science/Year 3/Entrepreneurship/Project/EdTechNew/react-app\r\n\r\n\r\n Test Files  7 passed (7)\r\n      Tests  27 passed (27)\r\n   Start at  01:51:25\r\n   Duration  44.31s (environment 69%, import 15%, tests 13%, transform 2%, worker 1%)\r\n\r\nEnvironment  jsdom was created 7 times \u00B7 74.11s total, 69% of tracked time\r\n             create it once per worker with pool: \u0027vmThreads\u0027 (keeps per-file isolation) or isolate: false (shares it across files)\r\n             learn more: https://vitest.dev/guide/improving-performance#test-environments\r\n\r\n",
-        "durationMs": 47183,
+        "outputSample": "\r\n\u003E edtech-react-app@0.1.0 test\r\n\u003E vitest run\r\n\r\n\r\n RUN  v5.1.0 D:/computer_science/Year 3/Entrepreneurship/Project/EdTechNew/react-app\r\n\r\n\r\n Test Files  7 passed (7)\r\n      Tests  27 passed (27)\r\n   Start at  15:30:00\r\n   Duration  55.59s (environment 71%, tests 14%, import 13%, transform 2%, worker 1%)\r\n\r\nEnvironment  jsdom was created 7 times \u00B7 96.76s total, 71% of tracked time\r\n             create it once per worker with pool: \u0027vmThreads\u0027 (keeps per-file isolation) or isolate: false (shares it across files)\r\n             learn more: https://vitest.dev/guide/improving-performance#test-environments\r\n\r\n",
+        "durationMs": 61302,
         "testResults": {
           "testFramework": "vitest",
           "runnerDetectedFrom": "output_banner",
@@ -64,8 +64,8 @@
         "skipped": false,
         "skippedReason": null,
         "exitCode": 0,
-        "outputSample": "\r\n\u003E edtech-react-app@0.1.0 build\r\n\u003E vite build\r\n\r\n\u001B[36mvite v8.3.8 \u001B[32mbuilding client environment for production...\u001B[36m\u001B[39m\r\ntransforming...\r\n\u2713 54 modules transformed.\r\nrendering chunks...\r\ncomputing gzip size...\r\ndist/index.html                   0.78 kB \u2502 gzip:   0.40 kB\r\ndist/assets/index-DvcDrgdP.css   10.62 kB \u2502 gzip:   2.77 kB\r\ndist/assets/index-C3irTEPr.js   548.33 kB \u2502 gzip: 145.32 kB\r\n\r\n\u001B[33m[plugin builtin:vite-reporter] \r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\u001B[39m\r\n\u001B[32m\u2713 built in 1.06s\u001B[39m\r\n",
-        "durationMs": 3702
+        "outputSample": "\r\n\u003E edtech-react-app@0.1.0 build\r\n\u003E vite build\r\n\r\n\u001B[36mvite v8.3.8 \u001B[32mbuilding client environment for production...\u001B[36m\u001B[39m\r\ntransforming...\r\n\u2713 55 modules transformed.\r\nrendering chunks...\r\ncomputing gzip size...\r\ndist/index.html                   0.78 kB \u2502 gzip:   0.40 kB\r\ndist/assets/index-DvcDrgdP.css   10.62 kB \u2502 gzip:   2.77 kB\r\ndist/assets/index-DHclV12r.js   549.61 kB \u2502 gzip: 145.72 kB\r\n\r\n\u001B[33m[plugin builtin:vite-reporter] \r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\u001B[39m\r\n\u001B[32m\u2713 built in 1.50s\u001B[39m\r\n",
+        "durationMs": 5028
       },
       {
         "name": "public-courses-navigation",
@@ -76,8 +76,8 @@
         "skipped": false,
         "skippedReason": null,
         "exitCode": 0,
-        "outputSample": "\r\nRunning 1 test using 1 worker\r\n\r\n[1/1] playwright-scripts\\public-courses-navigation.spec.ts:5:1 \u203A public-courses-navigation\r\n  1 passed (11.9s)\r\n",
-        "durationMs": 14697
+        "outputSample": "\r\nRunning 1 test using 1 worker\r\n\r\n[1/1] playwright-scripts\\public-courses-navigation.spec.ts:5:1 \u203A public-courses-navigation\r\n  1 passed (16.0s)\r\n",
+        "durationMs": 20212
       },
       {
         "name": "api-liveness",
@@ -88,8 +88,8 @@
         "skipped": false,
         "skippedReason": null,
         "exitCode": null,
-        "outputSample": "HTTP 200\n{\u0022status\u0022:\u0022ok\u0022}\n--- server output ---\nEdTech backend listening on http://127.0.0.1:3101\r\n",
-        "durationMs": 4101
+        "outputSample": "HTTP 200\n{\u0022status\u0022:\u0022ok\u0022}\n--- server output ---\nApplied migration 001_baseline_schema.sql\r\nApplied migration 014_phase30_institutional_management.sql\r\nApplied migration 015_phase31_course_content.sql\r\nApplied migration 016_phase32_ai_editorial.sql\r\nApplied migration 017_1_competency_framework_description.sql\r\nApplied migration 017_phase33_learner_delivery.sql\r\nApplied migration 018_phase34_assessment_integrity.sql\r\nApplied migration 019_phase35_analytics_integrity.sql\r\nApplied migration 019_plans.sql\r\nApplied migration 020_invitation_revocation.sql\r\nApplied migration 020_phase36_certificate_integrity.sql\r\nApplied migration 021_classes.sql\r\nApplied migration 022_instructor_lessons.sql\r\nApplied migration 023_supersede_published_versions.sql\r\nApplied migration 024_lesson_quiz_attempts.sql\r\nApplied migration 025_phase37_offline_pwa.sql\r\nApplied migration 026_lesson_quiz_languages.sql\r\nEdTech backend listening on http://127.0.0.1:3101\r\n",
+        "durationMs": 6788
       },
       {
         "name": "api-readiness",
@@ -101,7 +101,7 @@
         "skippedReason": null,
         "exitCode": null,
         "outputSample": "HTTP 200\n{\u0022status\u0022:\u0022ok\u0022,\u0022checks\u0022:{\u0022database\u0022:\u0022ok\u0022,\u0022mediaStorage\u0022:\u0022ok\u0022}}\n--- server output ---\nEdTech backend listening on http://127.0.0.1:3101\r\n",
-        "durationMs": 3490
+        "durationMs": 6446
       }
     ],
     "executions": [

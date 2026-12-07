@@ -1,11 +1,18 @@
-// Billing provider seam. No payments are taken yet: the "none" provider
-// activates any plan straight away. A real provider would return
-// { status: "pending_payment", reference, checkoutUrl } and confirm later.
-export function createBillingProvider() {
+// Billing provider seam. Online payment is not connected yet.
+// "manual": a paid plan waits for payment until a platform admin records it;
+//   the free plan starts at once. This is the default.
+// "none": every plan starts at once. Used by tests and local trials.
+export function createBillingProvider(config = {}) {
+  const mode = config.billingMode === "none" ? "none" : "manual";
   return {
-    name: "none",
-    async startSubscription() {
-      return { status: "active", reference: null, checkoutUrl: null };
+    name: mode,
+    async startSubscription({ plan }) {
+      const paid = Number(plan?.annualPriceUgx || 0) > 0;
+      return {
+        status: mode === "manual" && paid ? "pending_payment" : "active",
+        reference: null,
+        checkoutUrl: null,
+      };
     },
   };
 }

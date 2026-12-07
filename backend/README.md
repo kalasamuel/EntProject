@@ -58,6 +58,8 @@ runs the PostgreSQL migrations without starting the server.
 5. Install Node dependencies with `npm install`.
 6. Install Python dependencies with `python -m pip install -r requirements.txt`.
 7. Run `npm run dev`.
+8. Optionally run `npm run seed:content` to add the written lessons and draft
+   assessments for the five platform courses. See `content/README.md`.
 
 The Whisper model is downloaded by `faster-whisper` on first use. Local
 transcription avoids a per-minute API charge but still uses the host's CPU,
@@ -78,7 +80,20 @@ Every request is authenticated with the session cookie set by
 
 Organisations and invitations:
 
-- `GET /api/v1/plans`: the available plans and their limits.
+- `GET /api/v1/plans`: the available plans, their yearly price and limits.
+  The plans follow the business plan's institution packages. Small is priced
+  at UGX 10,000 per learner a year, Medium gives a volume discount. The limits
+  are a proposal for the team to confirm; change them in a new migration.
+
+  | Plan | Price | Instructors | Learners | Classes |
+  | --- | --- | --- | --- | --- |
+  | Free trial | Free | 2 | 30 | 2 |
+  | Small | UGX 1,000,000 a year | 5 | 100 | no limit |
+  | Medium | UGX 2,500,000 a year | 15 | 300 | no limit |
+  | Large | UGX 5,000,000 a year | no limit | no limit | no limit |
+
+  The older Standard and Premium plans are retired; their subscriptions moved
+  to Medium and Large.
 - `POST /api/v1/auth/register-organisation`: create an organisation, its
   administrator account and its plan, then sign in.
 - `GET` and `PUT /api/v1/organisations/:id/subscription`: the current plan,
@@ -119,6 +134,8 @@ Lesson review (organisation admins, and platform admins):
 
 - `GET /api/v1/organisations/:id/lessons/review`: lessons waiting for review
   with both language versions, and the published lessons.
+- `GET /api/v1/platform/lessons/review`: the same queue for the platform
+  courses. Platform admins only; only they review and publish those lessons.
 - `POST /api/v1/lessons/:id/reviews`: `reviewType` `educational` approves the
   English version and `language` approves all selected local-language
   translations; `decision` is
@@ -133,14 +150,36 @@ Classes:
 - `POST /api/v1/classes/:id/students`: add students by email. Students without
   an account get an invitation link.
 - `PUT` and `DELETE /api/v1/classes/:id/lessons/:lessonId`: assign or remove a
-  lesson.
+  lesson. Instructors can assign their organisation's lessons and published
+  platform lessons.
+- `GET /api/instructor/library`: published platform lessons that instructors
+  can assign to their classes.
 - `GET /api/v1/classes/:id/results`: quiz results for the class.
+- `GET /api/v1/classes/:id/students/:learnerId`: one student's best score on
+  each lesson in the class.
+
+Dashboards (read only):
+
+- `GET /api/v1/admin/summary`, `/api/v1/admin/organisations`,
+  `/api/v1/admin/users` (`?role=`, `limit`, `offset`) and
+  `/api/v1/admin/certificates`: platform counts and registers. Platform admins
+  only.
+- `GET /api/v1/organisations/:id/members`: members with their classes and how
+  many assigned lessons they have taken a quiz on.
+- `GET /api/v1/organisations/:id/certificates`: certificates the organisation
+  issued. Organisation admins only.
 
 Learners:
 
 - `GET /api/learner/lessons`: published lessons assigned to the learner's
   classes, with their best score.
 - `GET /api/learner/lessons/:id`: lesson content. Quiz answers are not sent.
+  A learner opens a lesson through their organisation: a class it is assigned
+  to, or an active enrolment in its course. This holds for platform lessons
+  too.
+- `PUT /api/v1/learner/progress/lessons/:id`: lesson progress. The course is
+  complete once every published lesson in it is complete; until then its
+  progress is the share of those lessons finished.
 - `POST /api/learner/lessons/:id/quiz-attempts`: submit answers. The server
   scores and saves the attempt and returns per-question feedback.
 - `GET /api/learner/lessons/:id/video` and
@@ -158,8 +197,9 @@ The prototype assumes adult-only access while Gemini API is configured.
 
 Run `npm test` from this directory. Tests use provider fakes and do not require
 API keys, Python packages, or network access. They run against SQLite, and
-also against PostgreSQL when `TEST_DATABASE_URL` points to an empty test
-database:
+also against PostgreSQL when `TEST_DATABASE_URL` points to a dedicated
+disposable test database. PostgreSQL tests create and drop isolated schemas;
+never use a production database for `TEST_DATABASE_URL`.
 
 ```bash
 TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/edtech_test npm test

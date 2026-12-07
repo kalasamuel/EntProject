@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import LessonReview from "../components/LessonReview.jsx";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { AdminHeader } from "../components/SiteHeaders.jsx";
-import { LocalizedContent } from "../context/LanguageContext.jsx";
+import { LocalizedContent, useLanguage } from "../context/LanguageContext.jsx";
+import { ROLE_LABELS, apiRequest, formatDate, useApi } from "../lib/api.js";
+import { isPaidPlan, subscriptionStatusLabel } from "../lib/subscription.js";
 import adminStyles from "../styles/legacy/pages/admin.css?inline";
 
 function AdminLayout({ currentPath, children }) {
@@ -18,16 +21,9 @@ function AdminLayout({ currentPath, children }) {
   );
 }
 
-function contentCsrfHeaders(headers = {}) {
-  const csrfCookie = document.cookie
-    .split("; ")
-    .find((cookie) => cookie.startsWith("edtech_csrf="));
-  return csrfCookie
-    ? { ...headers, "X-CSRF-Token": decodeURIComponent(csrfCookie.split("=")[1]) }
-    : headers;
-}
-
+// Values are worked out at render time, so they are translated here.
 function SummaryCard({ title, value, tone }) {
+  const { t } = useLanguage();
   const toneClass = {
     purple: "summary-purple",
     yellow: "summary-yellow",
@@ -38,12 +34,41 @@ function SummaryCard({ title, value, tone }) {
   return (
     <article className={`summary-card ${toneClass}`}>
       <p>{title}</p>
-      <h2>{value}</h2>
+      <h2>{t(String(value))}</h2>
     </article>
   );
 }
 
+const ORGANISATION_TYPES = {
+  school: "School",
+  ngo: "NGO",
+  training_centre: "Training centre",
+  other: "Other",
+};
+
+function titleCase(value) {
+  return value ? value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, " ") : "";
+}
+
+function LoadState({ state, text, isEmpty }) {
+  const { t } = useLanguage();
+  if (state.status === "loading") return <p className="card" role="status">{t("Loading...")}</p>;
+  if (state.status === "error") return <p className="card" role="alert">{state.error}</p>;
+  if (isEmpty) return <p className="card">{text}</p>;
+  return null;
+}
+
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
 export function DashboardPage({ currentPath }) {
+  const summary = useApi("/api/v1/admin/summary");
+  const register = useApi("/api/v1/admin/organisations");
+  const figures = summary.data;
+  const value = (number) => (figures ? number.toLocaleString("en-GB") : "-");
+  const recent = (register.data?.organisations || []).slice(0, 5);
+
   return (
     <AdminLayout currentPath={currentPath}>
       <main className="page-main">
@@ -53,31 +78,36 @@ export function DashboardPage({ currentPath }) {
             <h1>
               Platform <span className="text-purple">Overview</span>
             </h1>
-            <p>Sample data for the EdTech prototype.</p>
           </div>
           <div className="cluster">
             <Link className="btn btn-secondary" to="/pages/admin/translations.html">
               Review translations
             </Link>
             <Link className="btn btn-primary" to="/pages/admin/organisations.html">
-              Add organisation
+              View organisations
             </Link>
           </div>
         </div>
 
+        {summary.status === "error" && <p className="card" role="alert">{summary.error}</p>}
+
         <section className="summary-grid">
-          <SummaryCard title="Sample organisations" value="12" tone="purple" />
-          <SummaryCard title="Sample learners" value="1,248" tone="yellow" />
-          <SummaryCard title="Published courses" value="6" tone="blue" />
-          <SummaryCard title="Issued certificates" value="328" tone="orange" />
+          <SummaryCard title="Organisations" value={value(figures?.organisations)} tone="purple" />
+          <SummaryCard title="Learners" value={value(figures?.usersByRole.learner)} tone="yellow" />
+          <SummaryCard title="Published courses" value={value(figures?.publishedCourses)} tone="blue" />
+          <SummaryCard title="Issued certificates" value={value(figures?.certificates)} tone="orange" />
         </section>
 
         <section className="section">
           <div className="admin-grid">
             <article className="card admin-card card-yellow">
               <span className="eyebrow">Content overview</span>
-              <h2>6 courses · 31 modules</h2>
-              <p>128 lessons across English and Luganda content.</p>
+              <h2>{figures ? `${plural(figures.courses, "course")} · ${plural(figures.modules, "module")}` : "-"}</h2>
+              <p>
+                {figures
+                  ? `${plural(figures.lessons, "lesson")}, ${figures.publishedLessons} published, in English and Luganda.`
+                  : "Loading content figures."}
+              </p>
               <Link className="btn btn-primary" to="/pages/admin/content-library.html">
                 Manage content
               </Link>
@@ -85,7 +115,7 @@ export function DashboardPage({ currentPath }) {
 
             <article className="card admin-card card-blue">
               <span className="eyebrow">Translation status</span>
-              <h2>18 lessons pending review</h2>
+              <h2>{figures ? `${plural(figures.lessonsWaitingForReview, "lesson")} waiting for review` : "-"}</h2>
               <p>Review language and educational quality before publishing.</p>
               <Link className="btn btn-primary" to="/pages/admin/translations.html">
                 Review queue
@@ -93,9 +123,13 @@ export function DashboardPage({ currentPath }) {
             </article>
 
             <article className="card admin-card">
-              <span className="eyebrow">Platform activity</span>
-              <h2>Recent operations</h2>
-              <p>3 organisations added · 12 lessons updated · 5 certificates verified.</p>
+              <span className="eyebrow">People</span>
+              <h2>{figures ? plural(figures.users, "user") : "-"}</h2>
+              <p>
+                {figures
+                  ? `${plural(figures.usersByRole.instructor, "instructor")} · ${plural(figures.usersByRole.organisation_admin, "organisation admin")}`
+                  : "Loading user figures."}
+              </p>
               <Link className="btn btn-secondary" to="/pages/admin/users.html">
                 View users
               </Link>
@@ -106,32 +140,31 @@ export function DashboardPage({ currentPath }) {
         <section className="section">
           <span className="eyebrow">Recent organisations</span>
           <h2>Register snapshot</h2>
-          <div className="table-wrap">
-            <table className="data-table admin-table">
-              <thead>
-                <tr>
-                  <th>Organisation</th>
-                  <th>Type</th>
-                  <th>Learners</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Demo Learning Organisation</td>
-                  <td>Training centre</td>
-                  <td>86</td>
-                  <td><span className="tag">Active</span></td>
-                </tr>
-                <tr>
-                  <td>Sample Community School</td>
-                  <td>School</td>
-                  <td>42</td>
-                  <td><span className="tag">Active</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <LoadState state={register} isEmpty={!recent.length} text="No organisations have signed up yet." />
+          {recent.length > 0 && (
+            <div className="table-wrap">
+              <table className="data-table admin-table">
+                <thead>
+                  <tr>
+                    <th>Organisation</th>
+                    <th>Type</th>
+                    <th>Learners</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recent.map((row) => (
+                    <tr key={row.id}>
+                      <td data-preserve-language>{row.name}</td>
+                      <td>{ORGANISATION_TYPES[row.type] || titleCase(row.type)}</td>
+                      <td>{row.learnerCount}</td>
+                      <td><span className="tag">{titleCase(row.status)}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       </main>
     </AdminLayout>
@@ -139,11 +172,9 @@ export function DashboardPage({ currentPath }) {
 }
 
 export function OrganisationsPage({ currentPath }) {
-  const rows = [
-    { name: "Demo Learning Organisation", type: "Training centre", learners: 86, programmes: 3, status: "Active" },
-    { name: "Sample Community School", type: "School", learners: 42, programmes: 2, status: "Active" },
-    { name: "Demo Skills NGO", type: "NGO", learners: 28, programmes: 1, status: "Pending" },
-  ];
+  const register = useApi("/api/v1/admin/organisations");
+  const rows = register.data?.organisations || [];
+  const statuses = [...new Set(rows.map((row) => row.status))];
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
@@ -162,72 +193,77 @@ export function OrganisationsPage({ currentPath }) {
             <h1>
               <span className="text-purple">Organisations</span>
             </h1>
-            <p>Manage fictional organisation records for this prototype.</p>
+            <p>Organisations that have signed up, with their learners, instructors and programmes.</p>
           </div>
-          <button className="btn btn-primary" type="button">
-            Add organisation
-          </button>
         </div>
 
         <div className="filter-row">
           <input className="search-control" data-admin-search type="search" placeholder="Search organisations" aria-label="Search organisations" value={query} onChange={(event) => setQuery(event.target.value)} />
           <select className="select-control" aria-label="Organisation type" value={type} onChange={(event) => setType(event.target.value)}>
             <option value="">All types</option>
-            <option value="School">School</option>
-            <option value="NGO">NGO</option>
-            <option value="Training centre">Training centre</option>
+            {Object.entries(ORGANISATION_TYPES).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
           </select>
           <select className="select-control" aria-label="Organisation status" value={status} onChange={(event) => setStatus(event.target.value)}>
             <option value="">All status</option>
-            <option value="Active">Active</option>
-            <option value="Pending">Pending</option>
+            {statuses.map((item) => <option key={item} value={item}>{titleCase(item)}</option>)}
           </select>
         </div>
 
-        <div className="table-wrap">
-          <table className="data-table admin-table">
-            <thead>
-              <tr>
-                <th>Organisation</th>
-                <th>Type</th>
-                <th>Registered learners</th>
-                <th>Programmes</th>
-                <th>Status</th>
-                <th>View</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row) => (
-                <tr key={row.name} data-admin-row>
-                  <td>{row.name}</td>
-                  <td>{row.type}</td>
-                  <td>{row.learners}</td>
-                  <td>{row.programmes}</td>
-                  <td><span className="tag">{row.status}</span></td>
-                  <td><button className="btn btn-secondary" type="button">View</button></td>
+        <LoadState
+          state={register}
+          isEmpty={!visibleRows.length}
+          text={rows.length ? "No organisations match these filters." : "No organisations have signed up yet."}
+        />
+        {visibleRows.length > 0 && (
+          <div className="table-wrap">
+            <table className="data-table admin-table">
+              <thead>
+                <tr>
+                  <th>Organisation</th>
+                  <th>Type</th>
+                  <th>Plan</th>
+                  <th>Learners</th>
+                  <th>Instructors</th>
+                  <th>Programmes</th>
+                  <th>Classes</th>
+                  <th>Status</th>
+                  <th>Joined</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {visibleRows.map((row) => (
+                  <tr key={row.id} data-admin-row>
+                    <td data-preserve-language>{row.name}</td>
+                    <td>{ORGANISATION_TYPES[row.type] || titleCase(row.type)}</td>
+                    <td>{row.planName || "None"}</td>
+                    <td>{row.learnerCount}</td>
+                    <td>{row.instructorCount}</td>
+                    <td>{row.programmeCount}</td>
+                    <td>{row.classCount}</td>
+                    <td><span className="tag">{titleCase(row.status)}</span></td>
+                    <td>{formatDate(row.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </main>
     </AdminLayout>
   );
 }
 
 export function UsersPage({ currentPath }) {
-  const rows = [
-    { name: "Demo learner", role: "learner", roleLabel: "Learner", organisation: "Demo Learning Organisation", date: "10 Nov 2026" },
-    { name: "Demo Teacher", role: "instructor", roleLabel: "Instructor", organisation: "Demo Learning Organisation", date: "02 Nov 2026" },
-    { name: "Demo Administrator", role: "admin", roleLabel: "Administrator", organisation: "EdTech platform", date: "01 Nov 2026" },
-  ];
-  const [query, setQuery] = useState("");
   const [role, setRole] = useState("");
+  const users = useApi(`/api/v1/admin/users?limit=200${role ? `&role=${role}` : ""}`);
+  const rows = users.data?.users || [];
+  const [query, setQuery] = useState("");
   const visibleRows = rows.filter((row) =>
-    `${row.name} ${row.roleLabel} ${row.organisation}`
+    `${row.name} ${row.email} ${row.memberships.map((item) => item.organisationName || "").join(" ")}`
       .toLowerCase()
-      .includes(query.trim().toLowerCase()) &&
-    (!role || row.role === role),
+      .includes(query.trim().toLowerCase()),
   );
 
   return (
@@ -239,7 +275,11 @@ export function UsersPage({ currentPath }) {
             <h1>
               User <span className="text-purple">Management</span>
             </h1>
-            <p>Review roles and sample account status.</p>
+            <p>
+              {users.data
+                ? `${plural(users.data.total, "account")}${role ? ` with the ${ROLE_LABELS[role].toLowerCase()} role` : ""}.`
+                : "Accounts, their roles and organisations."}
+            </p>
           </div>
         </div>
 
@@ -247,56 +287,119 @@ export function UsersPage({ currentPath }) {
           <input className="search-control" data-admin-search type="search" placeholder="Search users" aria-label="Search users" value={query} onChange={(event) => setQuery(event.target.value)} />
           <select className="select-control" data-role-filter aria-label="Role" value={role} onChange={(event) => setRole(event.target.value)}>
             <option value="">All roles</option>
-            <option value="learner">Learner</option>
-            <option value="instructor">Instructor</option>
-            <option value="admin">Administrator</option>
+            {Object.entries(ROLE_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
           </select>
         </div>
 
-        <div className="table-wrap">
-          <table className="data-table admin-table">
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Role</th>
-                <th>Organisation</th>
-                <th>Status</th>
-                <th>Registration date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row) => (
-                <tr key={row.name} data-admin-row data-role={row.role}>
-                  <td>{row.name}</td>
-                  <td>{row.roleLabel}</td>
-                  <td>{row.organisation}</td>
-                  <td><span className="tag">Active</span></td>
-                  <td>{row.date}</td>
+        <LoadState
+          state={users}
+          isEmpty={!visibleRows.length}
+          text={rows.length ? "No users match this search." : "No users have this role yet."}
+        />
+        {visibleRows.length > 0 && (
+          <div className="table-wrap">
+            <table className="data-table admin-table">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Organisation</th>
+                  <th>Status</th>
+                  <th>Registration date</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {visibleRows.map((row) => (
+                  <tr key={row.id} data-admin-row>
+                    <td data-preserve-language>{row.name}</td>
+                    <td data-preserve-language>{row.email}</td>
+                    <td>{[...new Set(row.memberships.map((item) => ROLE_LABELS[item.role] || item.role))].join(", ") || "None"}</td>
+                    <td>{row.memberships.some((item) => item.organisationName)
+                      ? <span data-preserve-language>{row.memberships.map((item) => item.organisationName).filter(Boolean).join(", ")}</span>
+                      : "Platform"}</td>
+                    <td><span className="tag">{titleCase(row.status)}</span></td>
+                    <td>{formatDate(row.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </main>
     </AdminLayout>
   );
 }
 
-export function ContentLibraryPage({ currentPath }) {
-  const [courses, setCourses] = useState([]);
+// Seeded assessments start as drafts. Learners can take one once it is published.
+function CourseAssessments() {
+  const assessments = useApi("/api/v1/admin/assessments");
+  const rows = assessments.data?.assessments || [];
+  const [message, setMessage] = useState({ type: "", text: "" });
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/courses/manage", { credentials: "include" })
-      .then((response) => response.ok ? response.json() : { courses: [] })
-      .then((payload) => {
-        if (active) setCourses(payload.courses || []);
-      })
-      .catch(() => {
-        if (active) setCourses([]);
-      });
-    return () => { active = false; };
-  }, []);
+  async function publish(assessment) {
+    setMessage({ type: "", text: "" });
+    try {
+      await apiRequest(`/api/v1/assessments/${assessment.id}/publish`, { method: "PATCH" });
+      setMessage({ type: "status", text: `"${assessment.title}" is published. Enrolled learners can take it now.` });
+      assessments.reload();
+    } catch (requestError) {
+      setMessage({ type: "error", text: requestError.message });
+    }
+  }
+
+  return (
+    <section className="section" aria-labelledby="course-assessments-heading">
+      <h2 id="course-assessments-heading">Course assessments</h2>
+      <p>Check each assessment before you publish it. Practical questions are marked by the learner's lecturer.</p>
+      {message.text && (
+        <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+      )}
+      <LoadState state={assessments} text="No assessments yet." isEmpty={!rows.length} />
+      {rows.length > 0 && (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Course</th>
+                <th>Assessment</th>
+                <th>Questions</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id} data-assessment-row>
+                  <td data-preserve-language>{row.courseTitle || "No course"}</td>
+                  <td data-preserve-language>{row.title}</td>
+                  <td>
+                    {row.questionCount}
+                    {row.practicalCount ? `, ${row.practicalCount} practical` : ""}
+                  </td>
+                  <td>{row.status === "published" ? "Published" : "Draft"}</td>
+                  <td>
+                    {row.status !== "published" && (
+                      <button className="btn btn-secondary" type="button" onClick={() => publish(row)} aria-label={`Publish ${row.title}`}>
+                        Publish
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function ContentLibraryPage({ currentPath }) {
+  const library = useApi("/api/v1/courses/manage");
+  const courses = library.data?.courses || [];
 
   return (
     <AdminLayout currentPath={currentPath}>
@@ -314,136 +417,179 @@ export function ContentLibraryPage({ currentPath }) {
           </Link>
         </div>
 
+        <LoadState state={library} text="No courses yet. Create the first one." isEmpty={!courses.length} />
         <div className="admin-grid">
           {courses.map((course, index) => (
             <article
               key={course.id}
               className={`card admin-card${index % 3 === 0 ? " card-yellow" : index % 3 === 1 ? " card-blue" : ""}`}
             >
-              <span className="tag">{course.status === "published" ? "Published" : course.status}</span>
-              <h2>{course.title}</h2>
-              <p>{course.module_count} modules · {course.lesson_count} lessons · {(course.languages || ["en"]).join(" + ")}</p>
-              <Link className="btn btn-secondary" to="/pages/admin/lesson-editor.html">
+              <span className="tag">{titleCase(course.status)}</span>
+              <h2 data-preserve-language>{course.title}</h2>
+              <p>{`${plural(Number(course.module_count || 0), "module")} · ${plural(Number(course.lesson_count || 0), "lesson")}`}</p>
+              <Link className="btn btn-secondary" to={`/pages/admin/lesson-editor.html?course=${course.id}`}>
                 Edit
               </Link>
             </article>
           ))}
         </div>
 
-        <section className="section">
-          <div className="section-title">
-            <span className="eyebrow">Module and lesson hierarchy</span>
-            <h2>Digital Foundations</h2>
-          </div>
-          <div className="module-list">
-            <details open>
-              <summary>Module 1 · Introduction to Computers · 5 lessons</summary>
-              <p>Introduction to Computers · Computer Components · Hardware and Software</p>
-            </details>
-            <details>
-              <summary>Module 2 · Working with Files · 4 lessons</summary>
-              <p>Folder structure and file organisation lessons.</p>
-            </details>
-            <details>
-              <summary>Module 3 · Digital Communication · 5 lessons</summary>
-              <p>Communication and information literacy lessons.</p>
-            </details>
-          </div>
-        </section>
+        <CourseAssessments />
       </main>
     </AdminLayout>
   );
 }
 
-export function LessonEditorPage({ currentPath }) {
-  const [message, setMessage] = useState("");
-  const [saving, setSaving] = useState(false);
+const REVIEW_STATUS = {
+  draft: "Draft",
+  pending_educational_review: "Waiting for English review",
+  pending_language_review: "Waiting for Luganda review",
+  changes_requested: "Changes requested",
+  approved: "Approved, ready to publish",
+  published: "Published",
+};
 
-  async function saveDraft(event) {
+function NewCourseForm({ onCreated }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function create(event) {
     event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      const payload = await apiRequest("/api/v1/courses", {
+        method: "POST",
+        body: {
+          title: form.get("course-title"),
+          description: form.get("course-description"),
+          difficulty: form.get("course-level"),
+          languages: ["en", "lg"],
+          status: "draft",
+        },
+      });
+      onCreated(payload.course.id);
+    } catch (requestError) {
+      setError(requestError.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="editor-form" onSubmit={create}>
+      <h2>New course</h2>
+      <div className="form-field">
+        <label className="form-label" htmlFor="course-title">Course title</label>
+        <input className="form-control" id="course-title" name="course-title" required maxLength={200} placeholder="For example: Using a smartphone for business" />
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="course-description">Who it is for and what they will be able to do</label>
+        <textarea className="form-control" id="course-description" name="course-description" maxLength={4000} />
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="course-level">Level</label>
+        <select className="form-control" id="course-level" name="course-level" defaultValue="beginner">
+          <option value="beginner">Beginner</option>
+          <option value="intermediate">Intermediate</option>
+          <option value="advanced">Advanced</option>
+        </select>
+      </div>
+      <p>The course starts as a draft. Learners see it once it is published.</p>
+      <button className="btn btn-primary" type="submit" disabled={busy}>Create course</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
+
+function LessonText({ language, content }) {
+  if (!content) return <p>{`No ${language} version yet.`}</p>;
+  return (
+    <div lang={language === "Luganda" ? "lg" : "en"} data-preserve-language>
+      <h3>{`${language}: ${content.title || ""}`}</h3>
+      {content.sections?.map((section, index) => (
+        <div key={index}>
+          <h4>{section.heading}</h4>
+          <p>{section.content}</p>
+        </div>
+      ))}
+      {content.quiz?.length > 0 && <p>{`Quiz: ${content.quiz.length} questions`}</p>}
+    </div>
+  );
+}
+
+export function LessonEditorPage({ currentPath }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const courseId = searchParams.get("course");
+  const lessonId = searchParams.get("lesson") || "";
+  const library = useApi(courseId ? null : "/api/v1/courses/manage");
+  const [state, setState] = useState({ status: courseId ? "loading" : "idle", error: "" });
+  const [course, setCourse] = useState(null);
+  const [modules, setModules] = useState([]);
+  const [statuses, setStatuses] = useState({});
+  const [queue, setQueue] = useState({ waiting: [], published: [] });
+  const [reload, setReload] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!courseId) return undefined;
+    let active = true;
+    setState({ status: "loading", error: "" });
+    apiRequest(`/api/v1/courses/${courseId}/content`)
+      .then(async (payload) => {
+        const queuePath = payload.course.ownership_type === "platform"
+          ? "/api/v1/platform/lessons/review"
+          : `/api/v1/organisations/${payload.course.organisation_id}/lessons/review`;
+        const [lessonList, reviewQueue] = await Promise.all([
+          apiRequest("/api/v1/lessons").catch(() => ({ lessons: [] })),
+          apiRequest(queuePath).catch(() => ({ waiting: [], published: [] })),
+        ]);
+        if (!active) return;
+        setCourse(payload.course);
+        setModules(payload.modules || []);
+        setStatuses(Object.fromEntries((lessonList.lessons || []).map((row) => [row.id, row])));
+        setQueue({ waiting: reviewQueue.waiting || [], published: reviewQueue.published || [] });
+        setState({ status: "ready", error: "" });
+      })
+      .catch((error) => active && setState({ status: "error", error: error.message }));
+    return () => { active = false; };
+  }, [courseId, reload]);
+
+  const lessons = modules.flatMap((module) => (module.lessons || []).map((lesson) => ({ ...lesson, moduleId: module.module_id })));
+  const lesson = lessons.find((item) => item.id === lessonId) || null;
+  const status = lesson ? statuses[lesson.id] : null;
+  const waiting = lesson ? queue.waiting.find((item) => item.id === lesson.id) : null;
+  const published = lesson ? queue.published.some((item) => item.id === lesson.id) : false;
+
+  function choose(next) {
+    setMessage("");
+    const params = {};
+    if (next.course) params.course = next.course;
+    if (next.lesson) params.lesson = next.lesson;
+    setSearchParams(params);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const body = {
+      title: form.get("lesson-title"),
+      description: form.get("lesson-description"),
+      objective: form.get("lesson-objective"),
+    };
     setSaving(true);
     setMessage("");
-    const form = new FormData(event.currentTarget);
     try {
-      const manageResponse = await fetch("/api/v1/courses/manage", { credentials: "include" });
-      const managePayload = manageResponse.ok ? await manageResponse.json() : { courses: [] };
-      let course = (managePayload.courses || []).find((item) => item.title === "Digital Foundations");
-      if (!course) {
-        const courseResponse = await fetch("/api/v1/courses", {
-          method: "POST",
-          credentials: "include",
-          headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({
-            title: "Digital Foundations",
-            description: "Platform digital literacy course",
-            learningObjectives: [String(form.get("lesson-objective") || "")],
-            category: "Digital literacy",
-            difficulty: "beginner",
-            targetAudience: "Adult learners",
-            estimatedDuration: "10 weeks",
-            languages: ["en", "lg"],
-            status: "draft",
-          }),
-        });
-        if (!courseResponse.ok) {
-          throw new Error("Unable to create or access the course.");
-        }
-        course = (await courseResponse.json()).course;
+      if (lesson) {
+        await apiRequest(`/api/v1/lessons/${lesson.id}`, { method: "PATCH", body });
+        setMessage("Lesson saved.");
+      } else {
+        const created = await apiRequest(`/api/v1/modules/${form.get("lesson-module")}/lessons`, { method: "POST", body });
+        choose({ course: courseId, lesson: created.lesson.id });
+        setMessage("Lesson created as a draft.");
       }
-      const contentResponse = await fetch(`/api/v1/courses/${course.id}/content`, { credentials: "include" });
-      const contentPayload = contentResponse.ok ? await contentResponse.json() : { modules: [] };
-      let moduleRow = (contentPayload.modules || []).find((item) =>
-        item.module_title === "Introduction to Computers");
-      if (!moduleRow) {
-        const moduleResponse = await fetch(`/api/v1/courses/${course.id}/modules`, {
-        method: "POST",
-        credentials: "include",
-        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          title: "Introduction to Computers",
-          description: "Core lesson module",
-          learningObjectives: [String(form.get("lesson-objective") || "")],
-          position: 0,
-        }),
-        });
-        if (!moduleResponse.ok) {
-          throw new Error("Unable to create or access the module.");
-        }
-        moduleRow = (await moduleResponse.json()).module;
-      }
-      const moduleId = moduleRow.id || moduleRow.module_id;
-      const lessonResponse = await fetch(`/api/v1/modules/${moduleId}/lessons`, {
-        method: "POST",
-        credentials: "include",
-        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          title: form.get("lesson-title"),
-          objective: form.get("lesson-objective"),
-          description: "Lesson draft created in the content editor.",
-          position: 0,
-          content: {
-            en: { text: form.get("lesson-english"), exercise: form.get("lesson-exercise") },
-          },
-        }),
-      });
-      if (!lessonResponse.ok) {
-        throw new Error("Unable to save the lesson draft.");
-      }
-      const lesson = (await lessonResponse.json()).lesson;
-      const luganda = form.get("lesson-luganda");
-      if (luganda) {
-        await fetch(`/api/v1/lessons/${lesson.id}/translations`, {
-          method: "POST",
-          credentials: "include",
-          headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({
-            language: "lg",
-            status: "draft",
-            content: { text: luganda },
-          }),
-        });
-      }
-      setMessage("Draft saved to PostgreSQL.");
+      setReload((value) => value + 1);
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -451,146 +597,193 @@ export function LessonEditorPage({ currentPath }) {
     }
   }
 
+  const heading = (
+    <div className="admin-top">
+      <div>
+        <span className="eyebrow">Content editor</span>
+        <h1>
+          {lesson ? "Edit" : "Add"} <span className="text-purple">Lesson</span>
+        </h1>
+        <p data-preserve-language>
+          {course ? (lesson ? `${course.title} · ${lesson.title}` : course.title) : "Choose a course to work on."}
+        </p>
+      </div>
+      <div className="cluster">
+        <Link className="btn btn-secondary" to="/pages/admin/content-library.html">All courses</Link>
+        <Link className="btn btn-primary" to="/pages/admin/translations.html">Review and publish</Link>
+      </div>
+    </div>
+  );
+
+  if (!courseId) {
+    const courses = library.data?.courses || [];
+    return (
+      <AdminLayout currentPath={currentPath}>
+        <main className="page-main">
+          {heading}
+          <div className="content-editor">
+            <section className="card">
+              <h2>Choose a course</h2>
+              <LoadState state={library} text="No courses yet. Create one with the form." isEmpty={!courses.length} />
+              <ul className="stack">
+                {courses.map((item) => (
+                  <li key={item.id}>
+                    <Link to={`/pages/admin/lesson-editor.html?course=${item.id}`} data-preserve-language>{item.title}</Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <aside className="card card-blue">
+              <NewCourseForm onCreated={(id) => choose({ course: id })} />
+            </aside>
+          </div>
+        </main>
+      </AdminLayout>
+    );
+  }
+
   return (
     <AdminLayout currentPath={currentPath}>
       <main className="page-main">
-        <div className="admin-top">
-          <div>
-            <span className="eyebrow">Content editor</span>
-            <h1>
-              Edit <span className="text-purple">Lesson</span>
-            </h1>
-            <p>Introduction to Computers · Draft content</p>
-          </div>
-          <div className="cluster">
-            <button className="btn btn-secondary" type="button">Preview</button>
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() => document.querySelector(".editor-form")?.requestSubmit()}
-            >
-              Save draft
-            </button>
-          </div>
-        </div>
+        {heading}
+        {state.status === "loading" && <p role="status">Loading the course...</p>}
+        {state.status === "error" && <p role="alert">{state.error}</p>}
+        {state.status === "ready" && (
+          <div className="content-editor">
+            <section className="card">
+              <div className="form-field">
+                <label className="form-label" htmlFor="lesson-picker">Lesson</label>
+                <select
+                  className="form-control"
+                  id="lesson-picker"
+                  value={lesson ? lesson.id : ""}
+                  onChange={(event) => choose({ course: courseId, lesson: event.target.value })}
+                >
+                  <option value="">New lesson</option>
+                  {modules.map((module) => (
+                    <optgroup key={module.module_id} label={module.module_title}>
+                      {(module.lessons || []).map((item) => (
+                        <option key={item.id} value={item.id}>{item.title}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
 
-        <div className="content-editor">
-          <section className="card">
-            <form className="editor-form" onSubmit={saveDraft}>
-              <div className="form-field">
-                <label className="form-label" htmlFor="lesson-title">Lesson information</label>
-                <input className="form-control" id="lesson-title" name="lesson-title" defaultValue="Introduction to Computers" />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="lesson-objective">Learning objective</label>
-                <textarea className="form-control" id="lesson-objective" name="lesson-objective" defaultValue="Identify what a computer is and describe one everyday use." />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="lesson-english">English content</label>
-                <textarea className="form-control" id="lesson-english" name="lesson-english" defaultValue="A computer is a tool that receives information, works with it and gives us a useful result." />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="lesson-luganda">Luganda content</label>
-                <textarea className="form-control" id="lesson-luganda" name="lesson-luganda" placeholder="Translation pending approval" />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="lesson-exercise">Exercise</label>
-                <textarea className="form-control" id="lesson-exercise" name="lesson-exercise" defaultValue="Which part helps you type words?" />
-              </div>
-              <div className="cluster">
-                <button className="btn btn-primary" type="submit" disabled={saving}>Save draft</button>
-                <button className="btn btn-secondary" type="button">Submit for review</button>
-              </div>
-            </form>
-          </section>
+              <form className="editor-form" key={lesson ? lesson.id : "new"} onSubmit={save}>
+                {!lesson && (
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="lesson-module">Module</label>
+                    <select className="form-control" id="lesson-module" name="lesson-module" required defaultValue={modules[0]?.module_id || ""}>
+                      {modules.map((module) => (
+                        <option key={module.module_id} value={module.module_id}>{module.module_title}</option>
+                      ))}
+                    </select>
+                    {!modules.length && <p>This course has no modules yet, so lessons cannot be added.</p>}
+                  </div>
+                )}
+                <div className="form-field">
+                  <label className="form-label" htmlFor="lesson-title">Lesson title</label>
+                  <input
+                    className="form-control"
+                    id="lesson-title"
+                    name="lesson-title"
+                    required
+                    maxLength={200}
+                    defaultValue={lesson?.title || ""}
+                    placeholder="For example: Sending money safely"
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label" htmlFor="lesson-description">Short description</label>
+                  <textarea
+                    className="form-control"
+                    id="lesson-description"
+                    name="lesson-description"
+                    maxLength={2000}
+                    defaultValue={lesson?.description || ""}
+                    placeholder="One or two sentences a learner reads before opening the lesson."
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label" htmlFor="lesson-objective">Learning objective</label>
+                  <textarea
+                    className="form-control"
+                    id="lesson-objective"
+                    name="lesson-objective"
+                    maxLength={1000}
+                    defaultValue={lesson?.objective || ""}
+                    placeholder="What the learner can do at the end, for example: send mobile money to the right number and check the confirmation SMS."
+                  />
+                </div>
+                <div className="cluster">
+                  <button className="btn btn-primary" type="submit" disabled={saving || (!lesson && !modules.length)}>
+                    {lesson ? "Save lesson" : "Create lesson"}
+                  </button>
+                </div>
+              </form>
+              {message && <p role="status" className="form-status">{message}</p>}
 
-          <aside className="card card-blue">
-            <span className="eyebrow">Content status</span>
-            <div className="status-list">
-              <div className="status-item">
-                <span>Translation</span>
-                <span className="tag">Pending</span>
-              </div>
-              <div className="status-item">
-                <span>Educational review</span>
-                <span className="tag">Draft</span>
-              </div>
-              <div className="status-item">
-                <span>Content version</span>
-                <strong>v0.3</strong>
-              </div>
-              <div className="status-item">
-                <span>Publication</span>
-                <span className="tag">Unpublished</span>
-              </div>
-            </div>
-          </aside>
-        </div>
-        {message && <p role="status" className="form-status">{message}</p>}
+              {lesson && (
+                <section aria-labelledby="lesson-text-heading">
+                  <h2 id="lesson-text-heading">Lesson text</h2>
+                  {waiting ? (
+                    <div className="two-column">
+                      <LessonText language="English" content={waiting.content?.en} />
+                      <LessonText language="Luganda" content={waiting.content?.lg} />
+                    </div>
+                  ) : published ? (
+                    <p>
+                      This lesson is live.{" "}
+                      <Link to={`/pages/learner/lesson.html?id=${lesson.id}`}>Open it as a learner sees it</Link>.
+                    </p>
+                  ) : (
+                    <p>This lesson has no reviewed text yet. Instructors add text by uploading a video or writing the lesson.</p>
+                  )}
+                  <p>The lesson text is changed by the instructor who wrote it and checked again in review, so it cannot be edited here.</p>
+                </section>
+              )}
+            </section>
+
+            <aside className="card card-blue">
+              <span className="eyebrow">Content status</span>
+              {lesson ? (
+                <div className="status-list">
+                  <div className="status-item">
+                    <span>Review</span>
+                    <span className="tag">{REVIEW_STATUS[status?.version_editorial_status || status?.editorial_status] || titleCase(status?.editorial_status || lesson.status)}</span>
+                  </div>
+                  <div className="status-item">
+                    <span>English approved</span>
+                    <strong>{formatDate(status?.english_approved_at) || "Not yet"}</strong>
+                  </div>
+                  <div className="status-item">
+                    <span>Luganda approved</span>
+                    <strong>{formatDate(status?.luganda_approved_at) || "Not yet"}</strong>
+                  </div>
+                  <div className="status-item">
+                    <span>Content version</span>
+                    <strong>{status?.version ? `v${status.version}` : "None yet"}</strong>
+                  </div>
+                  <div className="status-item">
+                    <span>Learners can open it</span>
+                    <span className="tag">{published ? "Yes" : "No"}</span>
+                  </div>
+                </div>
+              ) : (
+                <p>
+                  {`${plural(lessons.length, "lesson")} in ${plural(modules.length, "module")}. A new lesson starts as a draft and is published from the review page once English and Luganda are approved.`}
+                </p>
+              )}
+            </aside>
+          </div>
+        )}
       </main>
     </AdminLayout>
   );
 }
 
 export function TranslationsPage({ currentPath }) {
-  const rows = [
-    { lesson: "Introduction to Computers", language: "Luganda", status: "Language Review", version: "v0.3" },
-    { lesson: "Computer Components", language: "Luganda", status: "Draft", version: "v0.1" },
-  ];
-  const [course, setCourse] = useState("");
-  const [language, setLanguage] = useState("Luganda");
-  const [reviewStatus, setReviewStatus] = useState("");
-  const [reviewMessage, setReviewMessage] = useState("Review not yet submitted.");
-  const [apiLessons, setApiLessons] = useState([]);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/lessons", { credentials: "include" })
-      .then((response) => response.ok ? response.json() : { lessons: [] })
-      .then((payload) => {
-        if (active) setApiLessons(payload.lessons || []);
-      })
-      .catch(() => {
-        if (active) setApiLessons([]);
-      });
-    return () => { active = false; };
-  }, []);
-
-  async function submitReview(decision) {
-    const lesson = apiLessons[0];
-    if (!lesson) {
-      setReviewMessage(decision === "approved"
-        ? "Review saved as approved."
-        : "Changes requested; translation remains unpublished.");
-      return;
-    }
-    try {
-      const response = await fetch(`/api/v1/lessons/${lesson.id}/reviews`, {
-        method: "POST",
-        credentials: "include",
-        headers: contentCsrfHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          reviewType: "language",
-          decision,
-          comments: decision === "approved"
-            ? "Translation approved in the review interface."
-            : "Corrections requested in the review interface.",
-        }),
-      });
-      if (!response.ok) throw new Error("Review could not be saved.");
-      setReviewMessage(decision === "approved"
-        ? "Review saved as approved."
-        : "Changes requested; translation remains unpublished.");
-    } catch (error) {
-      setReviewMessage(error.message);
-    }
-  }
-  const visibleRows = rows.filter((row) =>
-    (!course || course === "Digital Foundations") &&
-    (!language || row.language === language) &&
-    (!reviewStatus || row.status === reviewStatus),
-  );
-
   return (
     <AdminLayout currentPath={currentPath}>
       <main className="page-main">
@@ -600,92 +793,25 @@ export function TranslationsPage({ currentPath }) {
             <h1>
               Translation <span className="text-purple">Management</span>
             </h1>
-            <p>Review draft translations before they become available to learners.</p>
+            <p>Review platform course lessons in English and Luganda before learners can open them.</p>
           </div>
         </div>
-
-        <div className="filter-row">
-          <select className="select-control" data-translation-course value={course} onChange={(event) => setCourse(event.target.value)} aria-label="Course">
-            <option value="">All courses</option>
-            <option value="Digital Foundations">Digital Foundations</option>
-          </select>
-          <select className="select-control" data-translation-language value={language} onChange={(event) => setLanguage(event.target.value)} aria-label="Language">
-            <option value="Luganda">Luganda</option>
-            <option value="English">English</option>
-          </select>
-          <select className="select-control" data-translation-status value={reviewStatus} onChange={(event) => setReviewStatus(event.target.value)} aria-label="Review status">
-            <option value="">All review statuses</option>
-            <option value="Draft">Draft</option>
-            <option value="Language Review">Language Review</option>
-            <option value="Approved">Approved</option>
-          </select>
-        </div>
-
-        <div className="table-wrap">
-          <table className="data-table admin-table">
-            <thead>
-              <tr>
-                <th>Lesson</th>
-                <th>Language</th>
-                <th>Status</th>
-                <th>Language reviewer</th>
-                <th>Educational reviewer</th>
-                <th>Version</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row) => (
-                <tr key={row.lesson} data-translation-row data-course="Digital Foundations" data-language={row.language} data-status={row.status}>
-                  <td>{row.lesson}</td>
-                  <td>{row.language}</td>
-                  <td><span className="tag">{row.status}</span></td>
-                  <td>Unassigned</td>
-                  <td>Pending</td>
-                  <td>{row.version}</td>
-                  <td><a className="btn btn-secondary" href="#review">Open</a></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <section className="section" id="review">
-          <div className="section-title">
-            <span className="eyebrow">Review panel</span>
-            <h2>Introduction to Computers</h2>
-          </div>
-          <div className="review-columns">
-            <div className="review-pane">
-              <span className="eyebrow">English source</span>
-              <p>A computer is a tool that receives information, works with it and gives us a useful result.</p>
-            </div>
-            <div className="review-pane card-blue">
-              <span className="eyebrow">Luganda draft</span>
-              <p>Translation content is pending language review. No unapproved translation is presented as final.</p>
-            </div>
-          </div>
-          <div className="cluster" style={{ marginTop: "var(--space-4)" }}>
-            <button className="btn btn-primary" type="button" data-review-action="approve" onClick={() => submitReview("approved")}>Approve</button>
-            <button className="btn btn-secondary" type="button" data-review-action="changes" onClick={() => submitReview("changes_requested")}>Request changes</button>
-            <button className="btn btn-secondary" type="button">Save review</button>
-          </div>
-          <p data-review-status role="status" style={{ marginTop: "var(--space-3)" }}>{reviewMessage}</p>
-        </section>
+        <LessonReview
+          endpoint="/api/v1/platform/lessons/review"
+          intro="Lessons for the platform courses wait here. Read the English version and the translations, approve them or ask for changes, then publish. Instructors can then add published lessons to their classes."
+        />
       </main>
     </AdminLayout>
   );
 }
 
 export function CertificatesPage({ currentPath }) {
+  const registry = useApi("/api/v1/admin/certificates?limit=200");
+  const rows = registry.data?.certificates || [];
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
-  const rows = [
-    { id: "EDT-DEMO-001", learner: "Demo learner", organisation: "Demo Learning Organisation", course: "Computer Basics", issueDate: "14 Nov 2026", status: "Verified" },
-    { id: "EDT-DEMO-002", learner: "Demo learner B.", organisation: "Sample Community School", course: "Digital Foundations", issueDate: "12 Nov 2026", status: "Pending" },
-  ];
   const visibleRows = rows.filter((row) =>
-    `${row.id} ${row.learner} ${row.organisation} ${row.course}`
+    `${row.certificateNumber || ""} ${row.verificationCode} ${row.learnerName || ""} ${row.organisationName || ""} ${row.courseTitle || ""}`
       .toLowerCase()
       .includes(query.trim().toLowerCase()) &&
     (!status || row.status === status),
@@ -700,47 +826,294 @@ export function CertificatesPage({ currentPath }) {
             <h1>
               Certificate <span className="text-purple">Registry</span>
             </h1>
-            <p>Demo completion records; not a claim of national accreditation.</p>
+            <p>Completion certificates issued by organisations. They are not a claim of national accreditation.</p>
           </div>
         </div>
 
         <div className="filter-row">
-          <input className="search-control" data-admin-search type="search" placeholder="Search certificate ID or learner" aria-label="Search certificates" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <input className="search-control" data-admin-search type="search" placeholder="Search certificate number or learner" aria-label="Search certificates" value={query} onChange={(event) => setQuery(event.target.value)} />
           <select className="select-control" data-certificate-status aria-label="Certificate status" value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">All verification statuses</option>
-            <option value="Verified">Verified</option>
-            <option value="Pending">Pending</option>
+            <option value="">All statuses</option>
+            <option value="valid">Valid</option>
+            <option value="revoked">Revoked</option>
           </select>
         </div>
 
-        <div className="table-wrap">
-          <table className="data-table admin-table">
-            <thead>
-              <tr>
-                <th>Certificate ID</th>
-                <th>Learner</th>
-                <th>Organisation</th>
-                <th>Course</th>
-                <th>Issue date</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row) => (
-                <tr key={row.id} data-admin-row data-status={row.status}>
-                  <td>{row.id}</td>
-                  <td>{row.learner}</td>
-                  <td>{row.organisation}</td>
-                  <td>{row.course}</td>
-                  <td>{row.issueDate}</td>
-                  <td><span className="tag">{row.status}</span></td>
-                  <td><button className="btn btn-secondary" type="button">View</button></td>
+        <LoadState
+          state={registry}
+          isEmpty={!visibleRows.length}
+          text={rows.length ? "No certificates match these filters." : "No certificates have been issued yet."}
+        />
+        {visibleRows.length > 0 && (
+          <div className="table-wrap">
+            <table className="data-table admin-table">
+              <thead>
+                <tr>
+                  <th>Certificate</th>
+                  <th>Learner</th>
+                  <th>Organisation</th>
+                  <th>Course</th>
+                  <th>Issue date</th>
+                  <th>Status</th>
+                  <th>Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {visibleRows.map((row) => (
+                  <tr key={row.id} data-admin-row data-status={row.status}>
+                    <td data-preserve-language>{row.certificateNumber || row.verificationCode}</td>
+                    <td data-preserve-language>{row.learnerName}</td>
+                    <td>{row.organisationName ? <span data-preserve-language>{row.organisationName}</span> : "Platform"}</td>
+                    <td data-preserve-language>{row.courseTitle || row.programmeTitle || ""}</td>
+                    <td>{formatDate(row.issuedAt)}</td>
+                    <td><span className="tag">{titleCase(row.status)}</span></td>
+                    <td>
+                      <a className="btn btn-secondary" href={`/verify-certificate/${encodeURIComponent(row.verificationCode)}`}>
+                        Verify
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </main>
+    </AdminLayout>
+  );
+}
+
+const PAYMENT_METHODS = {
+  mobile_money: "Mobile money",
+  bank_transfer: "Bank transfer",
+  cash: "Cash",
+  other: "Other",
+};
+
+function formatShillings(amount) {
+  return `UGX ${Number(amount || 0).toLocaleString("en-GB")}`;
+}
+
+function RecordPaymentForm({ organisations, plans, onSaved }) {
+  const paidPlans = plans.filter(isPaidPlan);
+  const [organisationId, setOrganisationId] = useState("");
+  const [planId, setPlanId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("mobile_money");
+  const [reference, setReference] = useState("");
+  const [periodEnd, setPeriodEnd] = useState("");
+  const [message, setMessage] = useState({ type: "", text: "" });
+
+  function choosePlan(value) {
+    setPlanId(value);
+    const plan = plans.find((item) => item.id === value);
+    if (plan?.annualPriceUgx) setAmount(String(plan.annualPriceUgx));
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    setMessage({ type: "", text: "" });
+    try {
+      const payload = await apiRequest(`/api/v1/admin/organisations/${organisationId}/payments`, {
+        method: "POST",
+        body: {
+          planId,
+          amountUgx: Number(amount),
+          method,
+          reference,
+          ...(periodEnd ? { periodEnd: `${periodEnd}T23:59:59Z` } : {}),
+        },
+      });
+      const name = organisations.find((item) => item.organisationId === organisationId)?.organisationName || "";
+      setMessage({
+        type: "status",
+        text: `Payment recorded. ${name} is on the ${payload.subscription.plan.name} plan until ${formatDate(payload.subscription.currentPeriodEnd)}.`,
+      });
+      setReference("");
+      setPeriodEnd("");
+      onSaved();
+    } catch (requestError) {
+      setMessage({ type: "error", text: requestError.message });
+    }
+  }
+
+  return (
+    <form className="editor-form" aria-label="Record a payment" onSubmit={save}>
+      <h2>Record a payment</h2>
+      <p>Use this once the money has arrived. The plan starts straight away and lasts one year unless you set a date.</p>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-organisation">Organisation</label>
+        <select className="form-control" id="payment-organisation" value={organisationId} onChange={(event) => setOrganisationId(event.target.value)} required>
+          <option value="">Choose an organisation</option>
+          {organisations.map((row) => <option key={row.organisationId} value={row.organisationId}>{row.organisationName}</option>)}
+        </select>
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-plan">Plan</label>
+        <select className="form-control" id="payment-plan" value={planId} onChange={(event) => choosePlan(event.target.value)} required>
+          <option value="">Choose a plan</option>
+          {paidPlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} ({plan.priceLabel})</option>)}
+        </select>
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-amount">Amount paid (UGX)</label>
+        <input className="form-control" id="payment-amount" type="number" min="0" step="1" value={amount} onChange={(event) => setAmount(event.target.value)} required />
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-method">How they paid</label>
+        <select className="form-control" id="payment-method" value={method} onChange={(event) => setMethod(event.target.value)}>
+          {Object.entries(PAYMENT_METHODS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-reference">Receipt or transaction number</label>
+        <input className="form-control" id="payment-reference" maxLength={200} value={reference} onChange={(event) => setReference(event.target.value)} />
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="payment-period-end">Paid until (optional)</label>
+        <input className="form-control" id="payment-period-end" type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
+      </div>
+      <button className="btn btn-primary" type="submit">Record payment</button>
+      {message.text && (
+        <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+      )}
+    </form>
+  );
+}
+
+function DemoAccessForm({ organisations, plans, onSaved }) {
+  const paidPlans = plans.filter(isPaidPlan);
+  const [organisationId, setOrganisationId] = useState("");
+  const [planId, setPlanId] = useState("");
+  const [days, setDays] = useState("30");
+  const [message, setMessage] = useState({ type: "", text: "" });
+
+  async function save(event) {
+    event.preventDefault();
+    setMessage({ type: "", text: "" });
+    try {
+      const payload = await apiRequest(`/api/v1/admin/organisations/${organisationId}/demo`, {
+        method: "POST",
+        body: { planId, days: Number(days) },
+      });
+      const name = organisations.find((item) => item.organisationId === organisationId)?.organisationName || "";
+      setMessage({
+        type: "status",
+        text: `${name} can use the ${payload.subscription.plan.name} plan until ${formatDate(payload.subscription.currentPeriodEnd)}.`,
+      });
+      onSaved();
+    } catch (requestError) {
+      setMessage({ type: "error", text: requestError.message });
+    }
+  }
+
+  return (
+    <form className="editor-form" aria-label="Give demo access" onSubmit={save}>
+      <h2>Give demo access</h2>
+      <p>Lets an organisation try a paid plan without paying. When the days run out it goes back to the Free trial limits.</p>
+      <div className="form-field">
+        <label className="form-label" htmlFor="demo-organisation">Organisation</label>
+        <select className="form-control" id="demo-organisation" value={organisationId} onChange={(event) => setOrganisationId(event.target.value)} required>
+          <option value="">Choose an organisation</option>
+          {organisations.map((row) => <option key={row.organisationId} value={row.organisationId}>{row.organisationName}</option>)}
+        </select>
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="demo-plan">Plan</label>
+        <select className="form-control" id="demo-plan" value={planId} onChange={(event) => setPlanId(event.target.value)} required>
+          <option value="">Choose a plan</option>
+          {paidPlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
+        </select>
+      </div>
+      <div className="form-field">
+        <label className="form-label" htmlFor="demo-days">Number of days (1 to 90)</label>
+        <input className="form-control" id="demo-days" type="number" min="1" max="90" step="1" value={days} onChange={(event) => setDays(event.target.value)} required />
+      </div>
+      <button className="btn btn-secondary" type="submit">Give demo access</button>
+      {message.text && (
+        <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+      )}
+    </form>
+  );
+}
+
+export function SubscriptionsPage({ currentPath }) {
+  const register = useApi("/api/v1/admin/subscriptions");
+  const rows = register.data?.subscriptions || [];
+  const plans = register.data?.plans || [];
+  const [status, setStatus] = useState("");
+  const visibleRows = rows.filter((row) => !status || (row.subscription?.status || "none") === status);
+
+  return (
+    <AdminLayout currentPath={currentPath}>
+      <main className="page-main">
+        <div className="admin-top">
+          <div>
+            <span className="eyebrow">Plans and payments</span>
+            <h1>
+              <span className="text-purple">Subscriptions</span>
+            </h1>
+            <p>Record payments made by mobile money, bank or cash, and give demo access to organisations trying the platform.</p>
+          </div>
         </div>
+
+        <div className="filter-row">
+          <select className="select-control" aria-label="Subscription status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="">All status</option>
+            <option value="active">Active</option>
+            <option value="pending_payment">Waiting for payment</option>
+            <option value="expired">Expired</option>
+          </select>
+        </div>
+
+        <LoadState
+          state={register}
+          isEmpty={!visibleRows.length}
+          text={rows.length ? "No organisations match this status." : "No organisations have signed up yet."}
+        />
+        {visibleRows.length > 0 && (
+          <div className="table-wrap">
+            <table className="data-table admin-table">
+              <thead>
+                <tr>
+                  <th>Organisation</th>
+                  <th>Plan</th>
+                  <th>Status</th>
+                  <th>Paid until</th>
+                  <th>Last payment</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleRows.map((row) => {
+                  const subscription = row.subscription;
+                  return (
+                    <tr key={row.organisationId} data-subscription-row>
+                      <td data-preserve-language>{row.organisationName}</td>
+                      <td>
+                        {subscription?.plan.name || "None"}
+                        {subscription?.requestedPlan && <><br /><small>Asked for {subscription.requestedPlan.name}</small></>}
+                      </td>
+                      <td><span className="tag">{subscriptionStatusLabel(subscription)}</span></td>
+                      <td>{subscription?.kind === "standard" ? formatDate(subscription.currentPeriodEnd) : ""}</td>
+                      <td>
+                        {row.lastPayment
+                          ? `${formatShillings(row.lastPayment.amountUgx)}, ${PAYMENT_METHODS[row.lastPayment.method] || row.lastPayment.method}, ${formatDate(row.lastPayment.paidAt)}`
+                          : "None"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {rows.length > 0 && (
+          <div className="subscription-forms">
+            <RecordPaymentForm organisations={rows} plans={plans} onSaved={register.reload} />
+            <DemoAccessForm organisations={rows} plans={plans} onSaved={register.reload} />
+          </div>
+        )}
       </main>
     </AdminLayout>
   );

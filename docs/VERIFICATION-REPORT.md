@@ -85,6 +85,30 @@ application integration tests.
   page returned HTTP 403. No legal interpretation or compliance conclusion is
   made from those retrieval attempts.
 
+## E2E-01 database and business-rule audit
+
+The complete backend suite passed with PostgreSQL enabled (139 passed, 0
+failed, 0 skipped). The suite exercised migrations, schema parity, foreign-key
+rejection, transaction rollback, lesson publishing, and synthetic institutional
+workflows using isolated PostgreSQL schemas. Three migration assertions were
+updated to use those isolated schemas rather than assuming the default
+database's `public` schema had already been migrated.
+
+The audit documents enforcement boundaries and outstanding data risks in
+[E2E-BUSINESS-RULES.md](./E2E-BUSINESS-RULES.md). In particular, populated
+legacy data was not available for a migration rehearsal; migration 012 can
+discard unmatched lesson course identifiers and duplicate generation-version
+rows. Cross-organisation consistency is enforced in API transactions rather
+than by every corresponding composite database constraint, and competency
+evidence stores only the latest payload per learner/competency.
+
+The standalone runtime plan was attempted again but could not complete setup:
+`npm ci` received `EPERM` while unlinking the React Vite native binding held by
+an active Vite process. The earlier 7/7 plan result did not have
+`TEST_DATABASE_URL`, so PostgreSQL cases were skipped there. No production
+database was migrated and no real learner data was used. E2E-01 is partially
+verified; E2E-02 was not started.
+
 ## Phase gate
 
 Phase 39 implementation and available verification are complete, with the

@@ -5,6 +5,7 @@ import { AuthHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import authStyles from "../styles/legacy/pages/auth.css?inline";
 import { apiRequest, dashboardFor } from "../lib/api.js";
+import { PAYMENT_NOTE, isPaidPlan } from "../lib/subscription.js";
 import {
   clearOfflineData,
   getOfflineOwnerId,
@@ -103,7 +104,7 @@ export function LoginPage() {
     <AuthLayout>
       <main className="auth-shell">
         <section className="auth-card">
-          <span className="eyebrow">Demo access</span>
+          <span className="eyebrow">Sign in</span>
           <h1>Welcome Back</h1>
           <p>Continue building your digital confidence.</p>
           <form className="auth-form" data-login-form onSubmit={handleSubmit}>
@@ -393,6 +394,19 @@ export function ForgotPasswordPage() {
   );
 }
 
+// A verification token works once. Sharing the request per token stops a second
+// run of the effect (React StrictMode in development) from using it up twice.
+const emailVerifications = new Map();
+function confirmEmail(token) {
+  if (!emailVerifications.has(token)) {
+    emailVerifications.set(token, apiRequest("/api/v1/auth/email-verification/confirm", {
+      method: "POST",
+      body: { token },
+    }));
+  }
+  return emailVerifications.get(token);
+}
+
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
   const { hash } = useLocation();
@@ -403,10 +417,7 @@ export function VerifyEmailPage() {
   useEffect(() => {
     if (!token) return undefined;
     let active = true;
-    apiRequest("/api/v1/auth/email-verification/confirm", {
-      method: "POST",
-      body: { token },
-    })
+    confirmEmail(token)
       .then(() => active && setStatus("verified"))
       .catch((requestError) => {
         if (!active) return;
@@ -613,6 +624,9 @@ function OrganisationSignup() {
           <input className="form-control" id="org-confirm" type="password" name="confirmPassword" minLength="12" required />
         </div>
         {plans.length > 0 && <PlanChoices plans={plans} value={planId} onChange={setPlanId} />}
+        {isPaidPlan(plans.find((plan) => plan.id === planId)) && (
+          <p className="form-status" data-payment-note>{PAYMENT_NOTE}</p>
+        )}
         <label>
           <input type="checkbox" name="terms" required /> I accept the terms
         </label>

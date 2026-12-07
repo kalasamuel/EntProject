@@ -7,6 +7,7 @@ import {
   httpError,
   writeAudit,
 } from "./access.js";
+import { FREE_PLAN_ID } from "../plans.js";
 
 function slugify(name) {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "organisation";
@@ -134,24 +135,40 @@ export function registerOrganisationRoutes(app, { db, auth, plans, billing }) {
           );
         }
       }
+      const current = await plans.getSubscription(organisationId);
       const billingResult = await billing.startSubscription({ organisationId, plan });
-      await db.pool.query(`
-        INSERT INTO organisation_subscriptions (organisation_id, plan_id, status, provider, provider_reference, updated_at)
-        VALUES ($1, $2, $3, $4, $5, now())
-        ON CONFLICT (organisation_id) DO UPDATE SET
-          plan_id=EXCLUDED.plan_id,
-          status=EXCLUDED.status,
-          provider=EXCLUDED.provider,
-          provider_reference=EXCLUDED.provider_reference,
-          updated_at=now()
-      `, [organisationId, plan.id, billingResult.status, billing.name, billingResult.reference]);
+      const keepsPaidPlan = billingResult.status === "pending_payment"
+        && current?.status === "active"
+        && current.plan.id !== FREE_PLAN_ID;
+      if (keepsPaidPlan) {
+        // The paid plan in use stays until the new one is paid for.
+        await db.pool.query(
+          "UPDATE organisation_subscriptions SET requested_plan_id=$2, updated_at=now() WHERE organisation_id=$1",
+          [organisationId, plan.id === current.plan.id ? null : plan.id],
+        );
+      } else {
+        await db.pool.query(`
+          INSERT INTO organisation_subscriptions
+            (organisation_id, plan_id, status, provider, provider_reference, kind, current_period_end, requested_plan_id, updated_at)
+          VALUES ($1, $2, $3, $4, $5, 'standard', NULL, NULL, now())
+          ON CONFLICT (organisation_id) DO UPDATE SET
+            plan_id=EXCLUDED.plan_id,
+            status=EXCLUDED.status,
+            provider=EXCLUDED.provider,
+            provider_reference=EXCLUDED.provider_reference,
+            kind='standard',
+            current_period_end=NULL,
+            requested_plan_id=NULL,
+            updated_at=now()
+        `, [organisationId, plan.id, billingResult.status, billing.name, billingResult.reference]);
+      }
       await writeAudit(db.pool, {
         organisationId,
         actorId: session.user_id,
         action: "subscription.changed",
         resourceType: "organisation_subscription",
         resourceId: organisationId,
-        metadata: { planId: plan.id },
+        metadata: { planId: plan.id, status: keepsPaidPlan ? "requested" : billingResult.status },
       });
       response.json({ subscription: await plans.getSubscription(organisationId), usage });
     } catch (error) {

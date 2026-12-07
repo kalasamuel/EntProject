@@ -4,7 +4,8 @@ import PageFontLoader from "../components/PageFontLoader.jsx";
 import { LearnerHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import learnerStyles from "../styles/legacy/pages/learner.css?inline";
-import { apiRequest } from "../lib/api.js";
+import { apiRequest, formatDate } from "../lib/api.js";
+import { SKILL_STATUS_LABELS, evidenceLabel } from "../lib/skills.js";
 import { lessonLanguageName } from "../lib/lesson-languages.js";
 import {
   getOfflineLesson,
@@ -594,6 +595,13 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   ).length ?? 0;
   const bestScore = quizResult?.bestScore || lesson?.quiz?.bestScore || null;
 
+  const hasVideo = Boolean(lesson?.videoUrl);
+
+  function showSection(index) {
+    setActiveSectionIndex(index);
+    document.getElementById(`lesson-section-${index}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }
+
   function seekToSection(section, index) {
     setActiveSectionIndex(index);
     if (!Number.isFinite(section.startTime) || !videoRef.current) return;
@@ -706,7 +714,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
         } catch (videoError) {
           videoNote = ` The video was not saved: ${videoError.message}`;
         }
-      } else {
+      } else if (offlinePackage.lesson.videoUrl) {
         videoNote = " Video was skipped to protect this device's data or storage.";
       }
       try {
@@ -789,20 +797,22 @@ function PublishedLessonPage({ currentPath, lessonId }) {
         {content && lesson && (
           <div className="learner-video-lesson">
             <aside className="card learner-section-menu">
-              <h2>Video sections</h2>
-              <nav className="learner-section-menu__list" aria-label="Video sections">
+              <h2>{hasVideo ? "Video sections" : "Lesson sections"}</h2>
+              <nav className="learner-section-menu__list" aria-label={hasVideo ? "Video sections" : "Lesson sections"}>
                 {content.sections.map((section, index) => (
                   <button
                     className="learner-section-menu__item"
                     type="button"
                     key={`${section.heading}-${index}`}
                     aria-pressed={activeSectionIndex === index}
-                    disabled={!Number.isFinite(section.startTime)}
-                    onClick={() => seekToSection(section, index)}
+                    disabled={hasVideo && !Number.isFinite(section.startTime)}
+                    onClick={() => (hasVideo ? seekToSection(section, index) : showSection(index))}
                   >
-                    <span>{Number.isFinite(section.startTime)
-                      ? formatLessonTime(section.startTime)
-                      : "Time unavailable"}</span>
+                    {hasVideo && (
+                      <span>{Number.isFinite(section.startTime)
+                        ? formatLessonTime(section.startTime)
+                        : "Time unavailable"}</span>
+                    )}
                     {section.heading}
                   </button>
                 ))}
@@ -827,7 +837,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
               </div>
               <h1>{content.title}</h1>
               {lesson.description && <p>{lesson.description}</p>}
-              {!navigator.onLine && !offlineVideoUrl ? (
+              {!hasVideo ? null : !navigator.onLine && !offlineVideoUrl ? (
                 <p role="status">Video was not included in this offline package. Lesson text and exercises remain available.</p>
               ) : (
                 <video
@@ -875,13 +885,15 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                 {content.objectives.map((objective) => <li key={objective}>{objective}</li>)}
               </ul>
               {content.sections.map((section, index) => (
-                <section key={`${section.heading}-${index}`}>
+                <section key={`${section.heading}-${index}`} id={`lesson-section-${index}`}>
                   <h2>{section.heading}</h2>
-                  <p className="learner-section-time">
-                    {Number.isFinite(section.startTime) && Number.isFinite(section.endTime)
-                      ? `${formatLessonTime(section.startTime)} to ${formatLessonTime(section.endTime)}`
-                      : "Video timing unavailable"}
-                  </p>
+                  {hasVideo && (
+                    <p className="learner-section-time">
+                      {Number.isFinite(section.startTime) && Number.isFinite(section.endTime)
+                        ? `${formatLessonTime(section.startTime)} to ${formatLessonTime(section.endTime)}`
+                        : "Video timing unavailable"}
+                    </p>
+                  )}
                   <p>{section.content}</p>
                 </section>
               ))}
@@ -998,151 +1010,251 @@ export function LessonPage({ currentPath }) {
     : <DemoLessonPage currentPath={currentPath} />;
 }
 
-export function AssessmentPage({ currentPath }) {
-  const [questionIndex, setQuestionIndex] = useState(0);
-  const [selectedId, setSelectedId] = useState(null);
-  const [feedback, setFeedback] = useState("");
+const ASSESSMENT_LIST_PATH = "/pages/learner/assessment.html";
+
+function assessmentStatus(item) {
+  if (item.waitingForMarking) return "Waiting for your lecturer to mark your practical work";
+  if (item.passed) return `Passed with ${item.bestPercentage}%`;
+  if (item.attempts > 0) return `Best score ${item.bestPercentage}%. You need ${item.passMark}% to pass.`;
+  return "Not started";
+}
+
+function AssessmentList() {
+  const [assessments, setAssessments] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/v1/learner/assessments")
+      .then((payload) => active && setAssessments(payload.assessments || []))
+      .catch(() => active && setError("Assessments could not be loaded."));
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <>
+      <div className="learner-top">
+        <div>
+          <span className="eyebrow">Check what you know</span>
+          <h1>
+            Your <span className="text-purple">Assessments</span>
+          </h1>
+          <p>Each course ends with an assessment. Some include practical work that your lecturer marks.</p>
+        </div>
+      </div>
+      {error && <p className="card" role="alert">{error}</p>}
+      {!assessments && !error && <p role="status">Loading assessments...</p>}
+      {assessments && !assessments.length && (
+        <p className="card">No assessments yet. They appear here when you are enrolled in a course that has one.</p>
+      )}
+      <section className="instructor-grid">
+        {(assessments || []).map((item) => (
+          <article className="card" key={item.id} data-assessment-card>
+            <span className="eyebrow" data-preserve-language>{item.courseTitle}</span>
+            <h2 data-preserve-language>{item.title}</h2>
+            <p>{assessmentStatus(item)}</p>
+            {!item.passed && !item.waitingForMarking && (
+              <Link className="btn btn-primary" to={`${ASSESSMENT_LIST_PATH}?id=${encodeURIComponent(item.id)}`}>
+                {item.attempts > 0 ? "Try again" : "Start assessment"}
+              </Link>
+            )}
+          </article>
+        ))}
+      </section>
+    </>
+  );
+}
+
+function AssessmentAttempt({ assessmentId }) {
   const [assessment, setAssessment] = useState(null);
+  const [courseTitle, setCourseTitle] = useState("");
   const [questions, setQuestions] = useState([]);
   const [attemptId, setAttemptId] = useState("");
-  const [selectedAnswers, setSelectedAnswers] = useState({});
-  const [loading, setLoading] = useState(true);
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [practical, setPractical] = useState({});
+  const [saved, setSaved] = useState({});
+  const [result, setResult] = useState(null);
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
     async function load() {
       try {
-        const listResponse = await fetch("/api/v1/assessments", { credentials: "include" });
-        if (!listResponse.ok) throw new Error("Assessments could not be loaded.");
-        const list = await listResponse.json();
-        const selected = list.assessments?.[0];
-        if (!selected) {
-          if (active) setError("No published assessment is available.");
-          return;
-        }
-        const detailResponse = await fetch(`/api/v1/assessments/${selected.id}`, { credentials: "include" });
-        if (!detailResponse.ok) throw new Error("Assessment details could not be loaded.");
-        const detail = await detailResponse.json();
-        const csrf = document.cookie.split("; ").find((cookie) => cookie.startsWith("edtech_csrf="));
-        const attemptResponse = await fetch(`/api/v1/assessments/${selected.id}/attempts`, {
+        const [detail, list] = await Promise.all([
+          apiRequest(`/api/v1/assessments/${encodeURIComponent(assessmentId)}`),
+          apiRequest("/api/v1/learner/assessments").catch(() => ({ assessments: [] })),
+        ]);
+        const attempt = await apiRequest(`/api/v1/assessments/${encodeURIComponent(assessmentId)}/attempts`, {
           method: "POST",
-          credentials: "include",
-          headers: csrf
-            ? { "Content-Type": "application/json", "X-CSRF-Token": decodeURIComponent(csrf.split("=")[1]) }
-            : { "Content-Type": "application/json" },
-          body: "{}",
+          body: {},
         });
-        if (!attemptResponse.ok) throw new Error("An assessment attempt could not be started.");
-        const attempt = await attemptResponse.json();
-        if (active) {
-          setAssessment(detail.assessment);
-          setQuestions(detail.questions);
-          setAttemptId(attempt.attemptId);
-        }
+        if (!active) return;
+        setAssessment(detail.assessment);
+        setQuestions(detail.questions || []);
+        setAttemptId(attempt.attemptId);
+        setCourseTitle(list.assessments?.find((item) => item.id === assessmentId)?.courseTitle || "");
       } catch (requestError) {
-        if (active) setError(requestError.message);
-      } finally {
-        if (active) setLoading(false);
+        if (active) setError(requestError.message || "The assessment could not be started.");
       }
     }
     load();
     return () => { active = false; };
-  }, []);
+  }, [assessmentId]);
 
-  const currentQuestion = questions[questionIndex];
+  const question = questions[questionIndex];
+  const isLast = questionIndex === questions.length - 1;
+  const practicalAnswer = question ? practical[question.id] || { text: "", link: "" } : null;
 
-  const handleSelection = (option) => {
-    setSelectedId(option.id);
-    setSelectedAnswers((current) => {
-      if (currentQuestion.type === "multiple_choice") {
-        const selected = current[currentQuestion.id] || [];
-        const next = selected.includes(option.id)
-          ? selected.filter((id) => id !== option.id)
-          : [...selected, option.id];
-        return { ...current, [currentQuestion.id]: next };
+  const choose = (option) => {
+    setAnswers((current) => {
+      if (question.type === "multiple_choice") {
+        const chosen = current[question.id] || [];
+        return {
+          ...current,
+          [question.id]: chosen.includes(option.id) ? chosen.filter((id) => id !== option.id) : [...chosen, option.id],
+        };
       }
-      return { ...current, [currentQuestion.id]: [option.id] };
+      return { ...current, [question.id]: [option.id] };
     });
   };
 
-  const handleNext = async () => {
-    if (questionIndex < questions.length - 1) {
-      setQuestionIndex((value) => value + 1);
-      setSelectedId(null);
-      setFeedback("");
-      return;
-    }
-    try {
-      const csrf = document.cookie.split("; ").find((cookie) => cookie.startsWith("edtech_csrf="));
-      const responses = questions
-        .filter((question) => selectedAnswers[question.id])
-        .map((question) => ({
-          questionId: question.id,
-          selectedOptionIds: selectedAnswers[question.id],
-        }));
-      const response = await fetch(`/api/v1/attempts/${attemptId}/submit`, {
-        method: "POST",
-        credentials: "include",
-        headers: csrf
-          ? { "Content-Type": "application/json", "X-CSRF-Token": decodeURIComponent(csrf.split("=")[1]) }
-          : { "Content-Type": "application/json" },
-        body: JSON.stringify({ responses }),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Assessment could not be submitted.");
-      setFeedback(`Assessment complete. Score: ${payload.percentage}%. ${payload.passed ? "Passed." : "Not yet passed."}`);
-    } catch (requestError) {
-      setFeedback(requestError.message);
-    }
-  };
+  const updatePractical = (change) => setPractical((current) => ({
+    ...current,
+    [question.id]: { ...practicalAnswer, ...change },
+  }));
 
+  async function savePractical() {
+    const answer = { text: practicalAnswer.text.trim(), link: practicalAnswer.link.trim() };
+    if (!answer.text && !answer.link) throw new Error("Write your answer or add a link to your work.");
+    if (saved[question.id] === JSON.stringify(answer)) return;
+    await apiRequest(`/api/v1/attempts/${attemptId}/practical`, {
+      method: "POST",
+      body: { submission: { questionId: question.id, ...answer } },
+    });
+    setSaved((current) => ({ ...current, [question.id]: JSON.stringify(answer) }));
+  }
+
+  async function next() {
+    setMessage("");
+    setBusy(true);
+    try {
+      if (question.type === "practical") await savePractical();
+      if (!isLast) {
+        setQuestionIndex((value) => value + 1);
+        return;
+      }
+      const responses = questions
+        .filter((item) => item.type !== "practical" && answers[item.id])
+        .map((item) => ({ questionId: item.id, selectedOptionIds: answers[item.id] }));
+      setResult(await apiRequest(`/api/v1/attempts/${attemptId}/submit`, { method: "POST", body: { responses } }));
+    } catch (requestError) {
+      setMessage(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="learner-top">
+        <div>
+          <span className="eyebrow" data-preserve-language>{courseTitle || "Assessment"}</span>
+          <h1 data-preserve-language>{assessment?.title || "Assessment"}</h1>
+          {assessment && <p>You need {Number(assessment.passMark)}% to pass.</p>}
+        </div>
+      </div>
+
+      <section className="card assessment-card" data-assessment>
+        {error && <p role="alert">{error}</p>}
+        {!error && !assessment && <p role="status">Loading assessment...</p>}
+        {result && (
+          <div className="feedback" role="status" data-assessment-result>
+            {result.waitingForMarking
+              ? `Your answers are saved. Your score so far is ${result.percentage}%. Your lecturer will mark your practical work and your final result will show on your assessments page.`
+              : `Assessment complete. Score: ${result.percentage}%. ${result.passed ? "Passed." : "Not yet passed."}`}
+          </div>
+        )}
+        {!error && !result && question && (
+          <>
+            <div className="question-meta">
+              Question {questionIndex + 1} of {questions.length}
+            </div>
+            <h2 data-preserve-language>{question.prompt}</h2>
+            {question.type === "practical" ? (
+              <div className="stack">
+                <p>Your lecturer marks this answer.</p>
+                <label className="form-field">
+                  <span className="form-label">Your answer</span>
+                  <textarea
+                    className="form-control"
+                    rows="6"
+                    maxLength="8000"
+                    value={practicalAnswer.text}
+                    onChange={(event) => updatePractical({ text: event.target.value })}
+                  />
+                </label>
+                <label className="form-field">
+                  <span className="form-label">Link to your work (optional)</span>
+                  <input
+                    className="form-control"
+                    type="url"
+                    placeholder="https://"
+                    value={practicalAnswer.link}
+                    onChange={(event) => updatePractical({ link: event.target.value })}
+                  />
+                </label>
+              </div>
+            ) : (
+              <div className="answer-list">
+                {question.options.map((option) => {
+                  const chosen = (answers[question.id] || []).includes(option.id);
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={chosen}
+                      className={`answer-option${chosen ? " selected" : ""}`}
+                      onClick={() => choose(option)}
+                    >
+                      {option.text}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {message && <div className="feedback" role="alert">{message}</div>}
+            <div className="cluster" style={{ marginTop: "var(--space-5)" }}>
+              {questionIndex > 0 && (
+                <button className="btn btn-secondary" type="button" onClick={() => setQuestionIndex((value) => value - 1)}>
+                  Previous question
+                </button>
+              )}
+              <button className="btn btn-primary" type="button" onClick={next} disabled={busy}>
+                {isLast ? "Finish" : "Next question"}
+              </button>
+            </div>
+          </>
+        )}
+        <p style={{ marginTop: "var(--space-5)" }}>
+          <Link to={ASSESSMENT_LIST_PATH}>Back to your assessments</Link>
+        </p>
+      </section>
+    </>
+  );
+}
+
+export function AssessmentPage({ currentPath }) {
+  const [searchParams] = useSearchParams();
+  const assessmentId = searchParams.get("id");
   return (
     <LearnerLayout currentPath={currentPath}>
       <main className="page-main">
-        <div className="learner-top">
-          <div>
-            <span className="eyebrow">Digital Foundations · 1 of 5</span>
-            <h1>
-              Test What You’ve <span className="text-purple">Learned</span>
-            </h1>
-            <p>Choose the answer that best matches the lesson.</p>
-          </div>
-        </div>
-
-        <section className="card assessment-card" data-assessment>
-          {loading && <p role="status">Loading assessment...</p>}
-          {error && <p role="alert">{error}</p>}
-          {!loading && !error && currentQuestion && (
-            <>
-          <div className="question-meta">
-            Question {questionIndex + 1} of {questions.length}
-          </div>
-          <h2>{currentQuestion.prompt}</h2>
-          <div className="answer-list">
-            {currentQuestion.options.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                className={`answer-option${selectedId === option.id ? " selected" : ""}`}
-                onClick={() => handleSelection(option)}
-              >
-                {option.text}
-              </button>
-            ))}
-          </div>
-          {feedback && <div className="feedback">{feedback}</div>}
-          <div className="cluster" style={{ marginTop: "var(--space-5)" }}>
-            <button className="btn btn-primary" type="button" onClick={handleNext}>
-              {questionIndex < questions.length - 1 ? "Next question" : "Finish"}
-            </button>
-            <Link className="btn btn-secondary" to="/pages/learner/lesson.html">
-              Back to lesson
-            </Link>
-          </div>
-            </>
-          )}
-        </section>
+        {assessmentId
+          ? <AssessmentAttempt key={assessmentId} assessmentId={assessmentId} />
+          : <AssessmentList />}
       </main>
     </LearnerLayout>
   );
@@ -1150,6 +1262,15 @@ export function AssessmentPage({ currentPath }) {
 
 export function ProgressPage({ currentPath }) {
   const [dashboard, setDashboard] = useState(null);
+  const [skills, setSkills] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/v1/learner/competencies/me")
+      .then((payload) => active && setSkills(payload.competencies || []))
+      .catch(() => active && setSkills([]));
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -1215,16 +1336,23 @@ export function ProgressPage({ currentPath }) {
             </div>
           </div>
 
-          <div className="card card-blue">
-            <span className="eyebrow">Weekly activity</span>
-            <h2>Learning hours</h2>
-            <div className="bars">
-              <div className="bar" style={{ height: "35%" }} />
-              <div className="bar" style={{ height: "60%" }} />
-              <div className="bar" style={{ height: "45%" }} />
-              <div className="bar" style={{ height: "85%" }} />
-              <div className="bar" style={{ height: "65%" }} />
-              <div className="bar" style={{ height: "30%" }} />
+          <div className="card card-blue" data-skills>
+            <span className="eyebrow">Recorded by your lecturers</span>
+            <h2>Skills you have shown</h2>
+            {!skills && <p role="status">Loading skills...</p>}
+            {skills && !skills.length && (
+              <p>No skills are recorded yet. They appear here when your lecturer marks your practical work.</p>
+            )}
+            <div className="activity-list">
+              {(skills || []).map((skill) => (
+                <div className="activity-item activity-item--stacked" key={skill.competencyId} data-skill>
+                  <strong data-preserve-language>{skill.code}: {skill.title}</strong>
+                  <span>
+                    {SKILL_STATUS_LABELS[skill.status] || skill.status}, level {skill.level} of 5.
+                    {" "}{evidenceLabel(skill.evidenceType)}, {formatDate(skill.demonstratedAt || skill.updatedAt)}.
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -1313,7 +1441,18 @@ export function CertificatesPage({ currentPath }) {
             </div>
           </article>
           ))}
-          {certificates.length===0 && <p>No certificates are issued to this account.</p>}
+          {certificates.length===0 && (
+            <article className="card" data-certificate-empty>
+              <h2>No certificates yet</h2>
+              <p>Your certificate for a course appears here on its own once you have:</p>
+              <ol>
+                <li>finished every lesson in the course,</li>
+                <li>passed the course assessment,</li>
+                <li>had your practical work marked as showing the skill, if the assessment has practical work.</li>
+              </ol>
+              <Link className="btn btn-primary" to="/pages/learner/assessment.html">Go to your assessments</Link>
+            </article>
+          )}
         </div>
       </main>
 

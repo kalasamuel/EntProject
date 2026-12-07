@@ -152,4 +152,45 @@ describe("learner published lessons", () => {
       .toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([path]) => path)).toContain("/api/learner/lessons/lesson-2");
   });
+
+  it("shows a text lesson without a video player or section times", async () => {
+    const language = (prefix) => ({
+      title: `${prefix}Strong passwords`,
+      objectives: [`${prefix}Create a strong password.`],
+      sections: [
+        { heading: `${prefix}Why passwords matter`, content: `${prefix}A password protects your account.` },
+        { heading: `${prefix}Try it`, content: `${prefix}Write a passphrase of four words.` },
+      ],
+      keyPoints: [`${prefix}Use a different password for each account.`],
+      quiz: [{ question: `${prefix}Which is stronger?`, options: ["1234", "blue mango river drum"] }],
+    });
+    vi.stubGlobal("fetch", vi.fn(async (path) => (path === "/api/learner/lessons/lesson-3"
+      ? jsonResponse({
+        lesson: {
+          id: "lesson-3",
+          title: "Strong passwords",
+          videoUrl: null,
+          content: { en: language(""), lg: language("lg:") },
+          quiz: { bestScore: null, attemptCount: 0 },
+        },
+      })
+      : jsonResponse({ error: "Not found" }, 404))));
+
+    const { container } = render(
+      <LanguageProvider>
+        <MemoryRouter initialEntries={["/pages/learner/lesson.html?id=lesson-3"]}>
+          <LessonPage currentPath="/pages/learner/lesson.html" />
+        </MemoryRouter>
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Strong passwords", level: 1 })).toBeInTheDocument();
+    expect(container.querySelector("video")).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Lesson sections" })).toBeInTheDocument();
+    expect(screen.queryByText(/Time unavailable|Video timing unavailable/)).not.toBeInTheDocument();
+    const sectionButton = screen.getByRole("button", { name: "Try it" });
+    expect(sectionButton).toBeEnabled();
+    fireEvent.click(sectionButton);
+    expect(sectionButton).toHaveAttribute("aria-pressed", "true");
+  });
 });

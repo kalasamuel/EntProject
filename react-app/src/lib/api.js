@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function csrfHeaders(headers = {}) {
   const cookie = typeof document === "undefined"
@@ -69,4 +69,38 @@ export function dashboardFor(memberships = []) {
   if (roles.includes("organisation_admin")) return "/pages/organisation/dashboard.html";
   if (roles.includes("instructor")) return "/pages/instructor/dashboard.html";
   return "/pages/learner/dashboard.html";
+}
+
+// Loads JSON from a GET endpoint. Pass null as the path to wait.
+export function useApi(path) {
+  const [state, setState] = useState({ status: "loading", data: null, error: "" });
+  const [version, setVersion] = useState(0);
+  const loadedPath = useRef(null);
+  useEffect(() => {
+    if (!path) return undefined;
+    let active = true;
+    // A reload keeps the records on screen; a new path starts from empty.
+    if (loadedPath.current !== path) setState({ status: "loading", data: null, error: "" });
+    loadedPath.current = path;
+    apiRequest(path)
+      .then((data) => active && setState({ status: "ready", data, error: "" }))
+      .catch((error) => active && setState({ status: "error", data: null, error: error.message }));
+    return () => { active = false; };
+  }, [path, version]);
+  return { ...state, reload: () => setVersion((current) => current + 1) };
+}
+
+export const ROLE_LABELS = {
+  learner: "Learner",
+  instructor: "Instructor",
+  organisation_admin: "Organisation admin",
+  platform_admin: "Platform admin",
+};
+
+export function formatDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }

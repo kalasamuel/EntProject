@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import multer from "multer";
+import { insertDraftAssessment } from "./assessment-store.js";
+import { canAssessLearner, classLessonIdsSql } from "./class-enrolment.js";
 import { validateLessonContent } from "./lesson-content.js";
 import { SUNBIRD_TARGET_LANGUAGES } from "./providers/sunbird-translate.js";
 import { createPlans } from "./plans.js";
@@ -14,6 +16,12 @@ import { classInvitationAcceptHook, registerClassRoutes } from "./routes/classes
 import { registerLearnerLessonRoutes } from "./routes/learner-lessons.js";
 import { registerSessionRoutes } from "./routes/session.js";
 import { registerLessonReviewRoutes } from "./routes/lesson-review.js";
+import { registerDashboardRoutes } from "./routes/dashboards.js";
+import { registerPublicCourseRoutes } from "./routes/public-courses.js";
+import { registerPracticalWorkRoutes } from "./routes/practical-work.js";
+import { registerSubscriptionRoutes } from "./routes/subscriptions.js";
+import { recalculateAttemptResult, recordPracticalCompetencies } from "./assessment-results.js";
+import { checkEligibility, issueCertificate, tryAutoIssue } from "./certificates.js";
 import { canOpenLesson, createQuizAttempts, hideQuizAnswers } from "./learner-lessons.js";
 import { createNotificationService } from "./notifications.js";
 import {
@@ -34,7 +42,11 @@ function hasSupportedVideoSignature(filePath) {
 }
 
 function safeLesson(lesson) {
-  const publicFields = { ...lesson, courseId: lesson.course_id };
+  const publicFields = {
+    ...lesson,
+    courseId: lesson.course_id,
+    has_video: Boolean(lesson.video_path || lesson.video_storage_key),
+  };
   delete publicFields.video_path;
   delete publicFields.video_storage_key;
   delete publicFields.video_content_type;
@@ -397,6 +409,20 @@ export function createApp({
   registerClassRoutes(app, { db, auth, plans, invitations, notifications, quizAttempts });
   registerLearnerLessonRoutes(app, { db, auth, quizAttempts, mediaStorage });
   registerLessonReviewRoutes(app, { db, auth });
+  registerDashboardRoutes(app, { db, auth });
+  registerPublicCourseRoutes(app, { db });
+  registerPracticalWorkRoutes(app, { db, auth });
+  registerSubscriptionRoutes(app, { db, auth, plans });
+
+  // A certificate that is due is issued without stopping the request that made it due.
+  async function issueDueCertificate(learnerId, courseId) {
+    try {
+      return await tryAutoIssue(db.pool, notifications, { learnerId, courseId });
+    } catch (error) {
+      console.error("certificate_auto_issue_failed", { code: error?.code || "unknown" });
+      return null;
+    }
+  }
 
   if (auth) {
     app.post("/api/v1/auth/register", async (request, response, next) => {
@@ -868,16 +894,47 @@ export function createApp({
           response.status(403).json({ error: "Organisation access is required." });
           return;
         }
-        const result = await db.pool.query(`
-          SELECT u.id,u.email,u.display_name,u.status,
-                 r.name AS role,om.status AS membership_status
-          FROM organisation_memberships om
-          JOIN users u ON u.id=om.user_id
-          JOIN roles r ON r.id=om.role_id
-          WHERE om.organisation_id=$1
-          ORDER BY u.display_name
-        `, [organisationId]);
-        response.json({ members: result.rows });
+        const [result, classes, attempts] = await Promise.all([
+          db.pool.query(`
+            SELECT u.id,u.email,u.display_name,u.status,
+                   r.name AS role,om.status AS membership_status,
+                   om.id AS membership_id,om.created_at AS joined_at
+            FROM organisation_memberships om
+            JOIN users u ON u.id=om.user_id
+            JOIN roles r ON r.id=om.role_id
+            WHERE om.organisation_id=$1
+            ORDER BY u.display_name
+          `, [organisationId]),
+          db.pool.query(`
+            SELECT cm.learner_id,c.title,
+                   (SELECT count(*) FROM (${classLessonIdsSql("c")}) taught) AS lesson_count
+            FROM class_members cm
+            JOIN classes c ON c.id=cm.class_id
+            WHERE c.organisation_id=$1 AND c.status='active' AND cm.status='active'
+            ORDER BY c.title
+          `, [organisationId]),
+          db.pool.query(`
+            SELECT cm.learner_id,count(DISTINCT a.lesson_id) AS attempted
+            FROM class_members cm
+            JOIN classes c ON c.id=cm.class_id
+            JOIN lesson_quiz_attempts a ON a.learner_id=cm.learner_id
+              AND a.lesson_id IN (${classLessonIdsSql("c")})
+            WHERE c.organisation_id=$1 AND c.status='active' AND cm.status='active'
+            GROUP BY cm.learner_id
+          `, [organisationId]),
+        ]);
+        const attempted = new Map(attempts.rows.map((row) => [row.learner_id, Number(row.attempted)]));
+        response.json({
+          members: result.rows.map((member) => {
+            const own = classes.rows.filter((row) => row.learner_id === member.id);
+            return {
+              ...member,
+              classes: own.map((row) => row.title),
+              lessons_assigned: own.reduce((total, row) => total + Number(row.lesson_count), 0),
+              lessons_attempted: attempted.get(member.id) || 0,
+            };
+          }),
+        });
       } catch (error) {
         next(error);
       }
@@ -1201,20 +1258,36 @@ export function createApp({
             JSON.stringify({ progress,exerciseCompleted:request.body?.exerciseCompleted === true }),
           ]);
           if (row.course_id) {
+            // The course is complete once every published lesson in it is complete.
+            const lessons = await client.query(`
+              SELECT count(*) AS total,
+                     count(lp.lesson_id) FILTER (WHERE lp.status='completed') AS completed
+              FROM lessons l
+              JOIN modules m ON m.id=l.module_id
+              LEFT JOIN lesson_progress lp ON lp.lesson_id=l.id AND lp.learner_id=$1
+              WHERE m.course_id=$2 AND l.status='published'
+            `, [session.user_id,row.course_id]);
+            const total = Number(lessons.rows[0].total);
+            const completed = Number(lessons.rows[0].completed);
+            const courseProgress = total ? Math.round((completed / total) * 100) : 0;
             await client.query(`
               INSERT INTO course_progress
                 (learner_id,course_id,progress,status,completed_at,last_activity_at)
               VALUES ($1,$2,$3,
-                      CASE WHEN $3>=100 THEN 'completed' ELSE 'in_progress' END,
+                      CASE WHEN $3>=100 THEN 'completed' WHEN $3>0 THEN 'in_progress' ELSE 'not_started' END,
                       CASE WHEN $3>=100 THEN now() ELSE NULL END,now())
               ON CONFLICT (learner_id,course_id) DO UPDATE SET
                 progress=GREATEST(course_progress.progress,EXCLUDED.progress),
-                status=CASE WHEN EXCLUDED.status='completed' THEN 'completed' ELSE course_progress.status END,
-                completed_at=COALESCE(EXCLUDED.completed_at,course_progress.completed_at),
+                status=CASE
+                  WHEN course_progress.status='completed' OR EXCLUDED.status='completed' THEN 'completed'
+                  WHEN GREATEST(course_progress.progress,EXCLUDED.progress)>0 THEN 'in_progress'
+                  ELSE 'not_started'
+                END,
+                completed_at=COALESCE(course_progress.completed_at,EXCLUDED.completed_at),
                 last_activity_at=now(),
                 updated_at=now()
-            `, [session.user_id,row.course_id,progress]);
-            if (progress >= 100) {
+            `, [session.user_id,row.course_id,courseProgress]);
+            if (courseProgress >= 100) {
               await client.query(`
                 INSERT INTO learning_events
                   (learner_id,course_id,event_type,dedupe_key,payload_json)
@@ -1223,7 +1296,7 @@ export function createApp({
               `, [
                 session.user_id,row.course_id,
                 `course-completed:${session.user_id}:${row.course_id}`,
-                JSON.stringify({ progress }),
+                JSON.stringify({ progress: courseProgress }),
               ]);
             }
           }
@@ -1234,7 +1307,8 @@ export function createApp({
         } finally {
           client.release();
         }
-        response.json({ lessonId: row.id, progress, status });
+        const certificate = row.course_id ? await issueDueCertificate(session.user_id, row.course_id) : null;
+        response.json({ lessonId: row.id, progress, status, certificateIssued: Boolean(certificate) });
       } catch (error) {
         next(error);
       }
@@ -2495,7 +2569,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Translation access is required." });
           return;
         }
@@ -2537,7 +2611,7 @@ export function createApp({
         }
         const row = version.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Translation editing access is required." });
           return;
         }
@@ -2583,7 +2657,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Lesson media editing access is required." });
           return;
         }
@@ -2710,7 +2784,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Review access is required." });
           return;
         }
@@ -2755,7 +2829,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Reviewer access is required." });
           return;
         }
@@ -2870,7 +2944,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Publication authority is required." });
           return;
         }
@@ -2923,7 +2997,7 @@ export function createApp({
         }
         const row = lesson.rows[0];
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin && row.ownership_type !== "platform" && !canManageOrg(session,row.organisation_id)) {
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
           response.status(403).json({ error: "Publication authority is required." });
           return;
         }
@@ -3113,107 +3187,21 @@ export function createApp({
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
-          const assessment = await client.query(`
-            INSERT INTO assessments
-              (organisation_id,course_id,module_id,title,status,pass_mark,
-               attempt_limit,time_limit_minutes,eligibility_json)
-            VALUES ($1,$2,$3,$4,'draft',$5,$6,$7,$8::jsonb)
-            RETURNING *
-          `, [
+          const created = await insertDraftAssessment(client, {
             organisationId,
             courseId,
             moduleId,
             title,
             passMark,
             attemptLimit,
-            timeLimit,
-            JSON.stringify(request.body?.eligibility || {}),
-          ]);
-          const version = await client.query(`
-            INSERT INTO assessment_versions
-              (assessment_id,version,status,pass_mark,attempt_limit,
-               time_limit_minutes,eligibility_json,content_json,created_by)
-            VALUES ($1,1,'draft',$2,$3,$4,$5::jsonb,$6::jsonb,$7)
-            RETURNING *
-          `, [
-            assessment.rows[0].id,
-            passMark,
-            attemptLimit,
-            timeLimit,
-            JSON.stringify(request.body?.eligibility || {}),
-            JSON.stringify(request.body || {}),
-            session.user_id,
-          ]);
-
-          for (let position = 0; position < questions.length; position += 1) {
-            const question = questions[position];
-            const prompt = cleanText(question.prompt, 2000);
-            const questionType = ["single_choice","multiple_choice","true_false","ordering","practical"].includes(question.type)
-              ? question.type
-              : null;
-            if (!prompt || !questionType) {
-              throw Object.assign(new Error("Each question needs a prompt and supported type."), { status: 400 });
-            }
-            if (questionType === "practical") {
-              await client.query(`
-                INSERT INTO questions
-                  (assessment_version_id,prompt,question_type,position,points,explanation,metadata_json)
-                VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
-              `, [
-                version.rows[0].id,
-                prompt,
-                questionType,
-                position,
-                Number.isFinite(Number(question.points)) ? Number(question.points) : 1,
-                cleanText(question.explanation, 4000) || "",
-                JSON.stringify(question.rubric || {}),
-              ]);
-              continue;
-            }
-            if (!Array.isArray(question.options) || question.options.length < 2 || question.options.length > 20) {
-              throw Object.assign(new Error("Choice questions require 2 to 20 options."), { status: 400 });
-            }
-            const correctCount = question.options.filter((option) => option.correct === true).length;
-            if (questionType === "single_choice" || questionType === "true_false") {
-              if (correctCount !== 1) {
-                throw Object.assign(new Error("Single-choice and true/false questions require exactly one correct option."), { status: 400 });
-              }
-            } else if (questionType === "multiple_choice" && correctCount < 1) {
-              throw Object.assign(new Error("Multiple-choice questions require at least one correct option."), { status: 400 });
-            }
-            const questionResult = await client.query(`
-              INSERT INTO questions
-                (assessment_version_id,prompt,question_type,position,points,explanation,metadata_json)
-              VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
-              RETURNING *
-            `, [
-              version.rows[0].id,
-              prompt,
-              questionType,
-              position,
-              Number.isFinite(Number(question.points)) ? Number(question.points) : 1,
-              cleanText(question.explanation,4000) || "",
-              JSON.stringify(question.metadata || {}),
-            ]);
-            for (let optionPosition = 0; optionPosition < question.options.length; optionPosition += 1) {
-              const option = question.options[optionPosition];
-              await client.query(`
-                INSERT INTO question_options
-                  (question_id,text,is_correct,position)
-                VALUES ($1,$2,$3,$4)
-              `, [
-                questionResult.rows[0].id,
-                cleanText(option.text,1000) || "",
-                option.correct === true,
-                questionType === "ordering" ? optionPosition : optionPosition,
-              ]);
-            }
-          }
-          await client.query("COMMIT");
-          response.status(201).json({
-            assessment: assessment.rows[0],
-            version: version.rows[0],
+            timeLimitMinutes: timeLimit,
+            eligibility: request.body?.eligibility || {},
+            questions,
+            content: request.body || {},
+            createdBy: session.user_id,
           });
+          await client.query("COMMIT");
+          response.status(201).json(created);
         } catch (error) {
           await client.query("ROLLBACK");
           if (error.status) {
@@ -3591,7 +3579,7 @@ export function createApp({
         const session = await requireSession(request, response);
         if (!session) return;
         const attempt = await db.pool.query(`
-          SELECT aa.*,av.pass_mark,av.assessment_id,a.title,a.organisation_id,a.course_id
+          SELECT aa.*,COALESCE(av.pass_mark,a.pass_mark) AS pass_mark,av.assessment_id,a.title,a.organisation_id,a.course_id
           FROM assessment_attempts aa
           JOIN assessment_versions av ON av.id=aa.assessment_version_id
           JOIN assessments a ON a.id=av.assessment_id
@@ -3701,8 +3689,10 @@ export function createApp({
           if (correct) score += points;
           feedback.push({questionId:question.id,correct,points:correct?points:0,maxPoints:points});
         }
-        const percentage = maxScore>0 ? Number(((score/maxScore)*100).toFixed(2)) : 0;
-        const passed = percentage >= Number(row.pass_mark);
+        const practicalReviewPending = feedback.some((item) => item.status === "pending_practical_review");
+        let percentage = maxScore>0 ? Number(((score/maxScore)*100).toFixed(2)) : 0;
+        let passed = !practicalReviewPending && percentage >= Number(row.pass_mark);
+        let reviewStatus = practicalReviewPending ? "pending" : "automatic";
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
@@ -3712,13 +3702,22 @@ export function createApp({
           );
           await client.query(`
             INSERT INTO assessment_results
-              (attempt_id,score,max_score,passed,percentage,feedback_json)
-            VALUES ($1,$2,$3,$4,$5,$6::jsonb)
+              (attempt_id,score,max_score,passed,percentage,feedback_json,review_status)
+            VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7)
             ON CONFLICT (attempt_id) DO UPDATE SET
               score=EXCLUDED.score,max_score=EXCLUDED.max_score,
               passed=EXCLUDED.passed,percentage=EXCLUDED.percentage,
-              feedback_json=EXCLUDED.feedback_json,calculated_at=now()
-          `, [row.id,score,maxScore,passed,percentage,JSON.stringify(feedback)]);
+              feedback_json=EXCLUDED.feedback_json,review_status=EXCLUDED.review_status,
+              calculated_at=now()
+          `, [row.id,score,maxScore,passed,percentage,JSON.stringify(feedback),reviewStatus]);
+          // A practical answer marked before the attempt was submitted counts now.
+          const recalculated = practicalReviewPending ? await recalculateAttemptResult(client, row.id) : null;
+          if (recalculated) {
+            score = recalculated.score;
+            percentage = recalculated.percentage;
+            passed = recalculated.passed;
+            reviewStatus = recalculated.reviewStatus;
+          }
           await client.query("COMMIT");
         } catch (error) {
           await client.query("ROLLBACK");
@@ -3743,12 +3742,12 @@ export function createApp({
             row.assessment_version_id,
           ]);
         }
-        const practicalReviewPending = feedback.some((item) => item.status === "pending_practical_review");
+        const stillPending = reviewStatus === "pending";
         await notifications.notifyUser({
           userId: session.user_id,
           organisationId: row.organisation_id || null,
           title: "Assessment result ready",
-          body: practicalReviewPending
+          body: stillPending
             ? `${row.title}: your current score is ${percentage}%. Practical answers are still awaiting review.`
             : `${row.title}: ${passed ? "passed" : "not passed"} with a score of ${percentage}%.`,
           eventType: "assessment_result",
@@ -3761,6 +3760,8 @@ export function createApp({
           maxScore,
           percentage,
           passed,
+          waitingForMarking: stillPending,
+          certificateIssued: passed ? Boolean(await issueDueCertificate(session.user_id, row.course_id)) : false,
           feedback,
         });
       } catch (error) {
@@ -3786,8 +3787,39 @@ export function createApp({
         }
         const submissionJson = request.body?.submission
           && typeof request.body.submission==="object"
-          ? request.body.submission
+          ? { ...request.body.submission }
           : {};
+        if (submissionJson.questionId !== undefined) {
+          const question = await db.pool.query(
+            "SELECT id FROM questions WHERE id=$1 AND assessment_version_id=$2 AND question_type='practical'",
+            [String(submissionJson.questionId),attempt.rows[0].assessment_version_id],
+          );
+          if (!question.rows.length) {
+            response.status(400).json({ error:"This question does not take a practical answer." });
+            return;
+          }
+          submissionJson.text = cleanText(submissionJson.text,8000);
+          submissionJson.link = cleanText(submissionJson.link,1000);
+          if (submissionJson.link && !/^https?:\/\//i.test(submissionJson.link)) {
+            response.status(400).json({ error:"The link must start with http:// or https://." });
+            return;
+          }
+          if (!submissionJson.text && !submissionJson.link) {
+            response.status(400).json({ error:"Write your answer or add a link to your work." });
+            return;
+          }
+          // A new answer to the same question replaces one that is not marked yet.
+          const earlier = await db.pool.query(
+            "SELECT id,submission_json FROM practical_submissions WHERE attempt_id=$1 AND status='submitted'",
+            [attempt.rows[0].id],
+          );
+          for (const item of earlier.rows) {
+            const answer = typeof item.submission_json==="string" ? JSON.parse(item.submission_json) : item.submission_json;
+            if (answer?.questionId===submissionJson.questionId) {
+              await db.pool.query("DELETE FROM practical_submissions WHERE id=$1",[item.id]);
+            }
+          }
+        }
         const result = await db.pool.query(`
           INSERT INTO practical_submissions
             (attempt_id,submission_json,status,rubric_json,learner_comment)
@@ -3830,53 +3862,67 @@ export function createApp({
           response.status(404).json({ error:"Practical submission not found." });
           return;
         }
-        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin) {
-          const authorised = await db.pool.query(`
-            SELECT 1 FROM organisation_memberships om
-            JOIN roles r ON r.id=om.role_id
-            LEFT JOIN cohort_instructors ci ON ci.user_id=om.user_id
-            LEFT JOIN cohorts ch ON ch.id=ci.cohort_id
-            LEFT JOIN enrolments e ON e.cohort_id=ch.id AND e.learner_id=$3
-            WHERE om.user_id=$1
-              AND om.organisation_id=$2
-              AND om.status='active'
-              AND (
-                r.name='organisation_admin'
-                OR r.name='instructor' AND e.status='active'
-              )
-            LIMIT 1
-          `, [session.user_id,submission.rows[0].organisation_id,submission.rows[0].learner_id]);
-          if (!authorised.rows.length) {
-            response.status(403).json({ error:"Practical submission is outside the reviewer authority." });
-            return;
-          }
+        const reviewable = await canAssessLearner(db.pool, session, submission.rows[0].learner_id, {
+          courseId: submission.rows[0].course_id,
+          organisationId: submission.rows[0].organisation_id,
+        });
+        if (!reviewable) {
+          response.status(403).json({ error:"Practical submission is outside the reviewer authority." });
+          return;
         }
         const score = Number(request.body?.score);
         if (!Number.isFinite(score) || score<0 || score>100) {
           response.status(400).json({ error:"Review score must be between 0 and 100." });
           return;
         }
-        const result = await db.pool.query(`
-          INSERT INTO practical_reviews
-            (submission_id,reviewer_id,score,rubric_scores_json,
-             competence_outcome,comments)
-          VALUES ($1,$2,$3,$4::jsonb,$5,$6)
-          RETURNING *
-        `, [
-          submission.rows[0].id,
-          session.user_id,
-          score,
-          JSON.stringify(request.body?.rubricScores || {}),
-          ["achieved","partially_achieved","not_achieved"].includes(request.body?.competenceOutcome)
-            ? request.body.competenceOutcome
-            : "partially_achieved",
-          cleanText(request.body?.comments,4000) || "",
-        ]);
-        await db.pool.query(
-          "UPDATE practical_submissions SET status='reviewed' WHERE id=$1",
-          [submission.rows[0].id],
-        );
+        const outcome = ["achieved","partially_achieved","not_achieved"].includes(request.body?.competenceOutcome)
+          ? request.body.competenceOutcome
+          : "partially_achieved";
+        const client = await db.pool.connect();
+        let result;
+        let recordedCompetencies = [];
+        let attemptResult = null;
+        try {
+          await client.query("BEGIN");
+          result = await client.query(`
+            INSERT INTO practical_reviews
+              (submission_id,reviewer_id,score,rubric_scores_json,
+               competence_outcome,comments)
+            VALUES ($1,$2,$3,$4::jsonb,$5,$6)
+            RETURNING *
+          `, [
+            submission.rows[0].id,
+            session.user_id,
+            score,
+            JSON.stringify(request.body?.rubricScores || {}),
+            outcome,
+            cleanText(request.body?.comments,4000) || "",
+          ]);
+          await client.query(
+            "UPDATE practical_submissions SET status='reviewed' WHERE id=$1",
+            [submission.rows[0].id],
+          );
+          recordedCompetencies = await recordPracticalCompetencies(client, {
+            learnerId: submission.rows[0].learner_id,
+            organisationId: submission.rows[0].organisation_id,
+            competencyIds: request.body?.competencyIds,
+            outcome,
+            score,
+            submissionId: submission.rows[0].id,
+            attemptId: submission.rows[0].attempt_id,
+          });
+          attemptResult = await recalculateAttemptResult(client, submission.rows[0].attempt_id);
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          if (error.status) {
+            response.status(error.status).json({ error:error.message });
+            return;
+          }
+          throw error;
+        } finally {
+          client.release();
+        }
         await db.pool.query(`
           INSERT INTO learning_events
             (learner_id,organisation_id,course_id,assessment_attempt_id,event_type,dedupe_key,payload_json)
@@ -3898,7 +3944,15 @@ export function createApp({
           destination: "/pages/learner/assessment.html",
           dedupeKey: `practical-review:${submission.rows[0].id}:${result.rows[0].id}`,
         });
-        response.json({ review:result.rows[0] });
+        const certificate = attemptResult?.passed
+          ? await issueDueCertificate(submission.rows[0].learner_id, submission.rows[0].course_id)
+          : null;
+        response.json({
+          review:result.rows[0],
+          competencyIds:recordedCompetencies,
+          result:attemptResult,
+          certificateIssued:Boolean(certificate),
+        });
       } catch (error) {
         next(error);
       }
@@ -4187,7 +4241,7 @@ export function createApp({
             FROM learner_competencies lc
             JOIN competencies co ON co.id=lc.competency_id
             JOIN competency_frameworks cf ON cf.id=co.framework_id
-            WHERE cf.organisation_id=$1 OR cf.organisation_id IS NULL
+            WHERE (cf.organisation_id=$1 OR cf.organisation_id IS NULL)
               AND EXISTS (
                 SELECT 1 FROM enrolments e
                 WHERE e.learner_id=lc.learner_id
@@ -4273,24 +4327,9 @@ export function createApp({
           [competency.rows[0].framework_id],
         );
         const organisationId = framework.rows[0]?.organisation_id;
-        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        if (!platformAdmin) {
-          if (!organisationId || !session.memberships.some((membership) =>
-            membership.organisation_id === organisationId
-            && ["instructor","organisation_admin"].includes(membership.role))) {
-            response.status(403).json({ error:"Competency evidence is outside the assessor authority." });
-            return;
-          }
-          const learner = await db.pool.query(`
-            SELECT 1 FROM enrolments
-            WHERE learner_id=$1 AND organisation_id=$2
-              AND status='active'
-            LIMIT 1
-          `, [request.params.learnerId,organisationId]);
-          if (!learner.rows.length) {
-            response.status(403).json({ error:"Learner is not enrolled in the competency organisation." });
-            return;
-          }
+        if (!await canAssessLearner(db.pool, session, request.params.learnerId, { organisationId })) {
+          response.status(403).json({ error:"Only the learner's lecturers or organisation admin can record this skill." });
+          return;
         }
         const status = ["demonstrated","partially_demonstrated","not_demonstrated"].includes(request.body?.status)
           ? request.body.status
@@ -4321,7 +4360,10 @@ export function createApp({
           request.params.learnerId,
           request.params.competencyId,
           level,
-          JSON.stringify(request.body?.evidence || {}),
+          JSON.stringify({
+            ...(request.body?.evidence && typeof request.body.evidence==="object" ? request.body.evidence : {}),
+            ...(typeof request.body?.evidence?.note==="string" ? { note:cleanText(request.body.evidence.note,1000) } : {}),
+          }),
           cleanText(request.body?.evidenceType,100) || "practical",
           request.body?.evidenceReference || null,
           status,
@@ -4483,172 +4525,38 @@ export function createApp({
           return;
         }
 
-        const enrolment=await db.pool.query(`
-          SELECT e.*,cp.status AS course_status,cp.progress,cp.completed_at,
-                 c.completion_rules_json
-          FROM enrolments e
-          LEFT JOIN courses c ON c.id=$3
-          LEFT JOIN course_progress cp
-            ON cp.learner_id=e.learner_id AND cp.course_id=$3
-          WHERE e.learner_id=$1 AND e.organisation_id=$2
-            AND e.status='active'
-            AND (e.course_id=$3 OR e.cohort_id IS NOT NULL)
-          LIMIT 1
-        `,[learnerId,organisationId,courseId]);
-        if(!enrolment.rows.length) {
-          response.status(403).json({error:"Learner is not actively enrolled in the course."});
-          return;
-        }
-        const progress=enrolment.rows[0];
         const template = request.body?.templateId
           ? await db.pool.query(
               "SELECT eligible_rules_json,achievement_type FROM certificate_templates WHERE id=$1",
               [request.body.templateId],
             )
           : { rows: [] };
-        const rules = template.rows[0]?.eligible_rules_json
-          && typeof template.rows[0].eligible_rules_json === "object"
-          ? template.rows[0].eligible_rules_json
-          : {};
-        const eligible=achievementType==="completion"
-          ? progress.course_status==="completed" || Number(progress.progress||0)>=100
-          : Number(progress.progress||0)>=100;
-        let mandatoryLessonEligible=true;
-        const mandatoryLessons=Array.isArray(rules.mandatoryLessonIds)
-          ? rules.mandatoryLessonIds
-          : [];
-        if(mandatoryLessons.length) {
-          let completedCount=0;
-          for(const lessonId of mandatoryLessons) {
-            const completed=await db.pool.query(
-              "SELECT 1 FROM lesson_progress WHERE learner_id=$1 AND status='completed' AND lesson_id=$2",
-              [learnerId,lessonId],
-            );
-            if(completed.rows.length) completedCount++;
-          }
-          mandatoryLessonEligible=completedCount===mandatoryLessons.length;
+        const templateRules = template.rows[0]?.eligible_rules_json;
+        const rules = typeof templateRules === "string"
+          ? JSON.parse(templateRules)
+          : templateRules && typeof templateRules === "object" ? templateRules : {};
+        const eligibility = await checkEligibility(db.pool, { learnerId, organisationId, courseId, achievementType, rules });
+        if(!eligibility.enrolled) {
+          response.status(403).json({error:"Learner is not actively enrolled in the course."});
+          return;
         }
-        let assessmentEligible=true;
-        const assessmentScore=Number(rules.assessmentMinimumScore);
-        if(Number.isFinite(assessmentScore)&&assessmentScore>0) {
-          const assessment=await db.pool.query(`
-            SELECT ar.percentage
-            FROM assessment_results ar
-            JOIN assessment_attempts aa ON aa.id=ar.attempt_id
-            JOIN assessment_versions av ON av.id=aa.assessment_version_id
-            JOIN assessments a ON a.id=av.assessment_id
-            WHERE aa.learner_id=$1 AND a.course_id=$2 AND ar.passed=true
-            ORDER BY ar.percentage DESC
-            LIMIT 1
-          `,[learnerId,courseId]);
-          assessmentEligible=Boolean(assessment.rows[0])
-            && Number(assessment.rows[0].percentage)>=assessmentScore;
-        }
-        let practicalEligible=true;
-        if(rules.requirePracticalExercise===true) {
-          const practical=await db.pool.query(`
-            SELECT 1
-            FROM practical_submissions ps
-            JOIN practical_reviews pr ON pr.submission_id=ps.id
-            JOIN assessment_attempts aa ON aa.id=ps.attempt_id
-            JOIN assessment_versions av ON av.id=aa.assessment_version_id
-            JOIN assessments a ON a.id=av.assessment_id
-            WHERE aa.learner_id=$1
-              AND a.course_id=$2
-              AND pr.competence_outcome='achieved'
-            LIMIT 1
-          `,[learnerId,courseId]);
-          practicalEligible=practical.rows.length>0;
-        }
-        let competencyEligible=true;
-        const requiredCompetencies=Array.isArray(rules.requiredCompetencyIds)
-          ? rules.requiredCompetencyIds
-          : [];
-        if(requiredCompetencies.length) {
-          let demonstratedCount=0;
-          for(const competencyId of requiredCompetencies) {
-            const demonstrated=await db.pool.query(
-              "SELECT 1 FROM learner_competencies WHERE learner_id=$1 AND status='demonstrated' AND competency_id=$2",
-              [learnerId,competencyId],
-            );
-            if(demonstrated.rows.length) demonstratedCount++;
-          }
-          competencyEligible=demonstratedCount===requiredCompetencies.length;
-        }
-        const eligibilitySnapshot={
-          achievementType,
-          courseCompleted:progress.course_status==="completed" || Number(progress.progress||0)>=100,
-          mandatoryLessons,
-          mandatoryLessonEligible,
-          assessmentMinimumScore:Number.isFinite(assessmentScore)?assessmentScore:null,
-          assessmentEligible,
-          requirePracticalExercise:rules.requirePracticalExercise===true,
-          practicalEligible,
-          requiredCompetencyIds:requiredCompetencies,
-          competencyEligible,
-        };
-        if(!eligible||!mandatoryLessonEligible||!assessmentEligible||!practicalEligible||!competencyEligible) {
+        if(!eligibility.eligible) {
           response.status(409).json({error:"Learner does not meet configured certificate eligibility.",achievementType});
           return;
         }
-
-        const verificationCode=crypto.randomBytes(24).toString("base64url");
-        const certificateNumber=`EDT-${new Date().getFullYear()}-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
-        const course=await db.pool.query("SELECT * FROM courses WHERE id=$1",[courseId]);
-        const learner=await db.pool.query("SELECT id,display_name FROM users WHERE id=$1",[learnerId]);
-        const evidence={
-          courseStatus:progress.course_status,
-          courseProgress:Number(progress.progress||0),
-          courseCompletionAt:progress.completed_at,
-          achievementType,
-        };
-        const issuance=await db.pool.query(`
-          INSERT INTO certificate_issuances
-            (organisation_id,template_id,learner_id,course_id,programme_id,issued_by,
-             achievement_type,applicable_content_version,evidence_json,
-             verification_code,certificate_number,status,eligibility_snapshot_json)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,'valid',$12::jsonb)
-          RETURNING *
-        `,[
+        const certificate = await issueCertificate(db.pool, notifications, {
           organisationId,
-          request.body?.templateId||null,
+          templateId: request.body?.templateId || null,
           learnerId,
           courseId,
-          request.body?.programmeId||null,
-          session.user_id,
+          programmeId: request.body?.programmeId || null,
+          issuedBy: session.user_id,
           achievementType,
-          request.body?.applicableContentVersion||null,
-          JSON.stringify(evidence),
-          verificationCode,
-          certificateNumber,
-          JSON.stringify(eligibilitySnapshot),
-        ]);
-        await db.pool.query(`
-          INSERT INTO audit_logs
-            (organisation_id,actor_id,action,resource_type,resource_id,metadata_json)
-          VALUES ($1,$2,'certificate.issued','certificate_issuance',$3,$4::jsonb)
-        `,[
-          organisationId,
-          session.user_id,
-          issuance.rows[0].id,
-          JSON.stringify({certificateNumber,learnerId,courseId,achievementType}),
-        ]);
-        await notifications.notifyUser({
-          userId: learnerId,
-          organisationId,
-          title: "Certificate issued",
-          body: `Your ${achievementType.replaceAll("_", " ")} certificate for ${course.rows[0]?.title || "the course"} is ready.`,
-          eventType: "certificate_issued",
-          destination: "/pages/learner/certificates.html",
-          dedupeKey: `certificate-issued:${issuance.rows[0].id}`,
+          applicableContentVersion: request.body?.applicableContentVersion || null,
+          progress: eligibility.progress,
+          snapshot: eligibility.snapshot,
         });
-        response.status(201).json({
-          certificate:{
-            ...issuance.rows[0],
-            learnerName:learner.rows[0]?.display_name||"",
-            courseTitle:course.rows[0]?.title||"",
-          },
-        });
+        response.status(201).json({ certificate });
       } catch(error) {
         next(error);
       }
@@ -5516,6 +5424,31 @@ export function createApp({
     }
   });
 
+  // Published lessons from the platform courses, which instructors can assign to classes.
+  app.get("/api/instructor/library", requireInstructor, async (_request, response, next) => {
+    try {
+      const result = await db.pool.query(`
+        SELECT l.id, l.title, l.description, c.title AS course_title, m.title AS module_title
+        FROM lessons l
+        JOIN modules m ON m.id=l.module_id
+        JOIN courses c ON c.id=m.course_id
+        WHERE c.ownership_type='platform' AND l.status='published' AND l.published_lesson_version_id IS NOT NULL
+        ORDER BY c.title, m.position, l.position
+      `);
+      response.json({
+        lessons: result.rows.map((row) => ({
+          id: row.id,
+          title: row.title,
+          description: row.description,
+          courseTitle: row.course_title,
+          moduleTitle: row.module_title,
+        })),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/instructor/lessons", requireInstructor, async (request, response, next) => {
     try {
       const lessons = await db.listLessons(isPlatformAdminSession(request.auth)
@@ -5539,6 +5472,10 @@ export function createApp({
       next(error);
     }
   });
+
+  function lessonHasVideo(lesson) {
+    return Boolean(lesson.video_storage_key || lesson.video_path);
+  }
 
   const EDITABLE_STATUSES = ["processing_complete", "published", "unpublished"];
 
@@ -5578,7 +5515,9 @@ export function createApp({
         return;
       }
       if (body.content !== undefined) {
-        const contentError = validateLessonLanguages(body.content, lesson.target_languages);
+        const contentError = validateLessonLanguages(body.content, lesson.target_languages, {
+          requireTimes: lessonHasVideo(lesson),
+        });
         if (contentError) {
           response.status(400).json({ error: contentError });
           return;
@@ -5609,7 +5548,9 @@ export function createApp({
         response.status(409).json({ error: "A lesson cannot be reviewed before processing completes." });
         return;
       }
-      const contentError = validateLessonLanguages(lesson.content, lesson.target_languages);
+      const contentError = validateLessonLanguages(lesson.content, lesson.target_languages, {
+        requireTimes: lessonHasVideo(lesson),
+      });
       if (contentError) {
         response.status(409).json({ error: `The lesson is not ready for review: ${contentError}` });
         return;
@@ -5717,7 +5658,7 @@ export function createApp({
   return app;
 }
 
-function validateLessonLanguages(content, expectedTargetLanguages = []) {
+function validateLessonLanguages(content, expectedTargetLanguages = [], options = {}) {
   if (!content || typeof content !== "object" || Array.isArray(content) || !content.en) {
     return "Content must include an English (en) lesson.";
   }
@@ -5733,7 +5674,7 @@ function validateLessonLanguages(content, expectedTargetLanguages = []) {
     return "Content must include every local language selected for this lesson.";
   }
   for (const language of ["en", ...targetLanguages]) {
-    const languageError = validateLessonContent(content[language]);
+    const languageError = validateLessonContent(content[language], undefined, options);
     if (languageError) return `${language} lesson: ${languageError}`;
     if (content.en.sections.length !== content[language].sections.length) {
       return `English and ${language} must have the same number of sections.`;

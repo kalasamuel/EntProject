@@ -36,12 +36,22 @@ testOnBackends("organisations sign up with a plan and become its administrator",
 
   const plansResponse = await fetch(`${baseUrl}/api/v1/plans`);
   const { plans } = await plansResponse.json();
-  assert.deepEqual(plans.map((plan) => plan.id), ["free", "standard", "premium"]);
+  assert.deepEqual(plans.map((plan) => plan.id), ["free", "small", "medium", "large"]);
   assert.equal(plans[0].limits.instructors, 2);
-  assert.equal(plans[2].limits.learners, null);
+  assert.deepEqual(
+    plans.map((plan) => [plan.name, plan.priceLabel, plan.annualPriceUgx, plan.limits.learners]),
+    [
+      ["Free trial", "Free", null, 30],
+      ["Small", "UGX 1,000,000 a year", 1000000, 100],
+      ["Medium", "UGX 2,500,000 a year", 2500000, 300],
+      ["Large", "UGX 5,000,000 a year", 5000000, null],
+    ],
+  );
 
   const badPlan = await registerOrganisation(baseUrl, signupBody({ planId: "gold" }));
   assert.equal(badPlan.response.status, 400);
+  const retiredPlan = await registerOrganisation(baseUrl, signupBody({ planId: "standard" }));
+  assert.equal(retiredPlan.response.status, 400);
 
   const body = signupBody();
   const signup = await registerOrganisation(baseUrl, body);
@@ -69,7 +79,7 @@ testOnBackends("organisations sign up with a plan and become its administrator",
 
 testOnBackends("plan changes are refused when current usage exceeds the new limits", async (_t, { pool, startBackend }) => {
   const { baseUrl } = await startBackend();
-  const signup = await registerOrganisation(baseUrl, signupBody({ planId: "standard" }));
+  const signup = await registerOrganisation(baseUrl, signupBody({ planId: "small" }));
   const organisationId = signup.payload.organisation.id;
   for (let index = 0; index < 3; index += 1) {
     await createMember(pool, { role: "instructor", organisationId });
@@ -86,11 +96,11 @@ testOnBackends("plan changes are refused when current usage exceeds the new limi
   const upgrade = await fetch(`${baseUrl}/api/v1/organisations/${organisationId}/subscription`, {
     method: "PUT",
     headers: signup.headers,
-    body: JSON.stringify({ planId: "premium" }),
+    body: JSON.stringify({ planId: "large" }),
   });
   assert.equal(upgrade.status, 200);
   const payload = await upgrade.json();
-  assert.equal(payload.subscription.plan.id, "premium");
+  assert.equal(payload.subscription.plan.id, "large");
   assert.equal(payload.usage.instructors, 3);
 
   const outsider = await createMember(pool, { role: "organisation_admin" });

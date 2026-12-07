@@ -84,8 +84,8 @@ test("an uploaded video becomes a reviewed bilingual lesson that students can wa
     await expect(card.getByRole("heading", { name: "Luganda: Kebera obubaka bwa mobile money" })).toBeVisible();
     await card.getByRole("button", { name: "Approve English" }).click();
     await expect(orgAdmin.getByRole("status").filter({ hasText: "English version" })).toBeVisible();
-    await card.getByRole("button", { name: "Approve Luganda" }).click();
-    await expect(orgAdmin.getByRole("status").filter({ hasText: "Luganda version" })).toBeVisible();
+    await card.getByRole("button", { name: "Approve translations" }).click();
+    await expect(orgAdmin.getByRole("status").filter({ hasText: "translations of" })).toBeVisible();
     await card.getByRole("button", { name: "Publish" }).click();
     await expect(orgAdmin.getByRole("status").filter({ hasText: `"${TITLE}" is published` })).toBeVisible();
   });

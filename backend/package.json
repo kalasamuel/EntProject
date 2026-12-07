@@ -7,9 +7,10 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "dev": "node --watch src/server.js",
+    "dev": "node --import ./src/dev-sqlite-env.js --watch src/server.js",
     "start": "node src/server.js",
     "test": "node --test test/*.test.js",
+    "test:sunbird": "node scripts/test-sunbird-translation.js",
     "db:migrate": "node src/migrate.js",
     "seed:content": "node scripts/seed-content.js",
     "db:migrate:media": "node src/migrate-media-to-azure.js",

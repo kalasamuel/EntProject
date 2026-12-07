@@ -50,8 +50,8 @@ test("platform admin, organisation, instructor and student complete the lesson w
     await expect(card.getByRole("heading", { name: /Luganda: Passwords ne PINs/ })).toBeVisible();
     await card.getByRole("button", { name: "Approve English" }).click();
     await expect(admin.getByRole("status").filter({ hasText: "English version" })).toBeVisible();
-    await card.getByRole("button", { name: "Approve Luganda" }).click();
-    await expect(admin.getByRole("status").filter({ hasText: "Luganda version" })).toBeVisible();
+    await card.getByRole("button", { name: "Approve translations" }).click();
+    await expect(admin.getByRole("status").filter({ hasText: "translations of" })).toBeVisible();
     await card.getByRole("button", { name: "Publish" }).click();
     await expect(admin.getByRole("status").filter({ hasText: `"${LESSON}" is published` })).toBeVisible();
     await expect(admin.getByRole("button", { name: `Unpublish ${LESSON}` })).toBeVisible();

@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import { apiRequest } from "../lib/api.js";
+import { lessonLanguageName } from "../lib/lesson-languages.js";
 
 const LANGUAGES = [
   { code: "en", name: "English", reviewType: "educational", approvedKey: "englishApproved" },
-  { code: "lg", name: "Luganda", reviewType: "language", approvedKey: "lugandaApproved" },
+  { code: "translations", name: "translations", reviewType: "language", approvedKey: "translationsApproved" },
 ];
 
 function reviewSummary(review) {
-  if (review.englishApproved && review.lugandaApproved) return "Both languages approved, ready to publish";
-  if (review.englishApproved) return "English approved, Luganda waiting";
-  if (review.lugandaApproved) return "Luganda approved, English waiting";
+  const translationsApproved = review.translationsApproved ?? review.lugandaApproved;
+  if (review.englishApproved && translationsApproved) return "English and translations approved, ready to publish";
+  if (review.englishApproved) return "English approved, translations waiting";
+  if (translationsApproved) return "Translations approved, English waiting";
   return "Waiting for review";
 }
 
-function LessonLanguage({ name, content }) {
+function LessonLanguage({ code, name, content }) {
   if (!content) {
     return (
       <div>
@@ -24,7 +26,7 @@ function LessonLanguage({ name, content }) {
     );
   }
   return (
-    <div lang={name === "Luganda" ? "lg" : "en"}>
+    <div lang={code}>
       <h4>{name}: {content.title}</h4>
       {content.objectives?.length > 0 && (
         <>
@@ -68,7 +70,7 @@ function LessonLanguage({ name, content }) {
   );
 }
 
-const INTRO = "Instructors send lessons here once they have checked the AI draft. Read both languages, approve each one or ask for changes, then publish the lesson.";
+const INTRO = "Instructors send lessons here once they have checked the AI draft. Read the English version and the translations, approve them or ask for changes, then publish the lesson.";
 
 // A queue of lessons waiting for review. Organisation admins see their
 // organisation's lessons; platform admins pass the platform queue endpoint.
@@ -121,10 +123,13 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
   }
 
   function approve(lesson, language) {
+    const message = language.code === "en"
+      ? `The English version of "${lesson.title}" is approved.`
+      : `The translations of "${lesson.title}" are approved.`;
     return act(
       `/api/v1/lessons/${lesson.id}/reviews`,
       { reviewType: language.reviewType, decision: "approved", comments: comments[lesson.id] || "" },
-      `The ${language.name} version of "${lesson.title}" is approved.`,
+      message,
     );
   }
 
@@ -164,7 +169,9 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
         <div className="stack">
           {queue.waiting.map((lesson) => {
             const open = openLesson === lesson.id;
-            const bothApproved = lesson.review.englishApproved && lesson.review.lugandaApproved;
+            const translationsApproved = lesson.review.translationsApproved
+              ?? lesson.review.lugandaApproved;
+            const bothApproved = lesson.review.englishApproved && translationsApproved;
             return (
               <article className="card" key={lesson.id}>
                 <span className="tag">{t(reviewSummary(lesson.review))}</span>
@@ -201,8 +208,13 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
                 {open && (
                   <>
                     <div className="two-column">
-                      {LANGUAGES.map((language) => (
-                        <LessonLanguage key={language.code} name={language.name} content={lesson.content?.[language.code]} />
+                      {Object.keys(lesson.content || {}).map((code) => (
+                        <LessonLanguage
+                          key={code}
+                          code={code}
+                          name={lessonLanguageName(code)}
+                          content={lesson.content[code]}
+                        />
                       ))}
                     </div>
                     <label className="form-field">
@@ -215,17 +227,24 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
                       />
                     </label>
                     <div className="cluster">
-                      {LANGUAGES.map((language) => (
+                      {LANGUAGES.map((language) => {
+                        const approved = language.code === "translations"
+                          ? translationsApproved
+                          : lesson.review[language.approvedKey];
+                        return (
                         <button
                           key={language.code}
                           className="btn btn-primary"
                           type="button"
-                          disabled={busy || lesson.review[language.approvedKey]}
+                          disabled={busy || approved}
                           onClick={() => approve(lesson, language)}
                         >
-                          {lesson.review[language.approvedKey] ? `${language.name} approved` : `Approve ${language.name}`}
+                          {approved
+                            ? `${language.code === "en" ? "English" : "Translations"} approved`
+                            : `Approve ${language.name}`}
                         </button>
-                      ))}
+                        );
+                      })}
                       <button
                         className="btn btn-secondary"
                         type="button"

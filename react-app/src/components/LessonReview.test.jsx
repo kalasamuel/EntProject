@@ -21,7 +21,7 @@ function waitingLesson(review = {}) {
     id: "lesson-1",
     title: "Safe browsing",
     instructorName: "Grace",
-    content: { en: language(""), lg: language("lg:") },
+    content: { en: language(""), lg: language("lg:"), ach: language("ach:") },
     review: { status: "pending_educational_review", englishApproved: false, lugandaApproved: false, ...review },
   };
 }
@@ -63,13 +63,14 @@ describe("organisation lesson review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Read lesson" }));
     expect(screen.getByRole("heading", { name: "English: Safe browsing" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Luganda: lg:Safe browsing" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Acholi: ach:Safe browsing" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Approve English" }));
     expect(await screen.findByText('The English version of "Safe browsing" is approved.')).toBeInTheDocument();
     const [[, options]] = fetchMock.callsTo("POST /api/v1/lessons/lesson-1/reviews");
     expect(JSON.parse(options.body)).toMatchObject({ reviewType: "educational", decision: "approved" });
     expect(await screen.findByRole("button", { name: "English approved" })).toBeDisabled();
-    expect(screen.getByText("English approved, Luganda waiting")).toBeInTheDocument();
+    expect(screen.getByText("English approved, translations waiting")).toBeInTheDocument();
   });
 
   it("needs a comment before sending a lesson back", async () => {

@@ -9,6 +9,8 @@ import { createLessonPipeline } from "./pipeline.js";
 import { createGeminiProvider } from "./providers/gemini.js";
 import { createGeminiTranslateProvider } from "./providers/gemini-translate.js";
 import { createGoogleTranslateProvider } from "./providers/google-translate.js";
+import { createSunbirdTranslateProvider } from "./providers/sunbird-translate.js";
+import { createTranslationRouter } from "./providers/translation-router.js";
 import { createTranscriber } from "./providers/transcriber.js";
 import { createAuth } from "./auth.js";
 import { createEmailDelivery } from "./email.js";
@@ -35,9 +37,14 @@ export async function createBackend(config, {
   if (shouldRunMigrations) {
     await runMigrations(db.pool);
   }
-  const translator = providers.translator || (config.googleTranslateApiKey
-    ? createGoogleTranslateProvider(config)
-    : createGeminiTranslateProvider(config));
+  const translator = providers.translator || createTranslationRouter({
+    lugandaProvider: createGeminiTranslateProvider(config),
+    otherLanguageProvider: config.sunbirdApiKey
+      ? createSunbirdTranslateProvider(config)
+      : config.googleTranslateApiKey
+        ? createGoogleTranslateProvider(config)
+        : createGeminiTranslateProvider(config),
+  });
   const pipeline = createLessonPipeline({
     db,
     transcriber: providers.transcriber || createTranscriber(config),

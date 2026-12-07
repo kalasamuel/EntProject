@@ -729,7 +729,7 @@ export function TranslationsPage({ currentPath }) {
         </div>
         <LessonReview
           endpoint="/api/v1/platform/lessons/review"
-          intro="Lessons for the platform courses wait here. Read both languages, approve each one or ask for changes, then publish. Instructors can then add published lessons to their classes."
+          intro="Lessons for the platform courses wait here. Read the English version and the translations, approve them or ask for changes, then publish. Instructors can then add published lessons to their classes."
         />
       </main>
     </AdminLayout>

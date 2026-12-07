@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import lessonWorkflowStyles from "../styles/instructor-lesson-workflow.css?inline";
 import LessonContentEditor from "../components/LessonContentEditor.jsx";
 import { apiRequest, csrfHeaders } from "../lib/api.js";
+import { LESSON_LANGUAGES, lessonLanguageName } from "../lib/lesson-languages.js";
 
 const PROCESSING_STATUSES = new Set([
   "queued",
@@ -14,7 +15,7 @@ const STATUS_LABELS = {
   queued: "Queued",
   transcribing: "Transcribing video",
   generating: "Creating lesson and quiz",
-  translating: "Translating to Luganda",
+  translating: "Translating selected languages",
   processing_complete: "Ready to review",
   published: "Published",
   unpublished: "Unpublished",
@@ -24,7 +25,7 @@ const STATUS_LABELS = {
 const FAILED_STAGE_LABELS = {
   transcribing: "transcription",
   generating: "lesson generation",
-  translating: "Luganda translation",
+  translating: "selected-language translation",
 };
 
 async function readResponse(response) {
@@ -161,6 +162,9 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
 
     try {
       const formData = new FormData(form);
+      if (formData.getAll("targetLanguages").length === 0) {
+        throw new Error("Choose at least one local language for translation.");
+      }
       const classId = formData.get("classId");
       formData.delete("classId");
       const response = await fetch("/api/instructor/lessons", {
@@ -228,7 +232,7 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
     setNotice("");
     try {
       await apiRequest(`/api/instructor/lessons/${lesson.id}/submit`, { method: "POST" });
-      setNotice(`"${lesson.title}" was sent for review. An organisation admin will check both languages and publish it.`);
+      setNotice(`"${lesson.title}" was sent for review. An organisation admin will check the English and selected-language versions before publishing.`);
       await refreshLessons();
     } catch (requestError) {
       setError(requestError.message);
@@ -291,9 +295,9 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
           <p>
             Upload an English teaching video. The system transcribes it,
             splits it into lesson sections, writes a quiz and translates
-            everything into Luganda. Check and edit the result, then submit it
-            for review. An organisation admin approves the English and Luganda
-            versions and publishes it to the classes you choose.
+            everything into the local languages you select. Check and edit the
+            result, then submit it for review. An organisation admin approves
+            the English and translated versions before publishing.
           </p>
         </div>
       </div>
@@ -336,6 +340,25 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
               placeholder="For example: show learners how to spot fake links in SMS messages. The AI uses this to shape the lesson."
             />
           </label>
+          <fieldset className="form-field lesson-upload-form__wide">
+            <legend className="form-label">Translate into local languages</legend>
+            <span className="lesson-workflow__hint">
+              Choose one or more languages. Luganda is selected by default.
+            </span>
+            <div className="cluster">
+              {LESSON_LANGUAGES.filter(({ code }) => code !== "en").map(({ code, name }) => (
+                <label key={code}>
+                  <input
+                    type="checkbox"
+                    name="targetLanguages"
+                    value={code}
+                    defaultChecked={code === "lg"}
+                  />{" "}
+                  {name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="form-field lesson-upload-form__wide">
             <label className="form-label" htmlFor="instructor-lesson-video">
               English video
@@ -499,7 +522,7 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
                 )}
                 {review === "waiting" && (
                   <p className="lesson-workflow__hint">
-                    An organisation admin is checking the English and Luganda versions.
+                    An organisation admin is checking the English and selected-language versions.
                   </p>
                 )}
                 {lesson.status === "published" && review !== "published" && (
@@ -572,8 +595,9 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
                         value={previewLanguage}
                         onChange={(event) => setSelectedLanguage(event.target.value)}
                       >
-                        <option value="en">English</option>
-                        <option value="lg" disabled={!lesson.content?.lg}>Luganda</option>
+                        {Object.keys(lesson.content || {}).map((code) => (
+                          <option key={code} value={code}>{lessonLanguageName(code)}</option>
+                        ))}
                       </select>
                     </label>
                     <h5>{content.title}</h5>
@@ -609,7 +633,7 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
                     </ol>
                     {transcript?.length > 0 && (
                       <details>
-                        <summary>View {previewLanguage === "en" ? "English" : "Luganda"} transcript</summary>
+                        <summary>View {lessonLanguageName(previewLanguage)} transcript</summary>
                         <ol className="lesson-workflow__transcript">
                           {transcript.map((segment, index) => (
                             <li key={`${segment.start}-${index}`}>

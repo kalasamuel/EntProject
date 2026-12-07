@@ -7,7 +7,62 @@ import {
   translateLessonContent,
   validateLessonContent,
 } from "./lesson-content.js";
+import { SUNBIRD_TARGET_LANGUAGES } from "./providers/sunbird-translate.js";
 import { toWebVtt } from "./subtitles.js";
+
+const SUNBIRD_DEMO_SECTION_LIMIT = 1;
+const SUNBIRD_DEMO_TRANSLATION_SCOPE = "objectives_and_first_section";
+
+function log(logger, level, event, details) {
+  const write = logger?.[level];
+  if (typeof write === "function") write.call(logger, event, details);
+}
+
+function safeErrorDetails(error) {
+  const message = error instanceof Error ? error.message : "";
+  const httpStatus = Number(error?.httpStatus)
+    || Number(/\((\d{3})\)/.exec(message)?.[1])
+    || undefined;
+  const code = typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(error.code)
+    ? error.code
+    : undefined;
+  const causeCode = typeof error?.cause?.code === "string"
+      && /^[A-Za-z0-9_-]{1,60}$/.test(error.cause.code)
+    ? error.cause.code
+    : undefined;
+  const retryAfter = typeof error?.retryAfter === "string"
+      && /^[A-Za-z0-9 ,:-]{1,60}$/.test(error.retryAfter)
+    ? error.retryAfter
+    : undefined;
+  const providerErrorCode = Number.isSafeInteger(error?.providerErrorCode)
+    ? error.providerErrorCode
+    : typeof error?.providerErrorCode === "string"
+        && /^[A-Za-z0-9_-]{1,60}$/.test(error.providerErrorCode)
+      ? error.providerErrorCode
+      : undefined;
+  const providerErrorStatus = typeof error?.providerErrorStatus === "string"
+      && /^[A-Za-z0-9_-]{1,60}$/.test(error.providerErrorStatus)
+    ? error.providerErrorStatus
+    : undefined;
+  const providerErrorMessage = typeof error?.providerErrorMessage === "string"
+      && /^((GEMINI|SUNBIRD|GOOGLE_TRANSLATE)_HTTP_ERROR)$/.test(code || "")
+    ? error.providerErrorMessage
+      .replace(/[\u0000-\u001f\u007f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 300)
+    : undefined;
+  return {
+    errorName: error instanceof Error ? error.name : "UnknownError",
+    ...(httpStatus ? { httpStatus } : {}),
+    ...(code ? { errorCode: code } : {}),
+    ...(causeCode ? { errorCauseCode: causeCode } : {}),
+    ...(retryAfter ? { retryAfter } : {}),
+    ...(providerErrorCode !== undefined ? { providerErrorCode } : {}),
+    ...(providerErrorStatus ? { providerErrorStatus } : {}),
+    ...(providerErrorMessage ? { providerErrorMessage } : {}),
+  };
+}
 
 export function createLessonPipeline({
   db,
@@ -15,6 +70,7 @@ export function createLessonPipeline({
   generator,
   translator,
   mediaStorage,
+  logger = console,
   maxProcessingChars = 100_000,
 }) {
   return {
@@ -29,21 +85,55 @@ export function createLessonPipeline({
         : lesson.transcript?.en
           ? "generating"
           : "transcribing";
+      const pipelineStartedAt = Date.now();
+      const translationProvider = translator.name || "custom";
       let downloadedVideoPath = null;
+      let currentTargetLanguage = null;
+      let transcriptionStartedAt = null;
 
       try {
+        const targetLanguages = Array.isArray(lesson.target_languages)
+          ? [...new Set(lesson.target_languages)]
+          : ["lg"];
+        if (targetLanguages.length === 0
+            || targetLanguages.some((language) =>
+              !Object.hasOwn(SUNBIRD_TARGET_LANGUAGES, language))) {
+          throw new Error("The lesson has an invalid target language selection.");
+        }
+
+        log(logger, "info", "lesson_pipeline_started", {
+          lessonId,
+          stage: currentStage,
+          targetLanguages,
+          translationProvider,
+          transcriber: transcriber.name || "custom",
+          transcriptionModel: transcriber.model || "custom",
+          generationModel: generator.model || generator.name || "custom",
+          transcriptCheckpointAvailable: Array.isArray(lesson.transcript?.en)
+            && lesson.transcript.en.length > 0,
+          englishLessonCheckpointAvailable: Boolean(lesson.content?.en),
+        });
+
         let videoPath = lesson.video_path;
         if (!videoPath && lesson.video_storage_key && mediaStorage) {
+          const downloadStartedAt = Date.now();
+          log(logger, "info", "lesson_pipeline_media_download_started", { lessonId });
           downloadedVideoPath = path.join(os.tmpdir(), `edtech-${crypto.randomUUID()}.mp4`);
           videoPath = await mediaStorage.downloadToFile(
             lesson.video_storage_key,
             downloadedVideoPath,
           );
+          log(logger, "info", "lesson_pipeline_media_download_completed", {
+            lessonId,
+            durationMs: Date.now() - downloadStartedAt,
+          });
         }
         let englishSegments = lesson.transcript?.en;
         if (!Array.isArray(englishSegments) || englishSegments.length === 0) {
           if (!videoPath) throw new Error("The lesson source video is unavailable.");
           currentStage = "transcribing";
+          log(logger, "info", "lesson_pipeline_stage_started", { lessonId, stage: currentStage });
+          transcriptionStartedAt = Date.now();
           await db.setStatus(lessonId, currentStage);
           englishSegments = await transcriber.transcribe(
             videoPath,
@@ -63,6 +153,13 @@ export function createLessonPipeline({
           if (!Array.isArray(englishSegments) || englishSegments.length === 0) {
             throw new Error("No English speech was detected.");
           }
+        } else {
+          log(logger, "info", "lesson_pipeline_stage_skipped", {
+            lessonId,
+            stage: "transcribing",
+            reason: "saved_checkpoint",
+            segmentCount: englishSegments.length,
+          });
         }
         await db.setProgress(lessonId, 100, "Transcription complete");
         const transcriptCharacters = englishSegments.reduce(
@@ -76,10 +173,20 @@ export function createLessonPipeline({
         if (!lesson.transcript?.en) {
           await db.saveEnglishTranscript(lessonId, englishSegments);
         }
+        if (transcriptionStartedAt !== null) {
+          log(logger, "info", "lesson_pipeline_stage_completed", {
+            lessonId,
+            stage: "transcribing",
+            durationMs: Date.now() - transcriptionStartedAt,
+            segmentCount: englishSegments.length,
+          });
+        }
 
         let englishLesson = lesson.content?.en;
         if (validateLessonContent(englishLesson)) {
           currentStage = "generating";
+          log(logger, "info", "lesson_pipeline_stage_started", { lessonId, stage: currentStage });
+          const stageStartedAt = Date.now();
           await db.setStatus(lessonId, currentStage);
           englishLesson = await generator.generateLesson(englishSegments, {
             lessonTitle: lesson.title || "",
@@ -96,53 +203,209 @@ export function createLessonPipeline({
             throw new Error(`Generated lesson is invalid: ${lessonError}`);
           }
           await db.saveEnglishLesson(lessonId, englishLesson);
+          log(logger, "info", "lesson_pipeline_stage_completed", {
+            lessonId,
+            stage: currentStage,
+            durationMs: Date.now() - stageStartedAt,
+          });
+        } else {
+          log(logger, "info", "lesson_pipeline_stage_skipped", {
+            lessonId,
+            stage: "generating",
+            reason: "saved_checkpoint",
+          });
         }
 
         currentStage = "translating";
+        const translationStartedAt = Date.now();
+        log(logger, "info", "lesson_pipeline_stage_started", {
+          lessonId,
+          stage: currentStage,
+          translationProvider,
+          targetLanguages,
+        });
         await db.setStatus(lessonId, currentStage);
         const sourceValues = [
           ...englishSegments.map((segment) => segment.text),
           ...lessonTextValues(englishLesson),
         ];
-        const translationCharacters = sourceValues.reduce((total, text) => total + text.length, 0);
-        if (translationCharacters > maxProcessingChars) {
-          throw new Error(`Lesson content exceeds the ${maxProcessingChars}-character translation limit.`);
-        }
-        const translatedValues = await translator.translateMany(sourceValues, {
-          onProgress: ({ completed, total, percent }) => {
-            db.setProgress(
-              lessonId,
-              Math.max(0, Math.min(99, Math.round(percent))),
-              `Translating to Luganda: ${completed} of ${total} text segments`,
-            );
-          },
-        });
-        if (!Array.isArray(translatedValues) || translatedValues.length !== sourceValues.length
-            || translatedValues.some((text) => typeof text !== "string" || !text.trim())) {
-          throw new Error("Translation returned incomplete Luganda content.");
-        }
         const transcriptTranslationCount = englishSegments.length;
-        const lugandaSegments = englishSegments.map((segment, index) => ({
-          ...segment,
-          text: translatedValues[index],
-        }));
-        const lugandaLesson = translateLessonContent(
-          englishLesson,
-          translatedValues.slice(transcriptTranslationCount),
+        const sunbirdObjectiveCount = englishLesson.objectives.length;
+        const sunbirdSectionValues = englishLesson.sections
+          .slice(0, SUNBIRD_DEMO_SECTION_LIMIT)
+          .flatMap(({ heading, content: sectionContent }) => [heading, sectionContent]);
+        const sunbirdDemoValues = [
+          ...englishLesson.objectives,
+          ...sunbirdSectionValues,
+        ];
+        const fullTranslationCharacters = sourceValues.reduce(
+          (total, text) => total + text.length,
+          0,
         );
-        const lugandaValidationError = validateLessonContent(lugandaLesson);
-        if (lugandaValidationError) {
-          throw new Error(`Translated lesson is invalid: ${lugandaValidationError}`);
+        const partialTranslationCharacters = sunbirdDemoValues.reduce(
+          (total, text) => total + text.length,
+          0,
+        );
+        const plannedTranslationCharacters = targetLanguages.reduce(
+          (total, language) => total + (
+            language === "lg" ? fullTranslationCharacters : partialTranslationCharacters
+          ),
+          0,
+        );
+        if (plannedTranslationCharacters > maxProcessingChars) {
+          throw new Error(`Selected-language translation input exceeds the ${maxProcessingChars}-character processing limit.`);
         }
-        const content = { en: englishLesson, lg: lugandaLesson };
-        const transcript = { en: englishSegments, lg: lugandaSegments };
-        const subtitles = {
-          en: englishSubtitles,
-          lg: toWebVtt(lugandaSegments),
-        };
 
-        await db.completeLesson(lessonId, content, transcript, subtitles);
+        const content = { en: englishLesson };
+        const transcript = { en: englishSegments };
+        const subtitles = { en: englishSubtitles };
+        let completedLanguages = 0;
+        let completedTranslationItems = 0;
+        const totalTranslationSegments = targetLanguages.reduce(
+          (total, language) => total + (
+            language === "lg" ? sourceValues.length : sunbirdDemoValues.length
+          ),
+          0,
+        );
+
+        for (const targetLanguage of targetLanguages) {
+          currentTargetLanguage = targetLanguage;
+          const languageName = SUNBIRD_TARGET_LANGUAGES[targetLanguage].name;
+          const languageTranslator = translator.nameForLanguage?.(targetLanguage)
+            || translationProvider;
+          const isFullTranslation = targetLanguage === "lg";
+          const languageSourceValues = isFullTranslation ? sourceValues : sunbirdDemoValues;
+          const languageStartedAt = Date.now();
+          log(logger, "info", "lesson_pipeline_language_translation_started", {
+            lessonId,
+            translationProvider: languageTranslator,
+            targetLanguage,
+            translationScope: isFullTranslation
+              ? "full_lesson_and_transcript"
+              : SUNBIRD_DEMO_TRANSLATION_SCOPE,
+            itemCount: languageSourceValues.length,
+          });
+          const translatedValues = await translator.translateMany(languageSourceValues, {
+            targetLanguage,
+            onProgress: ({
+              completed,
+              total,
+              percent,
+              requestIndex,
+              requestCount,
+            }) => {
+              const languageCompleted = completed;
+              const overallCompleted = completedTranslationItems + languageCompleted;
+              const overallPercent = totalTranslationSegments
+                ? (overallCompleted / totalTranslationSegments) * 100
+                : percent;
+              if (Number.isInteger(requestIndex) && Number.isInteger(requestCount)) {
+                log(logger, "info", "lesson_pipeline_translation_request_completed", {
+                  lessonId,
+                  translationProvider: languageTranslator,
+                  targetLanguage,
+                  requestIndex,
+                  requestCount,
+                  completedItems: languageCompleted,
+                  totalItems: languageSourceValues.length,
+                  ...(!isFullTranslation
+                    ? { fieldIndex: requestIndex, fieldCount: languageSourceValues.length }
+                    : {}),
+                });
+              }
+              db.setProgress(
+                lessonId,
+                Math.max(0, Math.min(99, Math.round(overallPercent))),
+                `Translating to ${languageName}: ${languageCompleted} of ${languageSourceValues.length} text fields`,
+              );
+            },
+          });
+          if (!Array.isArray(translatedValues)
+              || translatedValues.length !== languageSourceValues.length
+              || translatedValues.some((text) => typeof text !== "string" || !text.trim())) {
+            throw new Error(`Translation returned incomplete ${languageName} content.`);
+          }
+
+          let translatedSegments = englishSegments;
+          let translatedLesson;
+          if (isFullTranslation) {
+            translatedSegments = englishSegments.map((segment, index) => ({
+              ...segment,
+              text: translatedValues[index],
+            }));
+            translatedLesson = translateLessonContent(
+              englishLesson,
+              translatedValues.slice(transcriptTranslationCount),
+            );
+          } else {
+            translatedLesson = {
+              ...englishLesson,
+              objectives: translatedValues.slice(0, sunbirdObjectiveCount),
+              sections: englishLesson.sections.map((section, index) => (
+                index < SUNBIRD_DEMO_SECTION_LIMIT
+                  ? {
+                    ...section,
+                    heading: translatedValues[sunbirdObjectiveCount + index * 2],
+                    content: translatedValues[sunbirdObjectiveCount + index * 2 + 1],
+                  }
+                  : section
+              )),
+            };
+          }
+          const validationError = validateLessonContent(translatedLesson);
+          if (validationError) {
+            throw new Error(`Translated ${languageName} lesson is invalid: ${validationError}`);
+          }
+
+          content[targetLanguage] = translatedLesson;
+          transcript[targetLanguage] = translatedSegments;
+          subtitles[targetLanguage] = toWebVtt(translatedSegments);
+          completedLanguages += 1;
+          completedTranslationItems += languageSourceValues.length;
+          log(logger, "info", "lesson_pipeline_language_translation_completed", {
+            lessonId,
+            translationProvider: languageTranslator,
+            targetLanguage,
+            itemCount: translatedValues.length,
+            translationScope: isFullTranslation
+              ? "full_lesson_and_transcript"
+              : SUNBIRD_DEMO_TRANSLATION_SCOPE,
+            durationMs: Date.now() - languageStartedAt,
+          });
+        }
+
+        await db.completeLesson(
+          lessonId,
+          content,
+          transcript,
+          subtitles,
+          translator.name || "custom",
+        );
+        log(logger, "info", "lesson_pipeline_stage_completed", {
+          lessonId,
+          stage: currentStage,
+          translationProvider,
+          durationMs: Date.now() - translationStartedAt,
+          completedLanguageCount: completedLanguages,
+        });
+        log(logger, "info", "lesson_pipeline_completed", {
+          lessonId,
+          durationMs: Date.now() - pipelineStartedAt,
+        });
       } catch (error) {
+        log(logger, "error", "lesson_pipeline_failed", {
+          lessonId,
+          stage: currentStage,
+          ...(currentTargetLanguage ? { targetLanguage: currentTargetLanguage } : {}),
+          ...(currentStage === "translating"
+            ? {
+              translationProvider: translator.nameForLanguage?.(currentTargetLanguage)
+                || translationProvider,
+            }
+            : {}),
+          durationMs: Date.now() - pipelineStartedAt,
+          ...safeErrorDetails(error),
+        });
         await db.setStatus(
           lessonId,
           "failed",

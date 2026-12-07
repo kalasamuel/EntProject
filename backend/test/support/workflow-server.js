@@ -23,6 +23,7 @@ const luganda = {
 
 const providers = {
   transcriber: {
+    name: "workflow-transcriber",
     async transcribe(videoPath) {
       const bytes = await fs.readFile(videoPath);
       if (bytes.includes("silent")) return [];
@@ -30,6 +31,7 @@ const providers = {
     },
   },
   generator: {
+    name: "workflow-generator",
     async generateLesson() {
       return {
         title: "Check a mobile money message",
@@ -51,6 +53,7 @@ const providers = {
     },
   },
   translator: {
+    name: "workflow-translator",
     async translateMany(values) {
       return values.map((value) => luganda[value] || `(Luganda) ${value}`);
     },

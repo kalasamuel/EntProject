@@ -4,7 +4,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { createCourseModule, createMember, signIn } from "./backend.js";
 
-export function bilingualLesson(heading = "Check links") {
+export function bilingualLesson(heading = "Check links", targetLanguages = ["lg"]) {
   const language = (prefix) => ({
     title: `${prefix}Safe browsing`,
     objectives: [`${prefix}Identify suspicious links.`],
@@ -17,11 +17,21 @@ export function bilingualLesson(heading = "Check links") {
       explanation: `${prefix}Inspect the link before opening it.`,
     }],
   });
-  return { en: language(""), lg: language("lg:") };
+  return Object.fromEntries([
+    ["en", language("")],
+    ...targetLanguages.map((code) => [code, language(`${code}:`)]),
+  ]);
 }
 
 // Creates a lesson in the instructor's organisation and marks AI processing as finished.
-export async function processedLesson({ db, pool, config, organisationId, createdBy }) {
+export async function processedLesson({
+  db,
+  pool,
+  config,
+  organisationId,
+  createdBy,
+  targetLanguages = ["lg"],
+}) {
   const { moduleId } = await createCourseModule(pool, { organisationId });
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const videoPath = path.join(config.uploadsDir, `${crypto.randomUUID()}.webm`);
@@ -31,10 +41,18 @@ export async function processedLesson({ db, pool, config, organisationId, create
     title: "Safe browsing",
     moduleId,
     createdBy,
+    targetLanguages,
     videoPath,
     createdAt: new Date().toISOString(),
   });
-  await db.completeLesson(lesson.id, bilingualLesson(), { en: [{ start: 0, end: 2, text: "Check links." }] }, { en: "WEBVTT" });
+  const content = bilingualLesson("Check links", targetLanguages);
+  const transcript = { en: [{ start: 0, end: 2, text: "Check links." }] };
+  const subtitles = { en: "WEBVTT" };
+  for (const code of targetLanguages) {
+    transcript[code] = [{ start: 0, end: 2, text: `${code}:Check links.` }];
+    subtitles[code] = "WEBVTT";
+  }
+  await db.completeLesson(lesson.id, content, transcript, subtitles);
   return lesson.id;
 }
 

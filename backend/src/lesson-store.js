@@ -6,6 +6,7 @@ function parseJson(value) {
 
 function mapLesson(row) {
   if (!row) return null;
+  const inputMetadata = parseJson(row.input_metadata_json) || {};
   return {
     id: row.id,
     title: row.title,
@@ -29,6 +30,7 @@ function mapLesson(row) {
       live: row.latest_status === "published"
         && row.latest_version_id === row.published_lesson_version_id,
       englishApproved: Boolean(row.latest_english_approved_at),
+      translationsApproved: Boolean(row.latest_luganda_approved_at),
       lugandaApproved: Boolean(row.latest_luganda_approved_at),
       changesRequested: ["changes_requested", "rejected"].includes(row.latest_editorial_status)
         ? row.latest_review_comment || ""
@@ -39,6 +41,9 @@ function mapLesson(row) {
     content: parseJson(row.content_json),
     transcript: parseJson(row.transcript_json),
     subtitles: parseJson(row.subtitles_json),
+    target_languages: Array.isArray(inputMetadata.targetLanguages)
+      ? inputMetadata.targetLanguages
+      : ["lg"],
     error: row.error,
     failed_stage: row.failed_stage,
     progress: row.progress,
@@ -63,6 +68,11 @@ const LATEST_VERSION_COLUMNS = `
     WHERE cr.lesson_version_id=lv.id AND cr.decision IN ('changes_requested','rejected')
     ORDER BY cr.created_at DESC LIMIT 1
   ) AS latest_review_comment`;
+const TARGET_LANGUAGE_COLUMN = `(
+  SELECT input_metadata_json FROM processing_jobs
+  WHERE lesson_id=l.id
+  ORDER BY created_at DESC LIMIT 1
+) AS input_metadata_json`;
 
 // Lesson pipeline storage shared by the PostgreSQL and SQLite backends.
 export function createLessonStore(pool) {
@@ -129,12 +139,23 @@ export function createLessonStore(pool) {
 
         await client.query(`
           INSERT INTO processing_jobs
-            (lesson_id, source_media_id, status, stage, progress, progress_message, job_type, idempotency_key)
+            (lesson_id, source_media_id, status, stage, progress, progress_message, job_type,
+             idempotency_key, input_metadata_json)
           VALUES ($1, $2, 'queued', 'queued', 0, 'Queued for processing',
-                  'lesson_generation', $3)
-        `, [lesson.id, mediaId, `lesson-generation:${lesson.id}`]);
+                  'lesson_generation', $3, $4::jsonb)
+        `, [
+          lesson.id,
+          mediaId,
+          `lesson-generation:${lesson.id}`,
+          JSON.stringify({ targetLanguages: lesson.targetLanguages || ["lg"] }),
+        ]);
         await client.query("COMMIT");
-        return mapLesson(result.rows[0]);
+        return mapLesson({
+          ...result.rows[0],
+          input_metadata_json: JSON.stringify({
+            targetLanguages: lesson.targetLanguages || ["lg"],
+          }),
+        });
       } catch (error) {
         await client.query("ROLLBACK");
         throw error;
@@ -193,16 +214,20 @@ export function createLessonStore(pool) {
         )`;
       const result = await pool.query(`
         SELECT l.*,
-               (
-                 SELECT lv.content_json
-                 FROM lesson_versions lv
-                 WHERE lv.lesson_id=l.id
-                   AND ($2::boolean=false OR lv.id=l.published_lesson_version_id)
-                   AND ($2::boolean=false OR lv.status='published')
-                 ORDER BY lv.version DESC
-                 LIMIT 1
+               COALESCE(
+                 (
+                   SELECT lv.content_json
+                   FROM lesson_versions lv
+                   WHERE lv.lesson_id=l.id
+                     AND ($2::boolean=false OR lv.id=l.published_lesson_version_id)
+                     AND ($2::boolean=false OR lv.status='published')
+                   ORDER BY lv.version DESC
+                   LIMIT 1
+                 ),
+                 ${generation("content_json")}
                ) AS content_json,
                ${LATEST_VERSION_COLUMNS},
+               ${TARGET_LANGUAGE_COLUMN},
                (SELECT c.title FROM courses c WHERE c.id=l.course_id) AS course_title,
                (SELECT m.title FROM modules m WHERE m.id=l.module_id) AS module_title,
                ${generation("transcript_json")} AS transcript_json,
@@ -243,7 +268,7 @@ export function createLessonStore(pool) {
           ? `WHERE l.organisation_id IN (${organisationIds.map((_id, index) => `$${index + 1}`).join(",")})`
           : "";
       const result = await pool.query(`
-        SELECT l.*, ${LATEST_VERSION_COLUMNS},
+        SELECT l.*, ${LATEST_VERSION_COLUMNS}, ${TARGET_LANGUAGE_COLUMN},
                lv.content_json,
                (
                  SELECT gv.transcript_json
@@ -264,7 +289,7 @@ export function createLessonStore(pool) {
     },
     async listPublishedLessons() {
       const result = await pool.query(
-        `SELECT l.*,lv.content_json
+        `SELECT l.*,lv.content_json,${TARGET_LANGUAGE_COLUMN}
          FROM lessons l
          JOIN lesson_versions lv
            ON lv.id=l.published_lesson_version_id
@@ -328,28 +353,34 @@ export function createLessonStore(pool) {
       );
     },
     async saveEnglishTranscript(id, segments) {
-      await pool.query(`
-        UPDATE lesson_versions
-        SET content_json=$2::jsonb
-        WHERE id=(
-          SELECT id FROM lesson_versions
-          WHERE lesson_id=$1 AND status<> 'published'
-          ORDER BY version DESC LIMIT 1
+      const result = await pool.query(`
+        INSERT INTO generation_versions (job_id,content_json,transcript_json)
+        VALUES (
+          (SELECT id FROM processing_jobs WHERE lesson_id=$1 ORDER BY created_at DESC LIMIT 1),
+          '{}'::jsonb,$2::jsonb
         )
-      `, [id, JSON.stringify({ en: { transcript: segments } })]);
+        ON CONFLICT (job_id) DO UPDATE SET transcript_json=EXCLUDED.transcript_json
+        RETURNING id
+      `, [id, JSON.stringify({ en: segments })]);
+      if (!result.rows.length) {
+        throw new Error("The lesson processing job could not be found for transcript checkpointing.");
+      }
     },
     async saveEnglishLesson(id, lesson) {
-      await pool.query(`
-        UPDATE lesson_versions
-        SET content_json=$2::jsonb
-        WHERE id=(
-          SELECT id FROM lesson_versions
-          WHERE lesson_id=$1 AND status<> 'published'
-          ORDER BY version DESC LIMIT 1
+      const result = await pool.query(`
+        INSERT INTO generation_versions (job_id,content_json)
+        VALUES (
+          (SELECT id FROM processing_jobs WHERE lesson_id=$1 ORDER BY created_at DESC LIMIT 1),
+          $2::jsonb
         )
+        ON CONFLICT (job_id) DO UPDATE SET content_json=EXCLUDED.content_json
+        RETURNING id
       `, [id, JSON.stringify({ en: lesson })]);
+      if (!result.rows.length) {
+        throw new Error("The lesson processing job could not be found for lesson checkpointing.");
+      }
     },
-    async completeLesson(id, content, transcript, subtitles) {
+    async completeLesson(id, content, transcript, subtitles, translationProvider = "gemini") {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
@@ -373,7 +404,7 @@ export function createLessonStore(pool) {
         `, [id, JSON.stringify(content), JSON.stringify({
           transcript,
           subtitles,
-          source: "gemini-whisper-pipeline",
+          source: "whisper-transcript-pipeline",
           generatedAt: new Date().toISOString(),
         })]);
         let versionId = versionResult.rows[0]?.id;
@@ -388,7 +419,7 @@ export function createLessonStore(pool) {
             SET content_json=$2::jsonb,provenance_json=$3::jsonb,
                 status='draft',editorial_status='draft'
             WHERE id=$1
-          `, [versionId, JSON.stringify(content), JSON.stringify({ transcript, subtitles, source: "gemini-whisper-pipeline", generatedAt: new Date().toISOString() })]);
+          `, [versionId, JSON.stringify(content), JSON.stringify({ transcript, subtitles, source: "whisper-transcript-pipeline", generatedAt: new Date().toISOString() })]);
         }
         await client.query(`
           UPDATE lessons
@@ -415,16 +446,16 @@ export function createLessonStore(pool) {
               subtitles_json=EXCLUDED.subtitles_json
         `, [jobId, JSON.stringify(content), JSON.stringify(transcript), JSON.stringify(subtitles)]);
         await client.query(
-          "UPDATE processing_jobs SET lesson_version_id=$2,model_name='gemini',provider_name='gemini' WHERE id=$1",
-          [jobId, versionId],
+          "UPDATE processing_jobs SET lesson_version_id=$2,model_name='gemini',provider_name=$3 WHERE id=$1",
+          [jobId, versionId, translationProvider],
         );
         await client.query(`
           INSERT INTO ai_generation_provenance
             (job_id,lesson_version_id,source_video_id,transcript_segment_refs,
              generation_model,generation_timestamp,translation_model,
-             translation_timestamp,glossary_version)
+             translation_timestamp,glossary_version,translation_provider)
           SELECT pj.id,$2,pj.source_media_id,$3::jsonb,
-                 pj.model_name,now(),pj.provider_name,now(),'phase32-approved-v1'
+                 pj.model_name,now(),pj.provider_name,now(),'phase32-approved-v1',pj.provider_name
           FROM processing_jobs pj WHERE pj.id=$1
           ON CONFLICT DO NOTHING
         `, [jobId, versionId, JSON.stringify(transcript.en || [])]);

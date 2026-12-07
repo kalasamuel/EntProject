@@ -244,6 +244,14 @@ export function createLessonStore(pool) {
           : "";
       const result = await pool.query(`
         SELECT l.*, ${LATEST_VERSION_COLUMNS},
+               lv.content_json,
+               (
+                 SELECT gv.transcript_json
+                 FROM generation_versions gv
+                 JOIN processing_jobs pj ON pj.id=gv.job_id
+                 WHERE pj.lesson_id=l.id
+                 ORDER BY gv.created_at DESC LIMIT 1
+               ) AS transcript_json,
                c.title AS course_title, m.title AS module_title
         FROM lessons l
         LEFT JOIN modules m ON m.id=l.module_id

@@ -2,6 +2,14 @@ import { expect } from "@playwright/test";
 
 export const PASSWORD = "workflow-password-123";
 
+// The people the roles workflow creates. The screenshot capture signs in as them.
+export const people = {
+  admin: { name: "Platform Admin", email: "platform.admin@example.org" },
+  orgAdmin: { name: "Grace Atim", email: "grace.atim@example.org" },
+  instructor: { name: "Peter Okello", email: "peter.okello@example.org" },
+  student: { name: "Amina Nakato", email: "amina.nakato@example.org" },
+};
+
 export function summaryCard(page, title) {
   return page.locator(".summary-card").filter({ has: page.getByText(title, { exact: true }) });
 }

@@ -1,0 +1,651 @@
+{
+  "viewports": [
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "tablet",
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "mobile",
+      "width": 375,
+      "height": 812
+    }
+  ],
+  "captures": [
+    {
+      "page": "index.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/root.png",
+      "title": "EdTech - Digital Skills in Local Languages"
+    },
+    {
+      "page": "pages/admin/certificates.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--admin--certificates.png",
+      "title": "Certificate Registry - EdTech"
+    },
+    {
+      "page": "pages/admin/content-library.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--admin--content-library.png",
+      "title": "Learning Content - EdTech"
+    },
+    {
+      "page": "pages/admin/dashboard.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--admin--dashboard.png",
+      "title": "Platform Overview - EdTech"
+    },
+    {
+      "page": "pages/admin/lesson-editor.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--admin--lesson-editor.png",
+      "title": "Lesson Editor - EdTech"
+    },
+    {
+      "page": "pages/admin/organisations.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--admin--organisations.png",
+      "title": "Organisations - EdTech"
+    },
+    {
+      "page": "pages/admin/translations.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--admin--translations.png",
+      "title": "Translation Management - EdTech"
+    },
+    {
+      "page": "pages/admin/users.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--admin--users.png",
+      "title": "User Management - EdTech"
+    },
+    {
+      "page": "pages/auth/forgot-password.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--auth--forgot-password.png",
+      "title": "Forgot Password - EdTech"
+    },
+    {
+      "page": "pages/auth/login.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--auth--login.png",
+      "title": "Login - EdTech"
+    },
+    {
+      "page": "pages/auth/register.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--auth--register.png",
+      "title": "Join EdTech"
+    },
+    {
+      "page": "pages/instructor/class-detail.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--instructor--class-detail.png",
+      "title": "Class Detail - EdTech"
+    },
+    {
+      "page": "pages/instructor/classes.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--instructor--classes.png",
+      "title": "My Classes - EdTech"
+    },
+    {
+      "page": "pages/instructor/dashboard.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--instructor--dashboard.png",
+      "title": "Instructor Dashboard - EdTech"
+    },
+    {
+      "page": "pages/instructor/learner-detail.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--instructor--learner-detail.png",
+      "title": "Learner Detail - EdTech"
+    },
+    {
+      "page": "pages/instructor/reports.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--instructor--reports.png",
+      "title": "Teaching Reports - EdTech"
+    },
+    {
+      "page": "pages/learner/assessment.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--learner--assessment.png",
+      "title": "Assessment - EdTech"
+    },
+    {
+      "page": "pages/learner/certificates.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--learner--certificates.png",
+      "title": "Certificates - EdTech"
+    },
+    {
+      "page": "pages/learner/dashboard.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--learner--dashboard.png",
+      "title": "Learner Dashboard - EdTech"
+    },
+    {
+      "page": "pages/learner/lesson.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--learner--lesson.png",
+      "title": "Lesson - EdTech"
+    },
+    {
+      "page": "pages/learner/my-learning.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--learner--my-learning.png",
+      "title": "My Learning - EdTech"
+    },
+    {
+      "page": "pages/learner/profile.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--learner--profile.png",
+      "title": "Profile - EdTech"
+    },
+    {
+      "page": "pages/learner/progress.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--learner--progress.png",
+      "title": "Progress - EdTech"
+    },
+    {
+      "page": "pages/organisation/certificates.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--organisation--certificates.png",
+      "title": "Certificates and Achievements - EdTech"
+    },
+    {
+      "page": "pages/organisation/cohort-detail.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--organisation--cohort-detail.png",
+      "title": "Cohort Detail - EdTech"
+    },
+    {
+      "page": "pages/organisation/dashboard.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--organisation--dashboard.png",
+      "title": "Organisation Overview - EdTech"
+    },
+    {
+      "page": "pages/organisation/learners.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--organisation--learners.png",
+      "title": "Manage Learners - EdTech"
+    },
+    {
+      "page": "pages/organisation/programmes.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--organisation--programmes.png",
+      "title": "Training Programmes - EdTech"
+    },
+    {
+      "page": "pages/organisation/reports.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--organisation--reports.png",
+      "title": "Programme Performance - EdTech"
+    },
+    {
+      "page": "pages/organisation/settings.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--organisation--settings.png",
+      "title": "Organisation Settings - EdTech"
+    },
+    {
+      "page": "pages/public/about.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--public--about.png",
+      "title": "About EdTech"
+    },
+    {
+      "page": "pages/public/contact.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--public--contact.png",
+      "title": "Contact EdTech"
+    },
+    {
+      "page": "pages/public/course-detail.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--public--course-detail.png",
+      "title": "Course details - EdTech"
+    },
+    {
+      "page": "pages/public/courses.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--public--courses.png",
+      "title": "Courses - EdTech"
+    },
+    {
+      "page": "pages/public/organisations.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--public--organisations.png",
+      "title": "For Organisations - EdTech"
+    },
+    {
+      "page": "index.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/root.png",
+      "title": "EdTech - Digital Skills in Local Languages"
+    },
+    {
+      "page": "pages/admin/certificates.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--admin--certificates.png",
+      "title": "Certificate Registry - EdTech"
+    },
+    {
+      "page": "pages/admin/content-library.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--admin--content-library.png",
+      "title": "Learning Content - EdTech"
+    },
+    {
+      "page": "pages/admin/dashboard.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--admin--dashboard.png",
+      "title": "Platform Overview - EdTech"
+    },
+    {
+      "page": "pages/admin/lesson-editor.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--admin--lesson-editor.png",
+      "title": "Lesson Editor - EdTech"
+    },
+    {
+      "page": "pages/admin/organisations.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--admin--organisations.png",
+      "title": "Organisations - EdTech"
+    },
+    {
+      "page": "pages/admin/translations.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--admin--translations.png",
+      "title": "Translation Management - EdTech"
+    },
+    {
+      "page": "pages/admin/users.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--admin--users.png",
+      "title": "User Management - EdTech"
+    },
+    {
+      "page": "pages/auth/forgot-password.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--auth--forgot-password.png",
+      "title": "Forgot Password - EdTech"
+    },
+    {
+      "page": "pages/auth/login.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--auth--login.png",
+      "title": "Login - EdTech"
+    },
+    {
+      "page": "pages/auth/register.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--auth--register.png",
+      "title": "Join EdTech"
+    },
+    {
+      "page": "pages/instructor/class-detail.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--instructor--class-detail.png",
+      "title": "Class Detail - EdTech"
+    },
+    {
+      "page": "pages/instructor/classes.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--instructor--classes.png",
+      "title": "My Classes - EdTech"
+    },
+    {
+      "page": "pages/instructor/dashboard.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--instructor--dashboard.png",
+      "title": "Instructor Dashboard - EdTech"
+    },
+    {
+      "page": "pages/instructor/learner-detail.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--instructor--learner-detail.png",
+      "title": "Learner Detail - EdTech"
+    },
+    {
+      "page": "pages/instructor/reports.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--instructor--reports.png",
+      "title": "Teaching Reports - EdTech"
+    },
+    {
+      "page": "pages/learner/assessment.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--learner--assessment.png",
+      "title": "Assessment - EdTech"
+    },
+    {
+      "page": "pages/learner/certificates.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--learner--certificates.png",
+      "title": "Certificates - EdTech"
+    },
+    {
+      "page": "pages/learner/dashboard.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--learner--dashboard.png",
+      "title": "Learner Dashboard - EdTech"
+    },
+    {
+      "page": "pages/learner/lesson.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--learner--lesson.png",
+      "title": "Lesson - EdTech"
+    },
+    {
+      "page": "pages/learner/my-learning.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--learner--my-learning.png",
+      "title": "My Learning - EdTech"
+    },
+    {
+      "page": "pages/learner/profile.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--learner--profile.png",
+      "title": "Profile - EdTech"
+    },
+    {
+      "page": "pages/learner/progress.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--learner--progress.png",
+      "title": "Progress - EdTech"
+    },
+    {
+      "page": "pages/organisation/certificates.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--organisation--certificates.png",
+      "title": "Certificates and Achievements - EdTech"
+    },
+    {
+      "page": "pages/organisation/cohort-detail.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--organisation--cohort-detail.png",
+      "title": "Cohort Detail - EdTech"
+    },
+    {
+      "page": "pages/organisation/dashboard.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--organisation--dashboard.png",
+      "title": "Organisation Overview - EdTech"
+    },
+    {
+      "page": "pages/organisation/learners.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--organisation--learners.png",
+      "title": "Manage Learners - EdTech"
+    },
+    {
+      "page": "pages/organisation/programmes.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--organisation--programmes.png",
+      "title": "Training Programmes - EdTech"
+    },
+    {
+      "page": "pages/organisation/reports.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--organisation--reports.png",
+      "title": "Programme Performance - EdTech"
+    },
+    {
+      "page": "pages/organisation/settings.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--organisation--settings.png",
+      "title": "Organisation Settings - EdTech"
+    },
+    {
+      "page": "pages/public/about.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--public--about.png",
+      "title": "About EdTech"
+    },
+    {
+      "page": "pages/public/contact.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--public--contact.png",
+      "title": "Contact EdTech"
+    },
+    {
+      "page": "pages/public/course-detail.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--public--course-detail.png",
+      "title": "Course details - EdTech"
+    },
+    {
+      "page": "pages/public/courses.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--public--courses.png",
+      "title": "Courses - EdTech"
+    },
+    {
+      "page": "pages/public/organisations.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--public--organisations.png",
+      "title": "For Organisations - EdTech"
+    },
+    {
+      "page": "index.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/root.png",
+      "title": "EdTech - Digital Skills in Local Languages"
+    },
+    {
+      "page": "pages/admin/certificates.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--admin--certificates.png",
+      "title": "Certificate Registry - EdTech"
+    },
+    {
+      "page": "pages/admin/content-library.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--admin--content-library.png",
+      "title": "Learning Content - EdTech"
+    },
+    {
+      "page": "pages/admin/dashboard.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--admin--dashboard.png",
+      "title": "Platform Overview - EdTech"
+    },
+    {
+      "page": "pages/admin/lesson-editor.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--admin--lesson-editor.png",
+      "title": "Lesson Editor - EdTech"
+    },
+    {
+      "page": "pages/admin/organisations.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--admin--organisations.png",
+      "title": "Organisations - EdTech"
+    },
+    {
+      "page": "pages/admin/translations.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--admin--translations.png",
+      "title": "Translation Management - EdTech"
+    },
+    {
+      "page": "pages/admin/users.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--admin--users.png",
+      "title": "User Management - EdTech"
+    },
+    {
+      "page": "pages/auth/forgot-password.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--auth--forgot-password.png",
+      "title": "Forgot Password - EdTech"
+    },
+    {
+      "page": "pages/auth/login.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--auth--login.png",
+      "title": "Login - EdTech"
+    },
+    {
+      "page": "pages/auth/register.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--auth--register.png",
+      "title": "Join EdTech"
+    },
+    {
+      "page": "pages/instructor/class-detail.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--instructor--class-detail.png",
+      "title": "Class Detail - EdTech"
+    },
+    {
+      "page": "pages/instructor/classes.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--instructor--classes.png",
+      "title": "My Classes - EdTech"
+    },
+    {
+      "page": "pages/instructor/dashboard.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--instructor--dashboard.png",
+      "title": "Instructor Dashboard - EdTech"
+    },
+    {
+      "page": "pages/instructor/learner-detail.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--instructor--learner-detail.png",
+      "title": "Learner Detail - EdTech"
+    },
+    {
+      "page": "pages/instructor/reports.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--instructor--reports.png",
+      "title": "Teaching Reports - EdTech"
+    },
+    {
+      "page": "pages/learner/assessment.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--learner--assessment.png",
+      "title": "Assessment - EdTech"
+    },
+    {
+      "page": "pages/learner/certificates.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--learner--certificates.png",
+      "title": "Certificates - EdTech"
+    },
+    {
+      "page": "pages/learner/dashboard.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--learner--dashboard.png",
+      "title": "Learner Dashboard - EdTech"
+    },
+    {
+      "page": "pages/learner/lesson.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--learner--lesson.png",
+      "title": "Lesson - EdTech"
+    },
+    {
+      "page": "pages/learner/my-learning.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--learner--my-learning.png",
+      "title": "My Learning - EdTech"
+    },
+    {
+      "page": "pages/learner/profile.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--learner--profile.png",
+      "title": "Profile - EdTech"
+    },
+    {
+      "page": "pages/learner/progress.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--learner--progress.png",
+      "title": "Progress - EdTech"
+    },
+    {
+      "page": "pages/organisation/certificates.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--organisation--certificates.png",
+      "title": "Certificates and Achievements - EdTech"
+    },
+    {
+      "page": "pages/organisation/cohort-detail.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--organisation--cohort-detail.png",
+      "title": "Cohort Detail - EdTech"
+    },
+    {
+      "page": "pages/organisation/dashboard.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--organisation--dashboard.png",
+      "title": "Organisation Overview - EdTech"
+    },
+    {
+      "page": "pages/organisation/learners.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--organisation--learners.png",
+      "title": "Manage Learners - EdTech"
+    },
+    {
+      "page": "pages/organisation/programmes.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--organisation--programmes.png",
+      "title": "Training Programmes - EdTech"
+    },
+    {
+      "page": "pages/organisation/reports.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--organisation--reports.png",
+      "title": "Programme Performance - EdTech"
+    },
+    {
+      "page": "pages/organisation/settings.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--organisation--settings.png",
+      "title": "Organisation Settings - EdTech"
+    },
+    {
+      "page": "pages/public/about.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--public--about.png",
+      "title": "About EdTech"
+    },
+    {
+      "page": "pages/public/contact.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--public--contact.png",
+      "title": "Contact EdTech"
+    },
+    {
+      "page": "pages/public/course-detail.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--public--course-detail.png",
+      "title": "Course details - EdTech"
+    },
+    {
+      "page": "pages/public/courses.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--public--courses.png",
+      "title": "Courses - EdTech"
+    },
+    {
+      "page": "pages/public/organisations.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--public--organisations.png",
+      "title": "For Organisations - EdTech"
+    }
+  ]
+}

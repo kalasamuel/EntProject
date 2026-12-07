@@ -3,6 +3,7 @@ import {
   PASSWORD,
   acceptAndSignIn,
   createClassWithStudent,
+  people,
   signIn,
   signUpOrganisation,
   summaryCard,
@@ -13,12 +14,6 @@ import {
 // and assigns the lesson, and a student opens it and takes its quiz.
 
 const LESSON = "Strong passwords and PINs";
-const people = {
-  admin: { name: "Platform Admin", email: "platform.admin@example.org" },
-  orgAdmin: { name: "Grace Atim", email: "grace.atim@example.org" },
-  instructor: { name: "Peter Okello", email: "peter.okello@example.org" },
-  student: { name: "Amina Nakato", email: "amina.nakato@example.org" },
-};
 
 test.describe.configure({ mode: "serial" });
 

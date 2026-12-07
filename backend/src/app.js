@@ -4341,7 +4341,10 @@ export function createApp({
           request.params.learnerId,
           request.params.competencyId,
           level,
-          JSON.stringify(request.body?.evidence || {}),
+          JSON.stringify({
+            ...(request.body?.evidence && typeof request.body.evidence==="object" ? request.body.evidence : {}),
+            ...(typeof request.body?.evidence?.note==="string" ? { note:cleanText(request.body.evidence.note,1000) } : {}),
+          }),
           cleanText(request.body?.evidenceType,100) || "practical",
           request.body?.evidenceReference || null,
           status,

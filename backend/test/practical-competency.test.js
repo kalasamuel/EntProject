@@ -136,4 +136,30 @@ testOnBackends("a lecturer marks practical work, records skills and completes th
   const reviewed = (await (await queue(teacher, "reviewed")).json()).submissions;
   assert.equal(reviewed[0].review.outcome, "achieved");
   assert.equal(reviewed[0].review.reviewerName, "Peter");
+
+  // The learner and their lecturer see the skill; another lecturer does not.
+  const skills = async (session, pathname) => call(baseUrl, session, "GET", pathname);
+  const own = (await (await skills(learner, "/api/v1/learner/competencies/me")).json()).competencies;
+  assert.deepEqual(own.map((item) => [item.code, item.status, item.evidenceType]), [[competencies[0].code, "demonstrated", "practical"]]);
+  const viaTeacher = await skills(teacher, `/api/v1/learners/${student.userId}/competencies`);
+  assert.equal(viaTeacher.status, 200);
+  assert.equal((await viaTeacher.json()).competencies.length, 1);
+  assert.equal((await skills(outsider, `/api/v1/learners/${student.userId}/competencies`)).status, 404);
+
+  // A lecturer can also record a skill they saw in class.
+  const all = (await (await call(baseUrl, teacher, "GET", "/api/v1/competencies")).json()).competencies;
+  const other = all.find((item) => item.id !== competencies[0].id);
+  const recorded = await call(baseUrl, teacher, "POST", `/api/v1/competencies/${other.id}/learner/${student.userId}/evidence`, {
+    status: "partially_demonstrated", level: 2, evidenceType: "observation", evidence: { note: "Sent an email with an attachment." },
+  });
+  assert.equal(recorded.status, 201);
+  assert.equal((await call(baseUrl, outsider, "POST", `/api/v1/competencies/${other.id}/learner/${student.userId}/evidence`, {
+    status: "demonstrated", level: 3,
+  })).status, 403);
+  const after = (await (await skills(learner, "/api/v1/learner/competencies/me")).json()).competencies;
+  const observed = after.find((item) => item.competencyId === other.id);
+  assert.deepEqual(
+    { status: observed.status, level: observed.level, type: observed.evidenceType, note: observed.note },
+    { status: "partially_demonstrated", level: 2, type: "observation", note: "Sent an email with an attachment." },
+  );
 });

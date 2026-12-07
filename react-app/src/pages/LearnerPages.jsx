@@ -4,7 +4,8 @@ import PageFontLoader from "../components/PageFontLoader.jsx";
 import { LearnerHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import learnerStyles from "../styles/legacy/pages/learner.css?inline";
-import { apiRequest } from "../lib/api.js";
+import { apiRequest, formatDate } from "../lib/api.js";
+import { SKILL_STATUS_LABELS, evidenceLabel } from "../lib/skills.js";
 import { lessonLanguageName } from "../lib/lesson-languages.js";
 import {
   getOfflineLesson,
@@ -1261,6 +1262,15 @@ export function AssessmentPage({ currentPath }) {
 
 export function ProgressPage({ currentPath }) {
   const [dashboard, setDashboard] = useState(null);
+  const [skills, setSkills] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/api/v1/learner/competencies/me")
+      .then((payload) => active && setSkills(payload.competencies || []))
+      .catch(() => active && setSkills([]));
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -1326,16 +1336,23 @@ export function ProgressPage({ currentPath }) {
             </div>
           </div>
 
-          <div className="card card-blue">
-            <span className="eyebrow">Weekly activity</span>
-            <h2>Learning hours</h2>
-            <div className="bars">
-              <div className="bar" style={{ height: "35%" }} />
-              <div className="bar" style={{ height: "60%" }} />
-              <div className="bar" style={{ height: "45%" }} />
-              <div className="bar" style={{ height: "85%" }} />
-              <div className="bar" style={{ height: "65%" }} />
-              <div className="bar" style={{ height: "30%" }} />
+          <div className="card card-blue" data-skills>
+            <span className="eyebrow">Recorded by your lecturers</span>
+            <h2>Skills you have shown</h2>
+            {!skills && <p role="status">Loading skills...</p>}
+            {skills && !skills.length && (
+              <p>No skills are recorded yet. They appear here when your lecturer marks your practical work.</p>
+            )}
+            <div className="activity-list">
+              {(skills || []).map((skill) => (
+                <div className="activity-item activity-item--stacked" key={skill.competencyId} data-skill>
+                  <strong data-preserve-language>{skill.code}: {skill.title}</strong>
+                  <span>
+                    {SKILL_STATUS_LABELS[skill.status] || skill.status}, level {skill.level} of 5.
+                    {" "}{evidenceLabel(skill.evidenceType)}, {formatDate(skill.demonstratedAt || skill.updatedAt)}.
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         </section>

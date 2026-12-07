@@ -6,6 +6,7 @@ import PageFontLoader from "../components/PageFontLoader.jsx";
 import { InstructorHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent, useLanguage } from "../context/LanguageContext.jsx";
 import InstructorLessonWorkflow from "./InstructorLessonWorkflow.jsx";
+import { SKILL_STATUS_LABELS, evidenceLabel } from "../lib/skills.js";
 import instructorStyles from "../styles/legacy/pages/instructor.css?inline";
 
 function InstructorLayout({ currentPath, children }) {
@@ -810,6 +811,118 @@ export function ClassDetailPage({ currentPath }) {
   );
 }
 
+function LearnerSkills({ learnerId, courseId }) {
+  const [skills, setSkills] = useState(null);
+  const [options, setOptions] = useState([]);
+  const [message, setMessage] = useState({ type: "", text: "" });
+  const [saving, setSaving] = useState(false);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest(`/api/v1/learners/${encodeURIComponent(learnerId)}/competencies`)
+      .then((payload) => active && setSkills(payload.competencies || []))
+      .catch(() => active && setSkills([]));
+    return () => { active = false; };
+  }, [learnerId, version]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const forCourse = courseId
+        ? (await apiRequest(`/api/v1/competencies?courseId=${encodeURIComponent(courseId)}`)).competencies || []
+        : [];
+      const list = forCourse.length ? forCourse : (await apiRequest("/api/v1/competencies")).competencies || [];
+      if (active) setOptions(list);
+    }
+    load().catch(() => active && setOptions([]));
+    return () => { active = false; };
+  }, [courseId]);
+
+  async function record(event) {
+    event.preventDefault();
+    setMessage({ type: "", text: "" });
+    setSaving(true);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    try {
+      await apiRequest(`/api/v1/competencies/${form.get("competencyId")}/learner/${encodeURIComponent(learnerId)}/evidence`, {
+        method: "POST",
+        body: {
+          status: form.get("status"),
+          level: Number(form.get("level")),
+          evidenceType: "observation",
+          evidence: { note: form.get("note") },
+        },
+      });
+      formElement.reset();
+      setMessage({ type: "status", text: "Skill recorded." });
+      setVersion((current) => current + 1);
+    } catch (requestError) {
+      setMessage({ type: "error", text: requestError.message });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="section two-column" aria-labelledby="learner-skills-heading">
+      <div className="card">
+        <h2 id="learner-skills-heading">Skills</h2>
+        {!skills && <p role="status">Loading skills...</p>}
+        {skills && !skills.length && <p>No skills are recorded for this student yet.</p>}
+        <div className="activity-list">
+          {(skills || []).map((skill) => (
+            <div className="activity-item activity-item--stacked" key={skill.competencyId} data-skill>
+              <strong data-preserve-language>{skill.code}: {skill.title}</strong>
+              <span>
+                {SKILL_STATUS_LABELS[skill.status] || skill.status}, level {skill.level} of 5.
+                {" "}{evidenceLabel(skill.evidenceType)}, {formatDate(skill.demonstratedAt || skill.updatedAt)}.
+              </span>
+              {skill.note && <span data-preserve-language>{skill.note}</span>}
+            </div>
+          ))}
+        </div>
+      </div>
+      <form className="card stack" onSubmit={record} aria-labelledby="record-skill-heading">
+        <h2 id="record-skill-heading">Record a skill</h2>
+        <p>Record a skill you saw the student use in class.</p>
+        <label className="form-field">
+          <span className="form-label">Skill</span>
+          <select className="select-control" name="competencyId" required defaultValue="">
+            <option value="" disabled>Choose a skill</option>
+            {options.map((option) => (
+              <option key={option.id} value={option.id} data-preserve-language>{option.code}: {option.title}</option>
+            ))}
+          </select>
+        </label>
+        <div className="cluster">
+          <label className="form-field">
+            <span className="form-label">Result</span>
+            <select className="select-control" name="status" defaultValue="demonstrated">
+              {Object.entries(SKILL_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label className="form-field">
+            <span className="form-label">Level (0 to 5)</span>
+            <select className="select-control" name="level" defaultValue="3">
+              {[0, 1, 2, 3, 4, 5].map((level) => <option key={level} value={level}>{level}</option>)}
+            </select>
+          </label>
+        </div>
+        <label className="form-field">
+          <span className="form-label">What did they do?</span>
+          <textarea className="form-control" name="note" rows="3" maxLength="1000" />
+        </label>
+        {message.text && (
+          <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+        )}
+        <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Saving..." : "Record skill"}</button>
+      </form>
+    </section>
+  );
+}
+
 export function LearnerDetailPage({ currentPath }) {
   const [searchParams] = useSearchParams();
   const classId = searchParams.get("class");
@@ -888,6 +1001,8 @@ export function LearnerDetailPage({ currentPath }) {
                 </table>
               </div>
             </section>
+
+            <LearnerSkills learnerId={data.student.id} courseId={data.class.courseId} />
           </>
         )}
       </main>

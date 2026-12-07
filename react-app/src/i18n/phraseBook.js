@@ -772,5 +772,22 @@ export const phraseBook = {
         "No marked work yet.": "Tewannabaawo mulimu gukebereddwa.",
         "Task:": "Omulimu:",
         "Open their work": "Ggulawo omulimu gwabwe",
-        "Mark this work": "Kebera omulimu guno"
+        "Mark this work": "Kebera omulimu guno",
+        // Skills text. First drafts: a native Luganda speaker must review them.
+        "Shown": "Bulabise",
+        "Seen by the lecturer": "Omusomesa yabulaba",
+        "Recorded by the lecturer": "Omusomesa ye yabuwandiika",
+        "Recorded by your lecturers": "Abasomesa bo be babuwandiika",
+        "Skills you have shown": "Obukugu bw’olaze",
+        "Loading skills...": "Obukugu buggulibwawo...",
+        "No skills are recorded yet. They appear here when your lecturer marks your practical work.": "Tewannabaawo bukugu buwandiikiddwa. Bulabikira wano omusomesa wo bw’akebera omulimu gwo.",
+        "No skills are recorded for this student yet.": "Omuyizi ono tannaba kuwandiikirwa bukugu.",
+        "Record a skill": "Wandiika obukugu",
+        "Record a skill you saw the student use in class.": "Wandiika obukugu bwe walabye omuyizi ng’abukozesa mu kibiina.",
+        "Skill": "Obukugu",
+        "Choose a skill": "Londa obukugu",
+        "Level (0 to 5)": "Eddaala (0 okutuuka ku 5)",
+        "What did they do?": "Kiki kye baakoze?",
+        "Skill recorded.": "Obukugu buwandiikiddwa.",
+        "Record skill": "Wandiika obukugu"
 };

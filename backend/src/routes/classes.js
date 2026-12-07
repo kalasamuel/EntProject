@@ -437,7 +437,7 @@ export function registerClassRoutes(app, {
       );
       const byKey = new Map(scores.map((score) => [`${score.learnerId}:${score.lessonId}`, score]));
       response.json({
-        class: { id: detail.id, title: detail.title },
+        class: { id: detail.id, title: detail.title, courseId: detail.course?.id || null },
         lessons: detail.lessons.map(({ id, title, published }) => ({ id, title, published })),
         students: students.map((student) => ({
           id: student.userId,
@@ -478,7 +478,7 @@ export function registerClassRoutes(app, {
       });
       const attempted = lessons.filter((lesson) => lesson.bestPercentage !== null);
       response.json({
-        class: { id: detail.id, title: detail.title },
+        class: { id: detail.id, title: detail.title, courseId: detail.course?.id || null },
         student: {
           id: student.userId,
           name: student.name,

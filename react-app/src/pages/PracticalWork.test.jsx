@@ -3,8 +3,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { LanguageProvider } from "../context/LanguageContext.jsx";
-import { PracticalWorkPage } from "./InstructorPages.jsx";
-import { AssessmentPage } from "./LearnerPages.jsx";
+import { LearnerDetailPage, PracticalWorkPage } from "./InstructorPages.jsx";
+import { AssessmentPage, ProgressPage } from "./LearnerPages.jsx";
 
 function jsonResponse(payload, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => payload };
@@ -152,5 +152,61 @@ describe("learner assessment", () => {
       ["practical", { submission: { questionId: "q9", text: "I turned on two-step verification.", link: "" } }],
       ["submit", { responses: [{ questionId: "q1", selectedOptionIds: ["o2"] }] }],
     ]);
+  });
+});
+
+describe("skills", () => {
+  const skill = {
+    competencyId: "c1", code: "SAFE-01", title: "Protect accounts and devices", status: "demonstrated",
+    level: 5, evidenceType: "practical", note: "", demonstratedAt: "2026-12-07T10:00:00Z", updatedAt: "2026-12-07T10:00:00Z",
+  };
+
+  it("shows a learner the skills their lecturers recorded", async () => {
+    vi.stubGlobal("fetch", routeFetch({
+      "GET /api/v1/learner/dashboard": jsonResponse({ courses: [], lessonsCompleted: 0, assessmentResults: [], recentActivity: [] }),
+      "GET /api/v1/learner/competencies/me": jsonResponse({ competencies: [skill] }),
+    }));
+    renderPage(<ProgressPage currentPath="/pages/learner/progress.html" />);
+    const item = (await screen.findByText("SAFE-01: Protect accounts and devices")).closest("[data-skill]");
+    expect(item).toHaveTextContent("Shown, level 5 of 5. Practical work, 07 Dec 2026.");
+  });
+
+  it("lets a lecturer record a skill they saw in class", async () => {
+    let skills = [skill];
+    let recorded;
+    vi.stubGlobal("fetch", routeFetch({
+      "GET /api/v1/classes/c1/students/s1": jsonResponse({
+        class: { id: "c1", title: "Evening group", courseId: "course-1" },
+        student: { id: "s1", name: "Amina", email: "amina@example.org" },
+        lessons: [],
+        averagePercentage: null,
+        lessonsAttempted: 0,
+      }),
+      "GET /api/v1/learners/s1/competencies": () => jsonResponse({ competencies: skills }),
+      "GET /api/v1/competencies?courseId=course-1": jsonResponse({
+        competencies: [{ id: "c1", code: "SAFE-01", title: "Protect accounts and devices" }, { id: "c2", code: "EMAIL-01", title: "Send an email" }],
+      }),
+      "POST /api/v1/competencies/c2/learner/s1/evidence": (options) => {
+        recorded = JSON.parse(options.body);
+        skills = [...skills, { ...skill, competencyId: "c2", code: "EMAIL-01", title: "Send an email", status: "partially_demonstrated", level: 2, evidenceType: "observation", note: recorded.evidence.note }];
+        return jsonResponse({ competency: {} }, 201);
+      },
+    }));
+    renderPage(<LearnerDetailPage currentPath="/pages/instructor/learner-detail.html" />, "/pages/instructor/learner-detail.html?class=c1&student=s1");
+
+    expect(await screen.findByText("SAFE-01: Protect accounts and devices", { selector: "strong" })).toBeInTheDocument();
+    const form = screen.getByRole("form", { name: "Record a skill" });
+    await within(form).findByRole("option", { name: "EMAIL-01: Send an email" });
+    fireEvent.change(within(form).getByLabelText("Skill"), { target: { value: "c2" } });
+    fireEvent.change(within(form).getByLabelText("Result"), { target: { value: "partially_demonstrated" } });
+    fireEvent.change(within(form).getByLabelText("Level (0 to 5)"), { target: { value: "2" } });
+    fireEvent.change(within(form).getByLabelText("What did they do?"), { target: { value: "Sent an email with an attachment." } });
+    fireEvent.click(within(form).getByRole("button", { name: "Record skill" }));
+
+    expect(await screen.findByText("Skill recorded.")).toBeInTheDocument();
+    expect(await screen.findByText("Sent an email with an attachment.")).toBeInTheDocument();
+    expect(recorded).toEqual({
+      status: "partially_demonstrated", level: 2, evidenceType: "observation", evidence: { note: "Sent an email with an attachment." },
+    });
   });
 });

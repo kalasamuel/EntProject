@@ -1,3 +1,4 @@
+import { canAssessLearner } from "../class-enrolment.js";
 import {
   createSessionGuard,
   handleRouteError,
@@ -31,6 +32,57 @@ const LEARNER_COURSES = `
 export function registerPracticalWorkRoutes(app, { db, auth }) {
   const requireSession = createSessionGuard(auth);
   const pool = db.pool;
+
+  async function learnerSkills(learnerId) {
+    const result = await pool.query(`
+      SELECT lc.competency_id, lc.status, lc.level, lc.evidence_type, lc.evidence_json,
+             lc.demonstrated_at, lc.updated_at, c.code, c.title, f.title AS framework_title
+      FROM learner_competencies lc
+      JOIN competencies c ON c.id=lc.competency_id
+      JOIN competency_frameworks f ON f.id=c.framework_id
+      WHERE lc.learner_id=$1
+      ORDER BY c.code
+    `, [learnerId]);
+    return result.rows.map((row) => {
+      const evidence = parseJson(row.evidence_json, {});
+      return {
+        competencyId: row.competency_id,
+        code: row.code,
+        title: row.title,
+        frameworkTitle: row.framework_title,
+        status: row.status,
+        level: Number(row.level),
+        evidenceType: row.evidence_type || "",
+        note: typeof evidence.note === "string" ? evidence.note : "",
+        demonstratedAt: row.demonstrated_at,
+        updatedAt: row.updated_at,
+      };
+    });
+  }
+
+  app.get("/api/v1/learner/competencies/me", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      response.json({ competencies: await learnerSkills(session.user_id) });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
+  // A learner's skills, for their lecturers and organisation admins.
+  app.get("/api/v1/learners/:learnerId/competencies", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      if (!await canAssessLearner(pool, session, request.params.learnerId)) {
+        throw httpError(404, "Learner not found.");
+      }
+      response.json({ competencies: await learnerSkills(request.params.learnerId) });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
 
   // The assessments of the courses a learner is enrolled in, with their best result.
   app.get("/api/v1/learner/assessments", async (request, response, next) => {

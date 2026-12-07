@@ -22,6 +22,7 @@ const routes = [
   "/pages/instructor/classes.html",
   "/pages/instructor/class-detail.html",
   "/pages/instructor/learner-detail.html",
+  "/pages/instructor/practical-work.html",
   "/pages/instructor/reports.html",
   "/pages/organisation/dashboard.html",
   "/pages/organisation/programmes.html",

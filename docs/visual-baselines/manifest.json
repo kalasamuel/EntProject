@@ -108,6 +108,12 @@
       "title": "Learner Detail - EdTech"
     },
     {
+      "page": "pages/instructor/practical-work.html",
+      "viewport": "desktop",
+      "screenshot": "desktop/pages--instructor--practical-work.png",
+      "title": "Practical Work - EdTech"
+    },
+    {
       "page": "pages/instructor/reports.html",
       "viewport": "desktop",
       "screenshot": "desktop/pages--instructor--reports.png",
@@ -318,6 +324,12 @@
       "title": "Learner Detail - EdTech"
     },
     {
+      "page": "pages/instructor/practical-work.html",
+      "viewport": "tablet",
+      "screenshot": "tablet/pages--instructor--practical-work.png",
+      "title": "Practical Work - EdTech"
+    },
+    {
       "page": "pages/instructor/reports.html",
       "viewport": "tablet",
       "screenshot": "tablet/pages--instructor--reports.png",
@@ -526,6 +538,12 @@
       "viewport": "mobile",
       "screenshot": "mobile/pages--instructor--learner-detail.png",
       "title": "Learner Detail - EdTech"
+    },
+    {
+      "page": "pages/instructor/practical-work.html",
+      "viewport": "mobile",
+      "screenshot": "mobile/pages--instructor--practical-work.png",
+      "title": "Practical Work - EdTech"
     },
     {
       "page": "pages/instructor/reports.html",

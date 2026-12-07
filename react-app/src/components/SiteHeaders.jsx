@@ -16,6 +16,7 @@ const learnerLinks = [
   ["Dashboard", "/pages/learner/dashboard.html"],
   ["My Learning", "/pages/learner/my-learning.html"],
   ["Courses", "/pages/public/courses.html"],
+  ["Assessments", "/pages/learner/assessment.html"],
   ["Progress", "/pages/learner/progress.html"],
   ["Certificates", "/pages/learner/certificates.html"],
 ];
@@ -24,6 +25,7 @@ const instructorLinks = [
   ["Dashboard", "/pages/instructor/dashboard.html"],
   ["My Classes", "/pages/instructor/classes.html"],
   ["Learners", "/pages/instructor/learner-detail.html"],
+  ["Practical work", "/pages/instructor/practical-work.html"],
   ["Reports", "/pages/instructor/reports.html"],
 ];
 

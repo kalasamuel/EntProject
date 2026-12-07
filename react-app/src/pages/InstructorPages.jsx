@@ -1027,3 +1027,192 @@ export function ReportsPage({ currentPath }) {
     </InstructorLayout>
   );
 }
+
+const OUTCOME_LABELS = {
+  achieved: "Skill shown",
+  partially_achieved: "Partly shown",
+  not_achieved: "Not shown yet",
+};
+
+function MarkForm({ submission, competencies, onSaved }) {
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function save(event) {
+    event.preventDefault();
+    setError("");
+    setSaving(true);
+    const form = new FormData(event.currentTarget);
+    try {
+      await apiRequest(`/api/v1/practical-submissions/${submission.id}/review`, {
+        method: "PATCH",
+        body: {
+          score: Number(form.get("score")),
+          competenceOutcome: form.get("outcome"),
+          comments: form.get("comments"),
+          competencyIds: form.getAll("competencyIds"),
+        },
+      });
+      onSaved(submission);
+    } catch (requestError) {
+      setError(requestError.message);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={save} aria-label={`Mark the work of ${submission.learner.name}`}>
+      <div className="cluster">
+        <label className="form-field">
+          <span className="form-label">Score (out of 100)</span>
+          <input className="form-control" name="score" type="number" min="0" max="100" step="1" required />
+        </label>
+        <label className="form-field">
+          <span className="form-label">Result</span>
+          <select className="select-control" name="outcome" defaultValue="achieved">
+            {Object.entries(OUTCOME_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="form-field">
+        <span className="form-label">Feedback for the student</span>
+        <textarea className="form-control" name="comments" rows="3" maxLength="4000" />
+      </label>
+      {competencies.length > 0 && (
+        <fieldset className="form-field">
+          <legend className="form-label">Skills this work shows</legend>
+          <div className="stack">
+            {competencies.map((competency) => (
+              <label key={competency.id}>
+                <input type="checkbox" name="competencyIds" value={competency.id} />{" "}
+                <span data-preserve-language>{competency.code}: {competency.title}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {error && <p className="form-status" role="alert">{error}</p>}
+      <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Saving..." : "Save mark"}</button>
+    </form>
+  );
+}
+
+export function PracticalWorkPage({ currentPath }) {
+  const [status, setStatus] = useState("submitted");
+  const [submissions, setSubmissions] = useState(null);
+  const [competencies, setCompetencies] = useState({});
+  const [marking, setMarking] = useState("");
+  const [message, setMessage] = useState({ type: "", text: "" });
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setSubmissions(null);
+    apiRequest(`/api/v1/practical-submissions?status=${status}`)
+      .then((payload) => active && setSubmissions(payload.submissions || []))
+      .catch((requestError) => {
+        if (!active) return;
+        setSubmissions([]);
+        if (requestError.status !== 401) setMessage({ type: "error", text: requestError.message });
+      });
+    return () => { active = false; };
+  }, [status, version]);
+
+  async function openMarking(submission) {
+    setMarking(submission.id);
+    const courseId = submission.course.id;
+    if (!courseId || competencies[courseId]) return;
+    try {
+      const payload = await apiRequest(`/api/v1/competencies?courseId=${encodeURIComponent(courseId)}`);
+      setCompetencies((current) => ({ ...current, [courseId]: payload.competencies || [] }));
+    } catch {
+      setCompetencies((current) => ({ ...current, [courseId]: [] }));
+    }
+  }
+
+  function saved(submission) {
+    setMarking("");
+    setMessage({ type: "status", text: `Mark saved for ${submission.learner.name}.` });
+    setVersion((current) => current + 1);
+  }
+
+  return (
+    <InstructorLayout currentPath={currentPath}>
+      <main className="page-main">
+        <div className="instructor-top">
+          <div>
+            <span className="eyebrow">Marking</span>
+            <h1>
+              Practical <span className="text-purple">Work</span>
+            </h1>
+            <p>Read your students' practical answers, give a score and feedback, and record the skills they showed.</p>
+          </div>
+        </div>
+
+        <div className="cluster" role="group" aria-label="Which work to show" style={{ marginBottom: "var(--space-5)" }}>
+          {[["submitted", "Waiting to be marked"], ["reviewed", "Marked"]].map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={`btn ${status === value ? "btn-primary" : "btn-secondary"}`}
+              aria-pressed={status === value}
+              onClick={() => { setStatus(value); setMarking(""); }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {message.text && (
+          <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+        )}
+        {!submissions && <p role="status">Loading practical work...</p>}
+        {submissions && !submissions.length && (
+          <p className="card">{status === "submitted" ? "Nothing is waiting to be marked." : "No marked work yet."}</p>
+        )}
+
+        <section className="stack section">
+          {(submissions || []).map((submission) => (
+            <article className="card" key={submission.id} data-practical-submission>
+              <span className="eyebrow" data-preserve-language>
+                {submission.course.title}, {submission.assessment.title}
+              </span>
+              <h2>{submission.learner.name}</h2>
+              <p>{submission.learner.email}. Sent {formatDate(submission.submittedAt)}</p>
+              {submission.question && (
+                <p data-preserve-language><strong>Task:</strong> {submission.question.prompt}</p>
+              )}
+              {submission.answer.text && (
+                <p className="practical-answer" data-preserve-language>{submission.answer.text}</p>
+              )}
+              {submission.answer.link && (
+                <p>
+                  <a href={submission.answer.link} target="_blank" rel="noreferrer">Open their work</a>
+                </p>
+              )}
+              {submission.review ? (
+                <div className="activity-item">
+                  <span>
+                    {OUTCOME_LABELS[submission.review.outcome] || "Marked"}, {submission.review.score}%.
+                    {" "}Marked by {submission.review.reviewerName} on {formatDate(submission.review.reviewedAt)}.
+                  </span>
+                  {submission.review.comments && <span data-preserve-language>{submission.review.comments}</span>}
+                </div>
+              ) : marking === submission.id ? (
+                <MarkForm
+                  submission={submission}
+                  competencies={competencies[submission.course.id] || []}
+                  onSaved={saved}
+                />
+              ) : (
+                <button className="btn btn-primary" type="button" onClick={() => openMarking(submission)}>
+                  Mark this work
+                </button>
+              )}
+            </article>
+          ))}
+        </section>
+      </main>
+    </InstructorLayout>
+  );
+}

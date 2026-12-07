@@ -255,3 +255,12 @@
     background: var(--yellow-card);
     border-radius: var(--radius-md);
 }
+
+.practical-answer {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: 8px;
+  background: #F8F5FF;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

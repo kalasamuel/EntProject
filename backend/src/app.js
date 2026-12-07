@@ -18,6 +18,8 @@ import { registerSessionRoutes } from "./routes/session.js";
 import { registerLessonReviewRoutes } from "./routes/lesson-review.js";
 import { registerDashboardRoutes } from "./routes/dashboards.js";
 import { registerPublicCourseRoutes } from "./routes/public-courses.js";
+import { registerPracticalWorkRoutes } from "./routes/practical-work.js";
+import { recalculateAttemptResult, recordPracticalCompetencies } from "./assessment-results.js";
 import { canOpenLesson, createQuizAttempts, hideQuizAnswers } from "./learner-lessons.js";
 import { createNotificationService } from "./notifications.js";
 import {
@@ -407,6 +409,7 @@ export function createApp({
   registerLessonReviewRoutes(app, { db, auth });
   registerDashboardRoutes(app, { db, auth });
   registerPublicCourseRoutes(app, { db });
+  registerPracticalWorkRoutes(app, { db, auth });
 
   if (auth) {
     app.post("/api/v1/auth/register", async (request, response, next) => {
@@ -3562,7 +3565,7 @@ export function createApp({
         const session = await requireSession(request, response);
         if (!session) return;
         const attempt = await db.pool.query(`
-          SELECT aa.*,av.pass_mark,av.assessment_id,a.title,a.organisation_id,a.course_id
+          SELECT aa.*,COALESCE(av.pass_mark,a.pass_mark) AS pass_mark,av.assessment_id,a.title,a.organisation_id,a.course_id
           FROM assessment_attempts aa
           JOIN assessment_versions av ON av.id=aa.assessment_version_id
           JOIN assessments a ON a.id=av.assessment_id
@@ -3672,8 +3675,10 @@ export function createApp({
           if (correct) score += points;
           feedback.push({questionId:question.id,correct,points:correct?points:0,maxPoints:points});
         }
-        const percentage = maxScore>0 ? Number(((score/maxScore)*100).toFixed(2)) : 0;
-        const passed = percentage >= Number(row.pass_mark);
+        const practicalReviewPending = feedback.some((item) => item.status === "pending_practical_review");
+        let percentage = maxScore>0 ? Number(((score/maxScore)*100).toFixed(2)) : 0;
+        let passed = !practicalReviewPending && percentage >= Number(row.pass_mark);
+        let reviewStatus = practicalReviewPending ? "pending" : "automatic";
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
@@ -3683,13 +3688,22 @@ export function createApp({
           );
           await client.query(`
             INSERT INTO assessment_results
-              (attempt_id,score,max_score,passed,percentage,feedback_json)
-            VALUES ($1,$2,$3,$4,$5,$6::jsonb)
+              (attempt_id,score,max_score,passed,percentage,feedback_json,review_status)
+            VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7)
             ON CONFLICT (attempt_id) DO UPDATE SET
               score=EXCLUDED.score,max_score=EXCLUDED.max_score,
               passed=EXCLUDED.passed,percentage=EXCLUDED.percentage,
-              feedback_json=EXCLUDED.feedback_json,calculated_at=now()
-          `, [row.id,score,maxScore,passed,percentage,JSON.stringify(feedback)]);
+              feedback_json=EXCLUDED.feedback_json,review_status=EXCLUDED.review_status,
+              calculated_at=now()
+          `, [row.id,score,maxScore,passed,percentage,JSON.stringify(feedback),reviewStatus]);
+          // A practical answer marked before the attempt was submitted counts now.
+          const recalculated = practicalReviewPending ? await recalculateAttemptResult(client, row.id) : null;
+          if (recalculated) {
+            score = recalculated.score;
+            percentage = recalculated.percentage;
+            passed = recalculated.passed;
+            reviewStatus = recalculated.reviewStatus;
+          }
           await client.query("COMMIT");
         } catch (error) {
           await client.query("ROLLBACK");
@@ -3714,12 +3728,12 @@ export function createApp({
             row.assessment_version_id,
           ]);
         }
-        const practicalReviewPending = feedback.some((item) => item.status === "pending_practical_review");
+        const stillPending = reviewStatus === "pending";
         await notifications.notifyUser({
           userId: session.user_id,
           organisationId: row.organisation_id || null,
           title: "Assessment result ready",
-          body: practicalReviewPending
+          body: stillPending
             ? `${row.title}: your current score is ${percentage}%. Practical answers are still awaiting review.`
             : `${row.title}: ${passed ? "passed" : "not passed"} with a score of ${percentage}%.`,
           eventType: "assessment_result",
@@ -3732,6 +3746,7 @@ export function createApp({
           maxScore,
           percentage,
           passed,
+          waitingForMarking: stillPending,
           feedback,
         });
       } catch (error) {
@@ -3757,8 +3772,39 @@ export function createApp({
         }
         const submissionJson = request.body?.submission
           && typeof request.body.submission==="object"
-          ? request.body.submission
+          ? { ...request.body.submission }
           : {};
+        if (submissionJson.questionId !== undefined) {
+          const question = await db.pool.query(
+            "SELECT id FROM questions WHERE id=$1 AND assessment_version_id=$2 AND question_type='practical'",
+            [String(submissionJson.questionId),attempt.rows[0].assessment_version_id],
+          );
+          if (!question.rows.length) {
+            response.status(400).json({ error:"This question does not take a practical answer." });
+            return;
+          }
+          submissionJson.text = cleanText(submissionJson.text,8000);
+          submissionJson.link = cleanText(submissionJson.link,1000);
+          if (submissionJson.link && !/^https?:\/\//i.test(submissionJson.link)) {
+            response.status(400).json({ error:"The link must start with http:// or https://." });
+            return;
+          }
+          if (!submissionJson.text && !submissionJson.link) {
+            response.status(400).json({ error:"Write your answer or add a link to your work." });
+            return;
+          }
+          // A new answer to the same question replaces one that is not marked yet.
+          const earlier = await db.pool.query(
+            "SELECT id,submission_json FROM practical_submissions WHERE attempt_id=$1 AND status='submitted'",
+            [attempt.rows[0].id],
+          );
+          for (const item of earlier.rows) {
+            const answer = typeof item.submission_json==="string" ? JSON.parse(item.submission_json) : item.submission_json;
+            if (answer?.questionId===submissionJson.questionId) {
+              await db.pool.query("DELETE FROM practical_submissions WHERE id=$1",[item.id]);
+            }
+          }
+        }
         const result = await db.pool.query(`
           INSERT INTO practical_submissions
             (attempt_id,submission_json,status,rubric_json,learner_comment)
@@ -3814,26 +3860,54 @@ export function createApp({
           response.status(400).json({ error:"Review score must be between 0 and 100." });
           return;
         }
-        const result = await db.pool.query(`
-          INSERT INTO practical_reviews
-            (submission_id,reviewer_id,score,rubric_scores_json,
-             competence_outcome,comments)
-          VALUES ($1,$2,$3,$4::jsonb,$5,$6)
-          RETURNING *
-        `, [
-          submission.rows[0].id,
-          session.user_id,
-          score,
-          JSON.stringify(request.body?.rubricScores || {}),
-          ["achieved","partially_achieved","not_achieved"].includes(request.body?.competenceOutcome)
-            ? request.body.competenceOutcome
-            : "partially_achieved",
-          cleanText(request.body?.comments,4000) || "",
-        ]);
-        await db.pool.query(
-          "UPDATE practical_submissions SET status='reviewed' WHERE id=$1",
-          [submission.rows[0].id],
-        );
+        const outcome = ["achieved","partially_achieved","not_achieved"].includes(request.body?.competenceOutcome)
+          ? request.body.competenceOutcome
+          : "partially_achieved";
+        const client = await db.pool.connect();
+        let result;
+        let recordedCompetencies = [];
+        let attemptResult = null;
+        try {
+          await client.query("BEGIN");
+          result = await client.query(`
+            INSERT INTO practical_reviews
+              (submission_id,reviewer_id,score,rubric_scores_json,
+               competence_outcome,comments)
+            VALUES ($1,$2,$3,$4::jsonb,$5,$6)
+            RETURNING *
+          `, [
+            submission.rows[0].id,
+            session.user_id,
+            score,
+            JSON.stringify(request.body?.rubricScores || {}),
+            outcome,
+            cleanText(request.body?.comments,4000) || "",
+          ]);
+          await client.query(
+            "UPDATE practical_submissions SET status='reviewed' WHERE id=$1",
+            [submission.rows[0].id],
+          );
+          recordedCompetencies = await recordPracticalCompetencies(client, {
+            learnerId: submission.rows[0].learner_id,
+            organisationId: submission.rows[0].organisation_id,
+            competencyIds: request.body?.competencyIds,
+            outcome,
+            score,
+            submissionId: submission.rows[0].id,
+            attemptId: submission.rows[0].attempt_id,
+          });
+          attemptResult = await recalculateAttemptResult(client, submission.rows[0].attempt_id);
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          if (error.status) {
+            response.status(error.status).json({ error:error.message });
+            return;
+          }
+          throw error;
+        } finally {
+          client.release();
+        }
         await db.pool.query(`
           INSERT INTO learning_events
             (learner_id,organisation_id,course_id,assessment_attempt_id,event_type,dedupe_key,payload_json)
@@ -3855,7 +3929,11 @@ export function createApp({
           destination: "/pages/learner/assessment.html",
           dedupeKey: `practical-review:${submission.rows[0].id}:${result.rows[0].id}`,
         });
-        response.json({ review:result.rows[0] });
+        response.json({
+          review:result.rows[0],
+          competencyIds:recordedCompetencies,
+          result:attemptResult,
+        });
       } catch (error) {
         next(error);
       }

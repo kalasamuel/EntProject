@@ -267,8 +267,8 @@ export function LandingPage() {
                 onClick={() => setVideoOpen(true)}
               >
                 <img
-                  src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=500&h=240&fit=crop"
-                  alt="Teacher explaining a lesson"
+                  src="https://images.unsplash.com/photo-1632215861513-130b66fe97f4?w=500&h=240&fit=crop"
+                  alt="Teacher guiding students in a Nigerian classroom"
                 />
                 <span className="play-btn">
                   <i className="fas fa-play" aria-hidden="true" />
@@ -281,8 +281,8 @@ export function LandingPage() {
               <div className="shape semi-circle-orange-top" aria-hidden="true" />
               <div className="pill collage-image image-red-hoodie">
                 <img
-                  src="https://images.unsplash.com/photo-1580894732444-8ecded7900cd?w=300&h=600&fit=crop"
-                  alt="Learner working at a computer"
+                  src="https://images.unsplash.com/photo-1531482615713-2afd69097998?w=300&h=600&fit=crop"
+                  alt="African colleagues reviewing code together"
                 />
               </div>
               <div className="shape semi-circle-red-bottom" aria-hidden="true" />
@@ -290,28 +290,28 @@ export function LandingPage() {
             <div className="collage-col collage-col-two">
               <div className="pill collage-image image-pink-top">
                 <img
-                  src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=300&h=500&fit=crop"
-                  alt="Learner smiling"
+                  src="https://images.unsplash.com/photo-1604933762021-54a5858c9832?w=300&h=500&fit=crop"
+                  alt="African learner using a laptop at a desk"
                 />
               </div>
               <div className="pill collage-image image-plaid-shirt">
                 <img
-                  src="https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=300&h=500&fit=crop"
-                  alt="Learner portrait"
+                  src="https://images.unsplash.com/photo-1694175271713-a6e2cc378980?w=300&h=500&fit=crop"
+                  alt="African college learner holding a laptop"
                 />
               </div>
             </div>
             <div className="collage-col collage-col-three">
               <div className="pill collage-image image-orange-sweater">
                 <img
-                  src="https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300&h=600&fit=crop"
-                  alt="Learner studying"
+                  src="https://images.unsplash.com/photo-1652702954883-622efc786f70?w=300&h=600&fit=crop"
+                  alt="African learner holding a laptop"
                 />
               </div>
               <div className="pill collage-image image-white-top">
                 <img
-                  src="https://images.unsplash.com/photo-1517365830460-955ce3ccd263?w=300&h=400&fit=crop"
-                  alt="Learner using a laptop"
+                  src="https://images.unsplash.com/photo-1655720357872-ce227e4164ba?w=300&h=400&fit=crop"
+                  alt="African learners gathered around a laptop"
                 />
               </div>
             </div>
@@ -943,8 +943,8 @@ export function AboutPage({ currentPath }) {
         visual={
           <div className="mission-visual">
             <img
-              src="https://images.unsplash.com/photo-1577896851231-70ef18881754?w=700&h=700&fit=crop"
-              alt="Learners working together"
+              src="https://images.unsplash.com/photo-1528901166007-3784c7dd3653?w=700&h=700&fit=crop"
+              alt="African learners collaborating on a laptop"
             />
           </div>
         }

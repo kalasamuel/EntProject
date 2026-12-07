@@ -158,8 +158,9 @@ The prototype assumes adult-only access while Gemini API is configured.
 
 Run `npm test` from this directory. Tests use provider fakes and do not require
 API keys, Python packages, or network access. They run against SQLite, and
-also against PostgreSQL when `TEST_DATABASE_URL` points to an empty test
-database:
+also against PostgreSQL when `TEST_DATABASE_URL` points to a dedicated
+disposable test database. PostgreSQL tests create and drop isolated schemas;
+never use a production database for `TEST_DATABASE_URL`.
 
 ```bash
 TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/edtech_test npm test

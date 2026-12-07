@@ -288,6 +288,14 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
     }
   }
 
+  async function translateSectionField(lesson, request) {
+    const result = await apiRequest(
+      `/api/instructor/lessons/${lesson.id}/translate-field`,
+      { method: "POST", body: request },
+    );
+    return result.translation;
+  }
+
   async function assignToClass(lesson, classId) {
     if (!classId) return;
     setError("");
@@ -578,6 +586,7 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
                     saving={saving}
                     onCancel={() => setEditing(null)}
                     onSave={(changes) => saveEdits(lesson, changes)}
+                    onTranslateField={(request) => translateSectionField(lesson, request)}
                   />
                 )}
                 {lesson.status === "published" && needsTimedSections && (

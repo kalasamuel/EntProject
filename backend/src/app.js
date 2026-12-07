@@ -164,6 +164,7 @@ export function createApp({
   email,
   mediaStorage,
   notificationService,
+  translator,
 }) {
   if (!auth) {
     throw new Error("createApp requires an auth service.");
@@ -5487,6 +5488,74 @@ export function createApp({
     }
     return lesson;
   }
+
+  app.post("/api/instructor/lessons/:id/translate-field", requireInstructor, async (request, response, next) => {
+    try {
+      const lesson = await loadTeachableLesson(request, response);
+      if (!lesson) return;
+      if (!EDITABLE_STATUSES.includes(lesson.status)) {
+        response.status(409).json({ error: "Lesson content can only be translated after processing completes." });
+        return;
+      }
+
+      const { language, sectionIndex, field } = request.body || {};
+      if (typeof language !== "string"
+          || language === "en"
+          || !Object.hasOwn(SUNBIRD_TARGET_LANGUAGES, language)
+          || !lesson.target_languages.includes(language)) {
+        response.status(400).json({ error: "Choose a selected local-language target." });
+        return;
+      }
+      if (!Number.isInteger(sectionIndex) || sectionIndex < 0
+          || !["heading", "content"].includes(field)) {
+        response.status(400).json({ error: "Choose a valid section heading or content field." });
+        return;
+      }
+
+      const englishSection = lesson.content?.en?.sections?.[sectionIndex];
+      const translatedSection = lesson.content?.[language]?.sections?.[sectionIndex];
+      const sourceText = englishSection?.[field];
+      const currentText = translatedSection?.[field];
+      if (typeof sourceText !== "string" || !sourceText.trim()
+          || !translatedSection) {
+        response.status(400).json({ error: "The requested English lesson section does not exist." });
+        return;
+      }
+      if (typeof currentText === "string" && currentText.trim()
+          && currentText !== sourceText) {
+        response.status(409).json({ error: "This field is already translated." });
+        return;
+      }
+      if (typeof translator?.translateMany !== "function") {
+        response.status(503).json({ error: "No translation provider is configured." });
+        return;
+      }
+
+      let translations;
+      try {
+        translations = await translator.translateMany([sourceText], { targetLanguage: language });
+      } catch (error) {
+        if (error?.httpStatus === 429) {
+          response.status(429).json({ error: "The translation rate limit was reached. Retry this field later." });
+          return;
+        }
+        response.status(502).json({ error: "The translation service could not translate this field." });
+        return;
+      }
+      if (!Array.isArray(translations) || translations.length !== 1
+          || typeof translations[0] !== "string" || !translations[0].trim()) {
+        response.status(502).json({ error: "The translation service returned no translated text." });
+        return;
+      }
+      response.json({ translation: translations[0] });
+    } catch (error) {
+      if (error.status) {
+        response.status(error.status).json({ error: error.message });
+        return;
+      }
+      next(error);
+    }
+  });
 
   app.patch("/api/instructor/lessons/:id", requireInstructor, async (request, response, next) => {
     try {

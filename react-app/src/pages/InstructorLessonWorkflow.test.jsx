@@ -297,6 +297,85 @@ describe("instructor video lesson workflow", () => {
     expect(screen.queryByRole("button", { name: "Submit for review" })).not.toBeInTheDocument();
   });
 
+  it("retries each untranslated section heading and content independently", async () => {
+    const language = {
+      title: "Safe browsing",
+      objectives: ["Identify risky links."],
+      sections: [{
+        heading: "Check the link",
+        content: "Inspect it before opening.",
+        startTime: 0,
+        endTime: 2,
+      }],
+      keyPoints: ["Pause before you click."],
+      quiz: [{
+        question: "What should you check?",
+        options: ["The link", "Nothing"],
+        correctAnswerIndex: 0,
+        explanation: "Check unexpected links.",
+      }],
+    };
+    const lesson = {
+      id: "lesson-translation",
+      title: "Safe browsing",
+      status: "processing_complete",
+      target_languages: ["ach"],
+      content: { en: language, ach: language },
+    };
+    const fetchMock = routedFetch({
+      "GET /api/instructor/lessons": [jsonResponse({ lessons: [lesson] })],
+      "POST /api/instructor/lessons/lesson-translation/translate-field": [
+        jsonResponse({ error: "The translation rate limit was reached. Retry this field later." }, 429),
+        jsonResponse({ translation: "Acholi heading" }),
+        jsonResponse({ translation: "Acholi section content" }),
+      ],
+      "PATCH /api/instructor/lessons/lesson-translation": [jsonResponse({ lesson })],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InstructorLessonWorkflow />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit lesson" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Acholi" }));
+
+    fireEvent.click(screen.getByRole("button", {
+      name: "Retry translation for section 1 heading to Acholi",
+    }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The translation rate limit was reached. Retry this field later.",
+    );
+    fireEvent.click(screen.getByRole("button", {
+      name: "Retry translation for section 1 heading to Acholi",
+    }));
+    await waitFor(() => expect(
+      screen.getByLabelText("Heading", { selector: "#section-heading-ach-0" }),
+    ).toHaveValue("Acholi heading"));
+    fireEvent.click(screen.getByRole("button", {
+      name: "Retry translation for section 1 content to Acholi",
+    }));
+    await waitFor(() => expect(
+      screen.getByLabelText("Content", { selector: "#section-content-ach-0" }),
+    ).toHaveValue("Acholi section content"));
+
+    const translationCalls = fetchMock.callsTo(
+      "POST /api/instructor/lessons/lesson-translation/translate-field",
+    );
+    expect(translationCalls).toHaveLength(3);
+    expect(translationCalls.map(([, options]) => JSON.parse(options.body))).toEqual([
+      { language: "ach", sectionIndex: 0, field: "heading" },
+      { language: "ach", sectionIndex: 0, field: "heading" },
+      { language: "ach", sectionIndex: 0, field: "content" },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("Changes saved. Submit the lesson for review when it is ready.");
+    const [saveCall] = fetchMock.callsTo("PATCH /api/instructor/lessons/lesson-translation");
+    const saved = JSON.parse(saveCall[1].body);
+    expect(saved.content.ach.sections[0]).toMatchObject({
+      heading: "Acholi heading",
+      content: "Acholi section content",
+    });
+  });
+
   it("shows the reviewer's comment when changes are requested", async () => {
     vi.stubGlobal("fetch", routedFetch({
       "GET /api/instructor/lessons": [jsonResponse({
@@ -304,7 +383,13 @@ describe("instructor video lesson workflow", () => {
           id: "lesson-5",
           title: "Strong passwords",
           status: "processing_complete",
-          content: { en: { title: "Strong passwords", sections: [] } },
+          content: { en: {
+            title: "Strong passwords",
+            objectives: [],
+            sections: [],
+            keyPoints: [],
+            quiz: [],
+          } },
           review: { status: "changes_requested", live: false, englishApproved: true, lugandaApproved: false, changesRequested: "Use simpler Luganda words." },
         }],
       })],

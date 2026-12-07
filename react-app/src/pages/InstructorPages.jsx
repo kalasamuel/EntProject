@@ -8,6 +8,7 @@ import { LocalizedContent, useLanguage } from "../context/LanguageContext.jsx";
 import InstructorLessonWorkflow from "./InstructorLessonWorkflow.jsx";
 import { SKILL_STATUS_LABELS, evidenceLabel } from "../lib/skills.js";
 import instructorStyles from "../styles/legacy/pages/instructor.css?inline";
+import instructorClassesStyles from "../styles/instructor-classes.css?inline";
 
 function InstructorLayout({ currentPath, children }) {
   return (
@@ -293,6 +294,7 @@ export function ClassesPage({ currentPath }) {
   return (
     <InstructorLayout currentPath={currentPath}>
       <main className="page-main">
+        <style>{instructorClassesStyles}</style>
         <div className="instructor-top">
           <div>
             <span className="eyebrow">Teaching groups</span>
@@ -302,7 +304,7 @@ export function ClassesPage({ currentPath }) {
             <p>Create a class for a course, invite students and follow their progress.</p>
           </div>
           <select
-            className="select-control"
+            className="select-control instructor-class-filter"
             aria-label="Filter classes"
             data-class-filter
             value={filter}
@@ -320,16 +322,16 @@ export function ClassesPage({ currentPath }) {
           </p>
         )}
 
-        <section className="card section" aria-labelledby="new-class-heading">
+        <section className="card class-create-card" aria-labelledby="new-class-heading">
           <h2 id="new-class-heading">Create a class</h2>
-          <form onSubmit={createClass}>
+          <form className="class-create-form" onSubmit={createClass}>
             <div className="form-field">
               <label className="form-label" htmlFor="class-title">Class name</label>
               <input className="form-control" id="class-title" name="title" minLength="2" maxLength="120" required />
             </div>
             <div className="form-field">
               <label className="form-label" htmlFor="class-description">Description (optional)</label>
-              <textarea className="form-control" id="class-description" name="description" maxLength="2000" />
+              <textarea className="form-control" id="class-description" name="description" rows={3} maxLength="2000" />
             </div>
             {organisations.length > 1 && (
               <div className="form-field">

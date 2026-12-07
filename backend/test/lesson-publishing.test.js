@@ -2,6 +2,78 @@ import assert from "node:assert/strict";
 import { createCourseModule, createMember, signIn, testConfig, testOnBackends, lessonCourseId } from "./helpers/backend.js";
 import { bilingualLesson, processedLesson, textLesson } from "./helpers/lessons.js";
 
+testOnBackends("instructors can retry translation for one untranslated section field", async (_t, { pool, startBackend }) => {
+  const translationRequests = [];
+  const translator = {
+    nameForLanguage: (language) => language === "lg" ? "gemini" : "sunbird",
+    async translateMany(texts, { targetLanguage }) {
+      translationRequests.push({ texts, targetLanguage });
+      return texts.map((text) => `${targetLanguage}:${text}`);
+    },
+  };
+  const config = testConfig();
+  const { baseUrl, db } = await startBackend(config, {
+    queue: { enqueue() {}, resumeQueued() {} },
+    providers: { translator },
+  });
+  const instructor = await createMember(pool, { role: "instructor" });
+  const outsider = await createMember(pool, { role: "instructor" });
+  const lessonId = await processedLesson({
+    db,
+    pool,
+    config,
+    organisationId: instructor.organisationId,
+    createdBy: instructor.userId,
+    targetLanguages: ["ach"],
+  });
+  const teacher = await signIn(baseUrl, instructor.email);
+  const stranger = await signIn(baseUrl, outsider.email);
+  const call = (session, method, path, body) => fetch(`${baseUrl}${path}`, {
+    method,
+    headers: { ...session.headers, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const content = (await db.getLesson(lessonId)).content;
+  content.ach.sections[0].heading = content.en.sections[0].heading;
+  content.ach.sections[0].content = content.en.sections[0].content;
+  assert.equal((await call(
+    teacher,
+    "PATCH",
+    `/api/instructor/lessons/${lessonId}`,
+    { content },
+  )).status, 200);
+
+  const heading = await call(
+    teacher,
+    "POST",
+    `/api/instructor/lessons/${lessonId}/translate-field`,
+    { language: "ach", sectionIndex: 0, field: "heading" },
+  );
+  assert.deepEqual(await heading.json(), { translation: "ach:Check links" });
+  const sectionContent = await call(
+    teacher,
+    "POST",
+    `/api/instructor/lessons/${lessonId}/translate-field`,
+    { language: "ach", sectionIndex: 0, field: "content" },
+  );
+  assert.deepEqual(await sectionContent.json(), {
+    translation: "ach:Inspect links before opening.",
+  });
+  assert.deepEqual(translationRequests, [
+    { texts: ["Check links"], targetLanguage: "ach" },
+    { texts: ["Inspect links before opening."], targetLanguage: "ach" },
+  ]);
+
+  const denied = await call(
+    stranger,
+    "POST",
+    `/api/instructor/lessons/${lessonId}/translate-field`,
+    { language: "ach", sectionIndex: 0, field: "heading" },
+  );
+  assert.equal(denied.status, 404);
+  assert.equal(translationRequests.length, 2);
+});
+
 testOnBackends("instructors submit edited lessons for review and organisation admins publish them", async (_t, { pool, startBackend }) => {
   const config = testConfig();
   const { baseUrl, db } = await startBackend(config, { queue: { enqueue() {}, resumeQueued() {} } });

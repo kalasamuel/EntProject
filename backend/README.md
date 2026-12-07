@@ -125,6 +125,9 @@ Instructor lessons:
 - `POST /api/instructor/lessons/:id/submit`: send the latest version for
   organisation review. Lessons carry a `review` object with its state.
 - `GET /api/instructor/lessons/:id/results`: learners' best quiz scores.
+- `POST /api/instructor/lessons/:id/translate-field`: translate one untranslated
+  section heading or body into a selected local language while editing. Save
+  the lesson draft to keep the returned translation.
 - `POST /api/instructor/lessons/:id/retry`: retry a failed processing job from
   its failed stage. Successful English transcription and lesson generation
   stages are saved and reused.

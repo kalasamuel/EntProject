@@ -106,6 +106,7 @@ export async function createBackend(config, {
     email,
     mediaStorage,
     notificationService: notifications,
+    translator,
   });
   return { app, db, queue, auth, mediaStorage };
 }

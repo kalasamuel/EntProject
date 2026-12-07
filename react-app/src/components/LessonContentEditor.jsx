@@ -9,12 +9,20 @@ function copy(content) {
 
 // Sections and quiz questions are added or removed in every available language.
 // Section times are only shown for lessons made from a video.
-export default function LessonContentEditor({ lesson, onSave, onCancel, saving = false }) {
+export default function LessonContentEditor({
+  lesson,
+  onSave,
+  onCancel,
+  onTranslateField,
+  saving = false,
+}) {
   const timed = lesson.has_video !== false;
   const [draft, setDraft] = useState(() => copy(lesson.content));
   const [title, setTitle] = useState(lesson.title);
   const [description, setDescription] = useState(lesson.description || "");
   const [language, setLanguage] = useState("en");
+  const [translatingFields, setTranslatingFields] = useState({});
+  const [translationErrors, setTranslationErrors] = useState({});
   const languages = Object.keys(draft).map((id) => ({ id, label: lessonLanguageName(id) }));
   const current = draft[language];
 
@@ -32,6 +40,40 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
       for (const key of path.slice(0, -1)) target = target[key];
       target[path[path.length - 1]] = value;
     });
+  }
+
+  function canTranslateSectionField(index, field, value) {
+    const sourceText = draft.en.sections[index]?.[field];
+    const savedSourceText = lesson.content.en.sections[index]?.[field];
+    return typeof onTranslateField === "function"
+      && language !== "en"
+      && lesson.target_languages?.includes(language)
+      && typeof sourceText === "string"
+      && sourceText.trim()
+      && sourceText === savedSourceText
+      && (!value?.trim() || value === sourceText);
+  }
+
+  async function translateSectionField(index, field) {
+    const targetLanguage = language;
+    const key = `${targetLanguage}:${index}:${field}`;
+    setTranslatingFields((previous) => ({ ...previous, [key]: true }));
+    setTranslationErrors((previous) => ({ ...previous, [key]: "" }));
+    try {
+      const translatedText = await onTranslateField({
+        language: targetLanguage,
+        sectionIndex: index,
+        field,
+      });
+      if (typeof translatedText !== "string" || !translatedText.trim()) {
+        throw new Error("The translation service returned no text. Try again.");
+      }
+      setField(["sections", index, field], translatedText);
+    } catch (error) {
+      setTranslationErrors((previous) => ({ ...previous, [key]: error.message }));
+    } finally {
+      setTranslatingFields((previous) => ({ ...previous, [key]: false }));
+    }
   }
 
   function addSection() {
@@ -107,6 +149,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
         <textarea
           className="form-control"
           id={`edit-description-${lesson.id}`}
+          rows={3}
           value={description}
           maxLength={2000}
           onChange={(event) => setDescription(event.target.value)}
@@ -143,6 +186,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
           <textarea
             className="form-control"
             id={`objectives-${language}`}
+            rows={5}
             value={current.objectives.join("\n")}
             onChange={(event) => setField(["objectives"], lines(event.target.value))}
           />
@@ -158,17 +202,56 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
                 className="form-control"
                 id={`section-heading-${language}-${index}`}
                 value={section.heading}
+                disabled={Boolean(translatingFields[`${language}:${index}:heading`])}
                 onChange={(event) => setField(["sections", index, "heading"], event.target.value)}
               />
+              {canTranslateSectionField(index, "heading", section.heading) && (
+                <button
+                  className="btn btn-secondary"
+                  type="button"
+                  disabled={Boolean(translatingFields[`${language}:${index}:heading`])}
+                  aria-label={`Retry translation for section ${index + 1} heading to ${lessonLanguageName(language)}`}
+                  onClick={() => translateSectionField(index, "heading")}
+                >
+                  {translatingFields[`${language}:${index}:heading`]
+                    ? "Translating..."
+                    : "Retry translation"}
+                </button>
+              )}
+              {translationErrors[`${language}:${index}:heading`] && (
+                <p className="lesson-workflow__error" role="alert">
+                  {translationErrors[`${language}:${index}:heading`]}
+                </p>
+              )}
             </div>
             <div className="form-field">
               <label className="form-label" htmlFor={`section-content-${language}-${index}`}>Content</label>
               <textarea
                 className="form-control"
                 id={`section-content-${language}-${index}`}
+                rows={5}
                 value={section.content}
+                disabled={Boolean(translatingFields[`${language}:${index}:content`])}
                 onChange={(event) => setField(["sections", index, "content"], event.target.value)}
               />
+              {canTranslateSectionField(index, "content", section.content) && (
+                <button
+                  className="btn btn-secondary"
+                  type="button"
+                  disabled={Boolean(translatingFields[`${language}:${index}:content`])}
+                  aria-label={`Retry translation for section ${index + 1} content to ${lessonLanguageName(language)}`}
+                  onClick={() => translateSectionField(index, "content")}
+                >
+                  {translatingFields[`${language}:${index}:content`]
+                    ? "Translating..."
+                    : "Retry translation"}
+                </button>
+              )}
+              {translationErrors[`${language}:${index}:content`] && (
+                <p className="lesson-workflow__error" role="alert">
+                  {translationErrors[`${language}:${index}:content`]}
+                </p>
+              )}
             </div>
             <div className="cluster">
               {timed && (
@@ -219,6 +302,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
           <textarea
             className="form-control"
             id={`key-points-${language}`}
+            rows={4}
             value={current.keyPoints.join("\n")}
             onChange={(event) => setField(["keyPoints"], lines(event.target.value))}
           />
@@ -242,6 +326,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
               <textarea
                 className="form-control"
                 id={`options-${language}-${index}`}
+                rows={4}
                 value={question.options.join("\n")}
                 onChange={(event) => setOptions(index, event.target.value)}
               />
@@ -266,6 +351,7 @@ export default function LessonContentEditor({ lesson, onSave, onCancel, saving =
               <textarea
                 className="form-control"
                 id={`explanation-${language}-${index}`}
+                rows={3}
                 value={question.explanation}
                 onChange={(event) => setField(["quiz", index, "explanation"], event.target.value)}
               />

@@ -7,7 +7,13 @@ function parseJson(value) {
 function mapLesson(row) {
   if (!row) return null;
   const inputMetadata = parseJson(row.input_metadata_json) || {};
-  return {
+  const content = parseJson(row.content_json);
+  const generationContent = parseJson(row.generation_content_json);
+  const translationCheckpoints = generationContent && typeof generationContent === "object"
+    ? generationContent._translationCheckpoints || {}
+    : {};
+  if (content && typeof content === "object") delete content._translationCheckpoints;
+  const lesson = {
     id: row.id,
     title: row.title,
     description: row.description,
@@ -38,7 +44,7 @@ function mapLesson(row) {
     } : null,
     video_path: row.video_path,
     status: row.status,
-    content: parseJson(row.content_json),
+    content,
     transcript: parseJson(row.transcript_json),
     subtitles: parseJson(row.subtitles_json),
     target_languages: Array.isArray(inputMetadata.targetLanguages)
@@ -51,6 +57,10 @@ function mapLesson(row) {
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
+  Object.defineProperty(lesson, "translationCheckpoints", {
+    value: translationCheckpoints,
+  });
+  return lesson;
 }
 
 // The newest version's review state, joined as lv on l.
@@ -226,6 +236,7 @@ export function createLessonStore(pool) {
                  ),
                  ${generation("content_json")}
                ) AS content_json,
+               ${generation("content_json")} AS generation_content_json,
                ${LATEST_VERSION_COLUMNS},
                ${TARGET_LANGUAGE_COLUMN},
                (SELECT c.title FROM courses c WHERE c.id=l.course_id) AS course_title,
@@ -379,6 +390,33 @@ export function createLessonStore(pool) {
       if (!result.rows.length) {
         throw new Error("The lesson processing job could not be found for lesson checkpointing.");
       }
+    },
+    async saveTranslationCheckpoint(id, language, index, source, translated) {
+      const result = await pool.query(`
+        SELECT gv.id, gv.content_json
+        FROM generation_versions gv
+        JOIN processing_jobs pj ON pj.id = gv.job_id
+        WHERE pj.lesson_id = $1
+        ORDER BY gv.created_at DESC
+        LIMIT 1
+      `, [id]);
+      if (!result.rows.length) {
+        throw new Error("The lesson processing job could not be found for translation checkpointing.");
+      }
+
+      const content = parseJson(result.rows[0].content_json) || {};
+      const checkpoints = content._translationCheckpoints || {};
+      const languageCheckpoints = Array.isArray(checkpoints[language])
+        ? checkpoints[language]
+        : [];
+      languageCheckpoints[index] = { source, translated };
+      checkpoints[language] = languageCheckpoints;
+      content._translationCheckpoints = checkpoints;
+
+      await pool.query(
+        "UPDATE generation_versions SET content_json=$2::jsonb WHERE id=$1",
+        [result.rows[0].id, JSON.stringify(content)],
+      );
     },
     async completeLesson(id, content, transcript, subtitles, translationProvider = "gemini") {
       const client = await pool.connect();

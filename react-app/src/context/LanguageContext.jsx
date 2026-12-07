@@ -63,7 +63,7 @@ export function useLanguage() {
   return context;
 }
 
-export function LocalizedContent({ children }) {
+export function LocalizedContent({ children, page }) {
   const { language } = useLanguage();
-  return <>{translateTree(children, language)}</>;
+  return <>{translateTree(children, language, page)}</>;
 }

@@ -51,6 +51,13 @@ function fakeDatabase(initialLesson = {}) {
     saveEnglishLesson: (_id, englishLesson) => {
       lesson = { ...lesson, content: { en: englishLesson } };
     },
+    saveTranslationCheckpoint: (_id, language, index, source, translated) => {
+      const translationCheckpoints = { ...lesson.translationCheckpoints };
+      const languageCheckpoints = [...(translationCheckpoints[language] || [])];
+      languageCheckpoints[index] = { source, translated };
+      translationCheckpoints[language] = languageCheckpoints;
+      lesson = { ...lesson, translationCheckpoints };
+    },
     completeLesson: (_id, ...args) => {
       completed = args;
       lesson = {
@@ -132,7 +139,7 @@ test("generates each selected local-language version and records the translator"
       name: "sunbird",
       translateMany: async (texts, { targetLanguage }) => {
         targetLanguages.push(targetLanguage);
-        translationInputs.push(texts);
+        translationInputs.push(...texts);
         return texts.map((text) => `${targetLanguage}:${text}`);
       },
     },
@@ -140,20 +147,20 @@ test("generates each selected local-language version and records the translator"
 
   await pipeline.process("lesson-1");
 
-  assert.deepEqual(targetLanguages, ["ach", "teo"]);
+  assert.deepEqual([...new Set(targetLanguages)], ["ach", "teo"]);
   assert.deepEqual(translationInputs, [
-    [
-      "Identify suspicious links.",
-      "Describe how to inspect a link.",
-      "Check links",
-      "Inspect links before opening.",
-    ],
-    [
-      "Identify suspicious links.",
-      "Describe how to inspect a link.",
-      "Check links",
-      "Inspect links before opening.",
-    ],
+    "Identify suspicious links.",
+    "Describe how to inspect a link.",
+    "Check links",
+    "Inspect links before opening.",
+    "Report suspicious links",
+    "Tell a trusted adult about suspicious links.",
+    "Identify suspicious links.",
+    "Describe how to inspect a link.",
+    "Check links",
+    "Inspect links before opening.",
+    "Report suspicious links",
+    "Tell a trusted adult about suspicious links.",
   ]);
   assert.equal(db.completed[0].ach.title, "Safe browsing");
   assert.deepEqual(db.completed[0].ach.objectives, [
@@ -162,12 +169,75 @@ test("generates each selected local-language version and records the translator"
   ]);
   assert.equal(db.completed[0].ach.sections[0].heading, "ach:Check links");
   assert.equal(db.completed[0].ach.sections[0].content, "ach:Inspect links before opening.");
-  assert.equal(db.completed[0].ach.sections[1].heading, "Report suspicious links");
-  assert.equal(db.completed[0].ach.sections[1].content, "Tell a trusted adult about suspicious links.");
+  assert.equal(db.completed[0].ach.sections[1].heading, "ach:Report suspicious links");
+  assert.equal(db.completed[0].ach.sections[1].content, "ach:Tell a trusted adult about suspicious links.");
   assert.equal(db.completed[0].ach.quiz[0].question, "What should you inspect?");
   assert.equal(db.completed[1].ach[0].text, "Check a link.");
   assert.equal(db.completed[2].teo, db.completed[2].en);
   assert.equal(db.completed[3], "sunbird");
+});
+
+test("resumes Sunbird translation at the first uncheckpointed field after a rate limit", async () => {
+  const lesson = {
+    ...lessonContent,
+    sections: [
+      lessonContent.sections[0],
+      {
+        heading: "Report suspicious links",
+        content: "Tell a trusted adult about suspicious links.",
+        startTime: 2,
+        endTime: 4,
+      },
+    ],
+  };
+  const db = fakeDatabase({
+    target_languages: ["ach"],
+    transcript: { en: [{ start: 0, end: 4, text: "Check a link." }] },
+    content: { en: lesson },
+  });
+  const requests = [];
+  let shouldRateLimit = true;
+  const pipeline = createLessonPipeline({
+    db,
+    transcriber: { transcribe: async () => [] },
+    generator: { generateLesson: async () => lesson },
+    translator: {
+      name: "sunbird",
+      translateMany: async (texts) => {
+        requests.push(texts[0]);
+        if (shouldRateLimit && requests.length === 3) {
+          shouldRateLimit = false;
+          throw Object.assign(new Error("Rate limit reached."), {
+            httpStatus: 429,
+          });
+        }
+        return [`ach:${texts[0]}`];
+      },
+    },
+  });
+
+  await assert.rejects(pipeline.process("lesson-1"), /Rate limit reached/);
+  assert.equal(db.lesson.failed_stage, "translating");
+  assert.deepEqual(Object.keys(db.lesson.translationCheckpoints.ach), ["0", "1"]);
+
+  db.setStatus("lesson-1", "queued");
+  await pipeline.process("lesson-1");
+
+  assert.deepEqual(requests, [
+    "Identify suspicious links.",
+    "Check links",
+    "Inspect links before opening.",
+    "Inspect links before opening.",
+    "Report suspicious links",
+    "Tell a trusted adult about suspicious links.",
+  ]);
+  assert.deepEqual(db.completed[0].ach.sections.map(({ heading, content }) => [
+    heading,
+    content,
+  ]), [
+    ["ach:Check links", "ach:Inspect links before opening."],
+    ["ach:Report suspicious links", "ach:Tell a trusted adult about suspicious links."],
+  ]);
 });
 
 test("marks a lesson failed without persisting provider error details", async () => {

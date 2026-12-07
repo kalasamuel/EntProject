@@ -1,0 +1,46 @@
+.instructor-page .class-create-card.card {
+  margin: var(--space-6) 0;
+  padding: var(--space-5);
+}
+
+.instructor-page .instructor-class-filter {
+  width: auto;
+  min-width: 14rem;
+  max-width: 22rem;
+  flex: 0 1 22rem;
+}
+
+.class-create-card h2 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.class-create-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.class-create-form .form-field {
+  min-width: 0;
+}
+
+.class-create-form textarea.form-control {
+  min-height: 0;
+  resize: vertical;
+}
+
+.class-create-form > .btn {
+  justify-self: start;
+}
+
+@media (max-width: 600px) {
+  .instructor-page .instructor-class-filter {
+    width: 100%;
+    max-width: none;
+    margin-top: var(--space-3);
+  }
+
+  .instructor-page .class-create-card.card {
+    padding: var(--space-4);
+  }
+}

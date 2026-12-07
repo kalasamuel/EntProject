@@ -75,6 +75,38 @@ simulation; STARTTLS is required when implicit SMTP TLS is not selected. The
 application validates configuration at startup; no provider connection or
 delivery is claimed until an operator verifies it.
 
+## Free hosting on Render and Neon
+
+`render.yaml` describes one free Render web service that serves both the
+website and the API, so sessions stay on one origin. The database is a free
+Neon Postgres. Free Render services block outgoing SMTP, so email goes through
+Brevo's HTTP API (`EMAIL_DELIVERY_MODE=brevo`).
+
+1. In Neon, create a project in the Frankfurt region and copy its connection
+   string with connection pooling turned off.
+2. In Brevo, add and confirm a sender email address, then create an API key
+   under SMTP & API.
+3. In Render, choose New, Blueprint, pick this repository and fill in
+   `DATABASE_URL`, `BREVO_API_KEY`, `EMAIL_FROM` (the Brevo sender),
+   `DEMO_PASSWORD` and, for lesson generation, `GEMINI_API_KEY`.
+
+Each start runs the migrations, adds the course content and, when
+`DEMO_PASSWORD` is set, the demo accounts. Create the first platform admin
+with the generated `PLATFORM_BOOTSTRAP_TOKEN` from the service's Environment
+page:
+
+```bash
+curl -X POST https://<service>.onrender.com/api/v1/auth/bootstrap \
+  -H "Content-Type: application/json" -H "X-CSRF-Token: x" -H "Cookie: edtech_csrf=x" \
+  -d '{"bootstrapToken":"<token>","name":"<name>","email":"<email>","password":"<12+ characters>"}'
+```
+
+Limits of the free plan: the service sleeps after 15 minutes without visits
+and takes about a minute to wake. Uploaded files are kept on the service's own
+disk (`ALLOW_LOCAL_MEDIA_IN_PRODUCTION=true`) and are lost when it restarts.
+Turning uploaded videos into lessons needs Python and more memory than the free
+plan has, so use written lessons there.
+
 ## Billing and demo accounts
 
 `BILLING_MODE` decides how plans start. The default, `manual`, starts a paid

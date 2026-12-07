@@ -1997,7 +1997,9 @@ export function createApp({
         const session = await requireSession(request, response);
         if (!session) return;
         const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
-        const params = [session.user_id];
+        // Postgres refuses a parameter the query does not use, so only the
+        // organisation branch passes the user id.
+        const params = platformAdmin ? [] : [session.user_id];
         let sql = `
           SELECT c.*,
                  (SELECT count(*)::int FROM modules m WHERE m.course_id=c.id) AS module_count,

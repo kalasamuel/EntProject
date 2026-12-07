@@ -227,7 +227,9 @@ export function registerPracticalWorkRoutes(app, { db, auth }) {
       const adminOrganisations = session.memberships
         .filter((membership) => membership.role === "organisation_admin")
         .map((membership) => membership.organisation_id);
-      const params = [status, session.user_id, ...adminOrganisations];
+      // Platform admins see every submission and pass only the status, since
+      // Postgres refuses parameters the query does not use.
+      const params = platformAdmin ? [status] : [status, session.user_id, ...adminOrganisations];
       const adminList = adminOrganisations.map((_id, index) => `$${index + 3}`).join(",");
       const scope = platformAdmin ? "" : `AND (
         ${adminOrganisations.length ? `(

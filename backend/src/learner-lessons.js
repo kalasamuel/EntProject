@@ -1,7 +1,8 @@
 import { canTeachLesson } from "./class-lessons.js";
 
-// A learner reaches a published lesson through an active class it is assigned to,
-// an active enrolment in its course, or because it belongs to a platform course.
+// A learner reaches a published lesson through their organisation: an active
+// class it is assigned to, or an active enrolment in its course. Platform
+// course lessons are reached the same way, never just by signing in.
 export async function canOpenLesson(pool, session, lesson) {
   if (canTeachLesson(session, lesson)) return true;
   const viaClass = await pool.query(`
@@ -16,23 +17,30 @@ export async function canOpenLesson(pool, session, lesson) {
   const course = await pool.query(`
     SELECT c.id, c.ownership_type, c.organisation_id
     FROM lessons l
-    LEFT JOIN courses c ON c.id=l.course_id
+    JOIN modules mo ON mo.id=l.module_id
+    JOIN courses c ON c.id=mo.course_id
     WHERE l.id=$1
   `, [lesson.id]);
   const row = course.rows[0];
   if (!row?.id) return false;
-  if (row.ownership_type === "platform") return true;
+  // Platform courses count through any organisation the learner is an active member of.
+  const [organisationFilter, organisationParam] = row.ownership_type === "platform"
+    ? [`e.organisation_id IN (
+        SELECT om.organisation_id FROM organisation_memberships om
+        WHERE om.user_id=$1 AND om.status='active'
+      )`, []]
+    : ["e.organisation_id=$3", [row.organisation_id]];
   const enrolled = await pool.query(`
     SELECT 1
     FROM enrolments e
     LEFT JOIN cohort_courses cc
-      ON cc.cohort_id=e.cohort_id AND cc.course_id=$3
+      ON cc.cohort_id=e.cohort_id AND cc.course_id=$2
     LEFT JOIN programme_courses pc
-      ON pc.programme_id=e.programme_id AND pc.course_id=$3
-    WHERE e.learner_id=$1 AND e.organisation_id=$2 AND e.status='active'
-      AND (e.course_id=$3 OR cc.course_id IS NOT NULL OR pc.course_id IS NOT NULL)
+      ON pc.programme_id=e.programme_id AND pc.course_id=$2
+    WHERE e.learner_id=$1 AND ${organisationFilter} AND e.status='active'
+      AND (e.course_id=$2 OR cc.course_id IS NOT NULL OR pc.course_id IS NOT NULL)
     LIMIT 1
-  `, [session.user_id, row.organisation_id, row.id]);
+  `, [session.user_id, row.id, ...organisationParam]);
   return enrolled.rows.length > 0;
 }
 

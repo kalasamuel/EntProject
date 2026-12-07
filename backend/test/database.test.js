@@ -80,7 +80,7 @@ testOnBackends("retries translation from persisted transcript and English lesson
   const lesson = await db.createLesson({
     id: lessonId,
     title: "Safe browsing",
-    targetLanguages: ["lg"],
+    targetLanguages: ["ach"],
     moduleId,
     videoPath: path.join(dataDir, "source.mp4"),
     createdAt: new Date().toISOString(),
@@ -111,8 +111,12 @@ testOnBackends("retries translation from persisted transcript and English lesson
       name: "sunbird",
       translateMany: async (texts) => {
         translationCalls += 1;
-        if (translationCalls === 1) throw new Error("Sunbird temporarily unavailable (503).");
-        return texts.map((text) => `lg:${text}`);
+        if (translationCalls === 2) {
+          throw Object.assign(new Error("Sunbird temporarily unavailable (503)."), {
+            httpStatus: 503,
+          });
+        }
+        return texts.map((text) => `ach:${text}`);
       },
     },
   });
@@ -122,6 +126,9 @@ testOnBackends("retries translation from persisted transcript and English lesson
   assert.equal(failedLesson.failed_stage, "translating");
   assert.deepEqual(failedLesson.transcript.en, transcript);
   assert.deepEqual(failedLesson.content.en, generatedLesson);
+  assert.equal(failedLesson.translationCheckpoints.ach[0].translated,
+    "ach:Identify suspicious links.");
+  assert.equal(Object.hasOwn(failedLesson.content, "_translationCheckpoints"), false);
   assert.ok(logEntries.some((entry) =>
     entry.event === "lesson_pipeline_failed"
       && entry.stage === "translating"
@@ -134,8 +141,12 @@ testOnBackends("retries translation from persisted transcript and English lesson
 
   assert.equal(transcriptionCalls, 1);
   assert.equal(generationCalls, 1);
-  assert.equal(translationCalls, 2);
-  assert.equal((await db.getLesson(lesson.id)).status, "processing_complete");
+  assert.equal(translationCalls, 4);
+  const completedLesson = await db.getLesson(lesson.id);
+  assert.equal(completedLesson.status, "processing_complete");
+  assert.equal(completedLesson.content.ach.sections[0].heading, "ach:Check links");
+  assert.equal(completedLesson.content.ach.sections[0].content,
+    "ach:Inspect links before opening.");
   assert.ok(logEntries.some((entry) =>
     entry.event === "lesson_pipeline_stage_skipped" && entry.stage === "transcribing"));
   assert.ok(logEntries.some((entry) =>

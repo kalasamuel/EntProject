@@ -10,8 +10,7 @@ import {
 import { SUNBIRD_TARGET_LANGUAGES } from "./providers/sunbird-translate.js";
 import { toWebVtt } from "./subtitles.js";
 
-const SUNBIRD_DEMO_SECTION_LIMIT = 1;
-const SUNBIRD_DEMO_TRANSLATION_SCOPE = "objectives_and_first_section";
+const SUNBIRD_TRANSLATION_SCOPE = "objectives_and_all_sections";
 
 function log(logger, level, event, details) {
   const write = logger?.[level];
@@ -232,9 +231,8 @@ export function createLessonPipeline({
         const transcriptTranslationCount = englishSegments.length;
         const sunbirdObjectiveCount = englishLesson.objectives.length;
         const sunbirdSectionValues = englishLesson.sections
-          .slice(0, SUNBIRD_DEMO_SECTION_LIMIT)
           .flatMap(({ heading, content: sectionContent }) => [heading, sectionContent]);
-        const sunbirdDemoValues = [
+        const sunbirdTranslationValues = [
           ...englishLesson.objectives,
           ...sunbirdSectionValues,
         ];
@@ -242,7 +240,7 @@ export function createLessonPipeline({
           (total, text) => total + text.length,
           0,
         );
-        const partialTranslationCharacters = sunbirdDemoValues.reduce(
+        const partialTranslationCharacters = sunbirdTranslationValues.reduce(
           (total, text) => total + text.length,
           0,
         );
@@ -263,7 +261,7 @@ export function createLessonPipeline({
         let completedTranslationItems = 0;
         const totalTranslationSegments = targetLanguages.reduce(
           (total, language) => total + (
-            language === "lg" ? sourceValues.length : sunbirdDemoValues.length
+            language === "lg" ? sourceValues.length : sunbirdTranslationValues.length
           ),
           0,
         );
@@ -274,7 +272,8 @@ export function createLessonPipeline({
           const languageTranslator = translator.nameForLanguage?.(targetLanguage)
             || translationProvider;
           const isFullTranslation = targetLanguage === "lg";
-          const languageSourceValues = isFullTranslation ? sourceValues : sunbirdDemoValues;
+          const isSunbird = targetLanguage !== "lg" && languageTranslator === "sunbird";
+          const languageSourceValues = isFullTranslation ? sourceValues : sunbirdTranslationValues;
           const languageStartedAt = Date.now();
           log(logger, "info", "lesson_pipeline_language_translation_started", {
             lessonId,
@@ -282,44 +281,84 @@ export function createLessonPipeline({
             targetLanguage,
             translationScope: isFullTranslation
               ? "full_lesson_and_transcript"
-              : SUNBIRD_DEMO_TRANSLATION_SCOPE,
+              : SUNBIRD_TRANSLATION_SCOPE,
             itemCount: languageSourceValues.length,
           });
-          const translatedValues = await translator.translateMany(languageSourceValues, {
-            targetLanguage,
-            onProgress: ({
-              completed,
-              total,
-              percent,
-              requestIndex,
-              requestCount,
-            }) => {
-              const languageCompleted = completed;
-              const overallCompleted = completedTranslationItems + languageCompleted;
-              const overallPercent = totalTranslationSegments
-                ? (overallCompleted / totalTranslationSegments) * 100
-                : percent;
-              if (Number.isInteger(requestIndex) && Number.isInteger(requestCount)) {
-                log(logger, "info", "lesson_pipeline_translation_request_completed", {
-                  lessonId,
-                  translationProvider: languageTranslator,
-                  targetLanguage,
-                  requestIndex,
-                  requestCount,
-                  completedItems: languageCompleted,
-                  totalItems: languageSourceValues.length,
-                  ...(!isFullTranslation
-                    ? { fieldIndex: requestIndex, fieldCount: languageSourceValues.length }
-                    : {}),
-                });
+          const savedCheckpoints = lesson.translationCheckpoints?.[targetLanguage] || [];
+          const translatedValues = [];
+          const reportProgress = (languageCompleted, percent = 0) => {
+            const overallCompleted = completedTranslationItems + languageCompleted;
+            const overallPercent = totalTranslationSegments
+              ? (overallCompleted / totalTranslationSegments) * 100
+              : percent;
+            db.setProgress(
+              lessonId,
+              Math.max(0, Math.min(99, Math.round(overallPercent))),
+              `Translating to ${languageName}: ${languageCompleted} of ${languageSourceValues.length} text fields`,
+            );
+          };
+
+          if (isSunbird) {
+            for (const [index, sourceText] of languageSourceValues.entries()) {
+              const checkpoint = savedCheckpoints[index];
+              if (checkpoint?.source === sourceText
+                  && typeof checkpoint.translated === "string"
+                  && checkpoint.translated.trim()) {
+                translatedValues.push(checkpoint.translated);
+                reportProgress(index + 1);
+                continue;
               }
-              db.setProgress(
+
+              const response = await translator.translateMany([sourceText], { targetLanguage });
+              if (!Array.isArray(response) || response.length !== 1
+                  || typeof response[0] !== "string" || !response[0].trim()) {
+                throw new Error(`Translation returned incomplete ${languageName} content.`);
+              }
+              const [translatedText] = response;
+              await db.saveTranslationCheckpoint(
                 lessonId,
-                Math.max(0, Math.min(99, Math.round(overallPercent))),
-                `Translating to ${languageName}: ${languageCompleted} of ${languageSourceValues.length} text fields`,
+                targetLanguage,
+                index,
+                sourceText,
+                translatedText,
               );
-            },
-          });
+              translatedValues.push(translatedText);
+              log(logger, "info", "lesson_pipeline_translation_request_completed", {
+                lessonId,
+                translationProvider: languageTranslator,
+                targetLanguage,
+                requestIndex: index + 1,
+                requestCount: languageSourceValues.length,
+                completedItems: index + 1,
+                totalItems: languageSourceValues.length,
+                fieldIndex: index + 1,
+                fieldCount: languageSourceValues.length,
+              });
+              reportProgress(index + 1);
+            }
+          } else {
+            const translations = await translator.translateMany(languageSourceValues, {
+              targetLanguage,
+              onProgress: ({ completed, percent, requestIndex, requestCount }) => {
+                if (Number.isInteger(requestIndex) && Number.isInteger(requestCount)) {
+                  log(logger, "info", "lesson_pipeline_translation_request_completed", {
+                    lessonId,
+                    translationProvider: languageTranslator,
+                    targetLanguage,
+                    requestIndex,
+                    requestCount,
+                    completedItems: completed,
+                    totalItems: languageSourceValues.length,
+                  });
+                }
+                reportProgress(completed, percent);
+              },
+            });
+            if (!Array.isArray(translations)) {
+              throw new Error(`Translation returned incomplete ${languageName} content.`);
+            }
+            translatedValues.push(...translations);
+          }
           if (!Array.isArray(translatedValues)
               || translatedValues.length !== languageSourceValues.length
               || translatedValues.some((text) => typeof text !== "string" || !text.trim())) {
@@ -342,13 +381,11 @@ export function createLessonPipeline({
               ...englishLesson,
               objectives: translatedValues.slice(0, sunbirdObjectiveCount),
               sections: englishLesson.sections.map((section, index) => (
-                index < SUNBIRD_DEMO_SECTION_LIMIT
-                  ? {
-                    ...section,
-                    heading: translatedValues[sunbirdObjectiveCount + index * 2],
-                    content: translatedValues[sunbirdObjectiveCount + index * 2 + 1],
-                  }
-                  : section
+                {
+                  ...section,
+                  heading: translatedValues[sunbirdObjectiveCount + index * 2],
+                  content: translatedValues[sunbirdObjectiveCount + index * 2 + 1],
+                }
               )),
             };
           }
@@ -369,7 +406,7 @@ export function createLessonPipeline({
             itemCount: translatedValues.length,
             translationScope: isFullTranslation
               ? "full_lesson_and_transcript"
-              : SUNBIRD_DEMO_TRANSLATION_SCOPE,
+              : SUNBIRD_TRANSLATION_SCOPE,
             durationMs: Date.now() - languageStartedAt,
           });
         }

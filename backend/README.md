@@ -3,9 +3,9 @@
 This development backend accepts instructor video uploads, stores lesson/job
 data in SQLite, transcribes English audio with local `faster-whisper`, and asks
 Gemini to generate structured English lesson content, timestamped video
-sections, and a quiz. Luganda is translated with Gemini. For the demo, Sunbird
-translates the objectives and first generated lesson section for each other
-selected language; the remaining lesson fields and transcript stay in English.
+sections, and a quiz. Luganda is translated with Gemini. Sunbird translates
+the objectives and every generated lesson section for each other selected
+language; the remaining lesson fields and transcript stay in English.
 Configure `SUNBIRD_AI_TRANSLATION` to use Sunbird AI for Acholi, Ateso,
 Runyankole, Lusoga, and Lugbara. Lessons are published only after processing
 succeeds and reviewers approve the English and selected-language versions.
@@ -17,10 +17,11 @@ bodies. Provider HTTP errors include only bounded, sanitized error code/status
 and message fields.
 English transcripts and generated lessons are checkpointed so translation
 retries can resume without repeating transcription or generation.
-Sunbird translates each objective first, followed by the first generated
-section's heading and content in separate plain-text requests, without markers.
-It waits at least 10 seconds between requests. Luganda and its transcript are
-translated in full with Gemini.
+Sunbird translates each objective first, followed by every generated section's
+heading and content in separate plain-text requests, without markers. It waits
+at least 10 seconds between requests. Completed Sunbird fields are checkpointed;
+if a request fails, retry resumes from the first field that is not already
+checkpointed. Luganda and its transcript are translated in full with Gemini.
 
 This README describes local development, not a production deployment. Local
 development defaults to local-disk media storage and a single-process job

@@ -425,3 +425,16 @@ Significant React migration decisions and source adjustments are recorded here.
 - No institution or learner participated. The pilot has not been executed;
   readiness blockers and the evidence matrix are in
   `docs/PHASE-41-VERIFICATION.md`.
+
+## E2E-01 — Database and business-rule foundation audit
+
+- Re-ran the complete backend suite with PostgreSQL enabled: 139 passed,
+  0 failed, 0 skipped. The PostgreSQL helper uses disposable per-test schemas.
+- Corrected three migration assertions to use the isolated PostgreSQL helper
+  instead of assuming a pre-migrated public schema.
+- Documented entity relationships, API/database enforcement boundaries,
+  published-version behavior, and migration data-shaping risks in
+  `docs/E2E-BUSINESS-RULES.md`.
+- The audit remains partially verified: populated-database migration rehearsal
+  and competency-evidence history requirements remain open. E2E-02 was not
+  started.

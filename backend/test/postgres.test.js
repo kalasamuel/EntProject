@@ -236,10 +236,10 @@ test("Phase 36 migration strengthens certificate integrity", { skip: !postgresUr
 
   const columns = await pool.query(`
     SELECT 1 FROM information_schema.columns
-    WHERE table_schema=current_schema()
+    WHERE table_schema=$1
       AND table_name='certificate_issuances'
       AND column_name='eligibility_snapshot_json'
-  `);
+  `, [pool.schema]);
   assert.equal(columns.rows.length, 1);
 });
 
@@ -259,9 +259,9 @@ test("Phase 37 migration adds device revisions and provisional lesson context", 
 
   const columns = await pool.query(`
     SELECT column_name FROM information_schema.columns
-    WHERE table_schema=current_schema() AND table_name='offline_quiz_attempts'
+    WHERE table_schema=$1 AND table_name='offline_quiz_attempts'
       AND column_name IN ('lesson_id','content_version','device_id','payload_hash')
-  `);
+  `, [pool.schema]);
   assert.deepEqual(columns.rows.map((row) => row.column_name).sort(), [
     "content_version",
     "device_id",

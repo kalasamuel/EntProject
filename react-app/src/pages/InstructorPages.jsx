@@ -10,7 +10,7 @@ import instructorStyles from "../styles/legacy/pages/instructor.css?inline";
 
 function InstructorLayout({ currentPath, children }) {
   return (
-    <LocalizedContent>
+    <LocalizedContent page={currentPath}>
       <>
         <style>{instructorStyles}</style>
         <PageFontLoader

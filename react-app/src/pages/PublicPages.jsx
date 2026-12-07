@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { LandingHeader, PublicHeader } from "../components/SiteHeaders.jsx";
-import { LocalizedContent } from "../context/LanguageContext.jsx";
+import {
+  LocalizedContent,
+  useLanguage,
+} from "../context/LanguageContext.jsx";
 import landingStyles from "../styles/legacy/pages/landing.css?inline";
 import publicStyles from "../styles/legacy/pages/public.css?inline";
 
@@ -223,7 +226,7 @@ function LandingVideoModal({ open, onClose, returnFocusRef }) {
   if (!open) return null;
 
   return (
-    <LocalizedContent>
+    <LocalizedContent page="/">
       <div
         className="modal-backdrop"
         data-video-modal
@@ -261,12 +264,13 @@ function LandingVideoModal({ open, onClose, returnFocusRef }) {
 }
 
 export function LandingPage() {
+  const { language } = useLanguage();
   const [videoOpen, setVideoOpen] = useState(false);
   const videoButtonRef = useRef(null);
   const closeVideo = () => setVideoOpen(false);
 
   return (
-    <LocalizedContent>
+    <LocalizedContent page="/">
       <>
         <style>{landingStyles}</style>
         <PageFontLoader includeCaveat />
@@ -281,23 +285,35 @@ export function LandingPage() {
         >
           <div className="hero-copy">
             <h1 id="hero-title">
-              Digital{" "}
-              <span className="text-purple">
-                <svg
-                  className="star-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"
-                    fill="currentColor"
-                  />
-                </svg>
-                Skills
-              </span>
-              <br />
-              Made <span className="text-orange">Local</span>
+              {language === "Luganda" ? (
+                <>
+                  Obukugu bwa tekinologiya
+                  <br />
+                  <span className="text-orange">
+                    mu nnimi ezekyinansi
+                  </span>
+                </>
+              ) : (
+                <>
+                  Digital{" "}
+                  <span className="text-purple">
+                    <svg
+                      className="star-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"
+                        fill="currentColor"
+                      />
+                    </svg>
+                    Skills
+                  </span>
+                  <br />
+                  Made <span className="text-orange">Local</span>
+                </>
+              )}
             </h1>
             <p className="subtitle">
               Learn practical digital skills through short, engaging lessons in
@@ -577,7 +593,7 @@ function SectionHeading({ eyebrow, children, id }) {
 
 function PublicLayout({ currentPath, children }) {
   return (
-    <LocalizedContent>
+    <LocalizedContent page={currentPath}>
       <>
         <style>{publicStyles}</style>
         <PageFontLoader includeCaveat />

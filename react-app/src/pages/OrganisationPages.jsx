@@ -11,7 +11,7 @@ import LessonReview from "../components/LessonReview.jsx";
 
 function OrganisationLayout({ currentPath, children }) {
   return (
-    <LocalizedContent>
+    <LocalizedContent page={currentPath}>
       <>
         <style>{organisationStyles}</style>
         <PageFontLoader includeCaveat={false} />

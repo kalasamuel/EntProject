@@ -16,7 +16,7 @@ import {
 
 function LearnerLayout({ currentPath, children }) {
   return (
-    <LocalizedContent>
+    <LocalizedContent page={currentPath}>
       <>
         <style>{learnerStyles}</style>
         <PageFontLoader includeCaveat />

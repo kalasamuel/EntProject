@@ -7,7 +7,7 @@ import adminStyles from "../styles/legacy/pages/admin.css?inline";
 
 function AdminLayout({ currentPath, children }) {
   return (
-    <LocalizedContent>
+    <LocalizedContent page={currentPath}>
       <>
         <style>{adminStyles}</style>
         <PageFontLoader includeCaveat />

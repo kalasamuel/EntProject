@@ -1,5 +1,6 @@
 import { Children, cloneElement, isValidElement } from "react";
 import { phraseBook } from "./phraseBook.js";
+import { pageTranslations } from "./pageTranslations.js";
 
 const phraseBookLower = Object.fromEntries(
   Object.entries(phraseBook).map(([key, value]) => [key.toLowerCase(), value]),
@@ -45,6 +46,18 @@ export function translateText(value) {
   );
 }
 
+function translatePageText(value, page) {
+  if (!page) return translateText(value);
+  const messages = pageTranslations[page];
+  if (!messages) return value;
+  const exact = messages[value] ?? messages[value.trim()];
+  if (exact !== undefined) return exact;
+  const caseInsensitive = Object.keys(messages).find(
+    (english) => english.toLowerCase() === value.trim().toLowerCase(),
+  );
+  return caseInsensitive ? messages[caseInsensitive] : value;
+}
+
 function isPreserved(element, insideCourseCard) {
   if (typeof element.type !== "string") {
     return false;
@@ -65,10 +78,12 @@ function isPreserved(element, insideCourseCard) {
   );
 }
 
-function translateChildren(children, insideCourseCard, language) {
+function translateChildren(children, insideCourseCard, language, page) {
   return Children.map(children, (child) => {
     if (typeof child === "string") {
-      return language === "Luganda" ? translateText(child) : child;
+      return language === "Luganda"
+        ? translatePageText(child, page)
+        : child;
     }
 
     if (!isValidElement(child)) {
@@ -88,7 +103,7 @@ function translateChildren(children, insideCourseCard, language) {
       if (typeof child.props[attribute] === "string") {
         props[attribute] =
           language === "Luganda"
-            ? translateText(child.props[attribute])
+            ? translatePageText(child.props[attribute], page)
             : child.props[attribute];
       }
     }
@@ -99,12 +114,12 @@ function translateChildren(children, insideCourseCard, language) {
           props[name] =
             language === "Luganda"
               ? typeof value === "string"
-                ? translateText(value)
-                : translateChildren(value, childInsideCourseCard, language)
+                ? translatePageText(value, page)
+                : translateChildren(value, childInsideCourseCard, language, page)
               : value;
         } else if (name === "item" && value && typeof value === "object") {
           props[name] =
-            language === "Luganda" ? translateContentRecord(value) : value;
+            language === "Luganda" ? translateContentRecord(value, page) : value;
         }
       }
     }
@@ -113,25 +128,28 @@ function translateChildren(children, insideCourseCard, language) {
       child.props.children,
       childInsideCourseCard,
       language,
+      page,
     );
     return cloneElement(child, props);
   });
 }
 
-function translateContentRecord(value, key) {
+function translateContentRecord(value, page, key) {
   if (typeof value === "string") {
-    return contentRecordKeys.has(key) ? translateText(value) : value;
+    return contentRecordKeys.has(key)
+      ? translatePageText(value, page)
+      : value;
   }
 
   if (Array.isArray(value)) {
-    return value.map((item) => translateContentRecord(item, key));
+    return value.map((item) => translateContentRecord(item, page, key));
   }
 
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value).map(([name, item]) => [
         name,
-        translateContentRecord(item, name),
+        translateContentRecord(item, page, name),
       ]),
     );
   }
@@ -139,6 +157,6 @@ function translateContentRecord(value, key) {
   return value;
 }
 
-export function translateTree(children, language) {
-  return translateChildren(children, false, language);
+export function translateTree(children, language, page) {
+  return translateChildren(children, false, language, page);
 }

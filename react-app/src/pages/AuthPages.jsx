@@ -13,8 +13,9 @@ import {
 } from "../offline.js";
 
 function AuthLayout({ backTo = "/", backLabel = "Back to home", children }) {
+  const { pathname } = useLocation();
   return (
-    <LocalizedContent>
+    <LocalizedContent page={pathname}>
       <>
         <style>{authStyles}</style>
         <PageFontLoader includeCaveat />

@@ -1,17 +1,32 @@
 import { expect, test } from "@playwright/test";
 
+const catalogue = [
+  ["Digital Foundations", "beginner", "For anyone who is new to computers."],
+  ["Files and Productivity", "beginner", "Stop losing your documents."],
+  ["Internet and Communication", "beginner", "Use the internet with confidence."],
+  ["Digital Safety", "intermediate", "Keep your phone, mobile money and online accounts safe."],
+  ["Digital Problem Solving", "intermediate", "Put your skills to work on real tasks."],
+].map(([title, difficulty, description], index) => ({
+  id: `course-${index}`, title, difficulty, description, objectives: [], languages: ["en", "lg"],
+  duration: "About 5 weeks, one lesson a week", moduleCount: 2, lessonCount: 5,
+}));
+
 test("catalogue filters, course routing, and landing modal work together", async ({
   page,
 }) => {
+  await page.route("**/api/v1/public/courses", (route) => route.fulfill({ json: { courses: catalogue } }));
   await page.goto("/pages/public/courses.html");
-  await page.getByRole("searchbox", { name: "Search courses" }).fill("Digital Safety");
+  await expect(page.locator("[data-course-card]")).toHaveCount(5);
+  await page.getByRole("searchbox", { name: "Search courses" }).fill("mobile money");
   await expect(page.locator("[data-course-card]")).toHaveCount(1);
   await expect(page.locator("[data-course-card]")).toContainText("Digital Safety");
   await page.getByRole("searchbox", { name: "Search courses" }).fill("");
-  await page.getByRole("combobox", { name: "Category" }).selectOption("foundations");
+  await page.getByRole("combobox", { name: "Level" }).selectOption("intermediate");
   await expect(page.locator("[data-course-card]")).toHaveCount(2);
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.locator("[data-course-card]")).toHaveCount(6);
+  await expect(page.locator("[data-course-card]")).toHaveCount(5);
+  await expect(page.getByRole("link", { name: "View course" }).first())
+    .toHaveAttribute("href", "/pages/public/course-detail.html?course=course-0");
 
   await page.goto("/");
   await page.getByRole("button", { name: /introduction|video/i }).click();

@@ -105,7 +105,7 @@ const migratedPages = {
   },
   "/pages/public/course-detail.html": {
     Page: CourseDetailPage,
-    title: "Digital Foundations - EdTech",
+    title: "Course details - EdTech",
     bodyClass: "public-page",
   },
   "/pages/public/organisations.html": {

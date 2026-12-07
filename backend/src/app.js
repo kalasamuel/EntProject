@@ -15,6 +15,7 @@ import { registerLearnerLessonRoutes } from "./routes/learner-lessons.js";
 import { registerSessionRoutes } from "./routes/session.js";
 import { registerLessonReviewRoutes } from "./routes/lesson-review.js";
 import { registerDashboardRoutes } from "./routes/dashboards.js";
+import { registerPublicCourseRoutes } from "./routes/public-courses.js";
 import { canOpenLesson, createQuizAttempts, hideQuizAnswers } from "./learner-lessons.js";
 import { createNotificationService } from "./notifications.js";
 import {
@@ -387,6 +388,7 @@ export function createApp({
   registerLearnerLessonRoutes(app, { db, auth, quizAttempts, mediaStorage });
   registerLessonReviewRoutes(app, { db, auth });
   registerDashboardRoutes(app, { db, auth });
+  registerPublicCourseRoutes(app, { db });
 
   if (auth) {
     app.post("/api/v1/auth/register", async (request, response, next) => {

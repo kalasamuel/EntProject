@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { createMember, signIn, testConfig, testOnBackends } from "./helpers/backend.js";
+import { createMember, signIn, testConfig, testOnBackends, lessonCourseId } from "./helpers/backend.js";
 import { processedLesson, publishThroughReview } from "./helpers/lessons.js";
 
 function call(baseUrl, method, path, headers, body) {
@@ -50,7 +50,7 @@ testOnBackends("offline sync enforces CSRF, versions, revisions, entitlements, a
     "POST",
     "/api/v1/classes",
     instructorSession.headers,
-    { title: "Offline group" },
+    { title: "Offline group", courseId: await lessonCourseId(pool, lessonId) },
   );
   assert.equal(classResponse.status, 201);
   const classId = (await classResponse.json()).class.id;

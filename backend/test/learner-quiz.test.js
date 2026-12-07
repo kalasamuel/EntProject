@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { createMember, signIn, testConfig, testOnBackends } from "./helpers/backend.js";
-import { processedLesson, publishThroughReview } from "./helpers/lessons.js";
+import { createCourseModule, createMember, signIn, testConfig, testOnBackends, lessonCourseId } from "./helpers/backend.js";
+import { processedLesson, publishThroughReview, textLesson } from "./helpers/lessons.js";
 
 function call(baseUrl, method, path, headers, body) {
   return fetch(`${baseUrl}${path}`, {
@@ -25,7 +25,7 @@ testOnBackends("learners see lessons assigned to their class and get server-scor
   const other = await signIn(baseUrl, bystander.email);
 
   const lessonId = await processedLesson({ db, pool, config, organisationId: orgId });
-  const classId = (await (await call(baseUrl, "POST", "/api/v1/classes", teacher.headers, { title: "Group A" })).json()).class.id;
+  const classId = (await (await call(baseUrl, "POST", "/api/v1/classes", teacher.headers, { title: "Group A", courseId: await lessonCourseId(pool, lessonId) })).json()).class.id;
   await call(baseUrl, "POST", `/api/v1/classes/${classId}/students`, teacher.headers, { email: student.email });
   await call(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`, teacher.headers);
 
@@ -116,7 +116,7 @@ testOnBackends("learners can use selected local-language quizzes and subtitles",
     "POST",
     "/api/v1/classes",
     teacher.headers,
-    { title: "Acholi group" },
+    { title: "Acholi group", courseId: await lessonCourseId(pool, lessonId) },
   )).json()).class.id;
   await call(baseUrl, "POST", `/api/v1/classes/${classId}/students`, teacher.headers, {
     email: student.email,
@@ -169,7 +169,7 @@ testOnBackends("offline packages carry the published lesson without quiz answers
   const outsider = await createMember(pool, { role: "learner", organisationId: instructor.organisationId });
   const teacher = await signIn(baseUrl, instructor.email);
   const lessonId = await processedLesson({ db, pool, config, organisationId: instructor.organisationId });
-  const classId = (await (await call(baseUrl, "POST", "/api/v1/classes", teacher.headers, { title: "Group B" })).json()).class.id;
+  const classId = (await (await call(baseUrl, "POST", "/api/v1/classes", teacher.headers, { title: "Group B", courseId: await lessonCourseId(pool, lessonId) })).json()).class.id;
   await call(baseUrl, "POST", `/api/v1/classes/${classId}/students`, teacher.headers, { email: student.email });
   await call(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${lessonId}`, teacher.headers);
   await publishThroughReview({ pool, baseUrl, organisationId: instructor.organisationId, instructorHeaders: teacher.headers, lessonId });
@@ -186,4 +186,36 @@ testOnBackends("offline packages carry the published lesson without quiz answers
   const other = await signIn(baseUrl, outsider.email);
   const blocked = await call(baseUrl, "POST", "/api/v1/offline-content/download", other.headers, { lessonId });
   assert.equal(blocked.status, 404);
+});
+
+testOnBackends("text lessons without video go through review and open for learners without a player", async (_t, { pool, startBackend }) => {
+  const config = testConfig();
+  const { baseUrl, db } = await startBackend(config, { queue: { enqueue() {}, resumeQueued() {} } });
+  const instructor = await createMember(pool, { role: "instructor" });
+  const orgId = instructor.organisationId;
+  const student = await createMember(pool, { role: "learner", organisationId: orgId });
+  const teacher = await signIn(baseUrl, instructor.email);
+  const learner = await signIn(baseUrl, student.email);
+  const { moduleId } = await createCourseModule(pool, { organisationId: orgId });
+  const lesson = await db.createTextLesson({ moduleId, title: "Safe browsing", content: textLesson(), createdBy: instructor.userId });
+  assert.equal(lesson.status, "processing_complete");
+  assert.equal(lesson.review.status, "draft");
+
+  const edited = await call(baseUrl, "PATCH", `/api/instructor/lessons/${lesson.id}`, teacher.headers, { content: textLesson("Look first") });
+  assert.equal(edited.status, 200);
+  assert.equal((await edited.json()).lesson.has_video, false);
+  const classId = (await (await call(baseUrl, "POST", "/api/v1/classes", teacher.headers, { title: "Group T", courseId: await lessonCourseId(pool, lesson.id) })).json()).class.id;
+  await call(baseUrl, "POST", `/api/v1/classes/${classId}/students`, teacher.headers, { email: student.email });
+  assert.equal((await call(baseUrl, "PUT", `/api/v1/classes/${classId}/lessons/${lesson.id}`, teacher.headers)).status, 200);
+  await publishThroughReview({ pool, baseUrl, organisationId: orgId, instructorHeaders: teacher.headers, lessonId: lesson.id });
+
+  const opened = await call(baseUrl, "GET", `/api/learner/lessons/${lesson.id}`, learner.headers);
+  assert.equal(opened.status, 200);
+  const payload = (await opened.json()).lesson;
+  assert.equal(payload.videoUrl, null);
+  assert.equal(payload.content.en.sections[0].heading, "Look first");
+  assert.equal("startTime" in payload.content.en.sections[0], false);
+  const quiz = await call(baseUrl, "POST", `/api/learner/lessons/${lesson.id}/quiz-attempts`, learner.headers, { language: "en", answers: [0] });
+  assert.equal(quiz.status, 201);
+  assert.equal((await quiz.json()).attempt.percentage, 100);
 });

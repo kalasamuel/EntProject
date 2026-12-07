@@ -80,6 +80,8 @@ function formatOffset(seconds) {
 export default function InstructorLessonWorkflow({ classes = [], onAssigned = () => {} }) {
   const [lessons, setLessons] = useState([]);
   const [modules, setModules] = useState([]);
+  const [uploadClassId, setUploadClassId] = useState("");
+  const [uploadModuleId, setUploadModuleId] = useState("");
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -137,6 +139,12 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
   }, []);
 
   const showModuleOrganisation = new Set(modules.map((module) => module.organisationId)).size > 1;
+  // A lesson uploaded for a class goes into that class's course, or into the
+  // Class lessons module as an extra lesson for the class.
+  const uploadClass = classes.find((item) => item.id === uploadClassId);
+  const uploadModules = uploadClass
+    ? modules.filter((module) => module.classLessons || module.courseId === uploadClass.courseId)
+    : modules;
 
   const hasProcessingLessons = lessons.some((lesson) =>
     PROCESSING_STATUSES.has(lesson.status),
@@ -180,6 +188,8 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
       }
       setNotice(`"${payload.lesson.title}" was uploaded and is being processed.`);
       form.reset();
+      setUploadClassId("");
+      setUploadModuleId("");
       await refreshLessons();
     } catch (requestError) {
       setError(requestError.message);
@@ -316,19 +326,30 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
             />
           </label>
           <label className="form-field">
-            <span className="form-label">Module</span>
-            <select className="select-control" name="moduleId" defaultValue="" required>
-              <option value="" disabled>Choose a module</option>
-              {modules.map((module) => (
-                <option key={module.id} value={module.id}>{moduleLabel(module, showModuleOrganisation)}</option>
-              ))}
+            <span className="form-label">Class (optional)</span>
+            <select
+              className="select-control"
+              name="classId"
+              value={uploadClassId}
+              onChange={(event) => setUploadClassId(event.target.value)}
+            >
+              <option value="">Assign later</option>
+              {classes.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
           </label>
           <label className="form-field">
-            <span className="form-label">Class (optional)</span>
-            <select className="select-control" name="classId" defaultValue="">
-              <option value="">Assign later</option>
-              {classes.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            <span className="form-label">Module</span>
+            <select
+              className="select-control"
+              name="moduleId"
+              required
+              value={uploadModules.some((module) => module.id === uploadModuleId) ? uploadModuleId : ""}
+              onChange={(event) => setUploadModuleId(event.target.value)}
+            >
+              <option value="" disabled>Choose a module</option>
+              {uploadModules.map((module) => (
+                <option key={module.id} value={module.id}>{moduleLabel(module, showModuleOrganisation)}</option>
+              ))}
             </select>
           </label>
           <label className="form-field lesson-upload-form__wide">

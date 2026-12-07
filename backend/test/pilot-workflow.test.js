@@ -190,6 +190,11 @@ testOnBackends("institutional pilot workflow validates access, learning, reporti
   });
   await pipeline.process(lessonId);
   assert.equal((await db.getLesson(lessonId)).status, "processing_complete");
+  const listed = expectStatus(await call(baseUrl, "GET", "/api/instructor/lessons", instructorSession), 200)
+    .lessons.find((item) => item.id === lessonId);
+  assert.equal(listed.content.en.title, "Review suspicious links", "the instructor's list includes the draft to review and edit");
+  assert.match(listed.content.lg.title, /^review-required:/);
+  assert.equal(listed.transcript.en[0].text, "Read the web address before opening a link.");
 
   const inaccessibleBeforeApproval = await call(
     baseUrl,

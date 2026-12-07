@@ -1,96 +1,31 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { useApi } from "../lib/api.js";
 import PageFontLoader from "../components/PageFontLoader.jsx";
 import { LandingHeader, PublicHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent } from "../context/LanguageContext.jsx";
 import landingStyles from "../styles/legacy/pages/landing.css?inline";
 import publicStyles from "../styles/legacy/pages/public.css?inline";
 
-const courses = [
-  {
-    title: "Digital Foundations",
-    description:
-      "A friendly introduction to computers, devices and digital confidence.",
-    meta: "5 lessons · 2 hours",
-    category: "foundations",
-    difficulty: "beginner",
-    language: "bilingual",
-    status: "available",
-    tone: "yellow",
-    iconTone: "yellow",
-    icon: "fa-laptop",
-    tags: ["Beginner", "EN + LG"],
-  },
-  {
-    title: "Computer Basics",
-    description:
-      "Learn the parts of a computer and how to use keyboard and mouse.",
-    meta: "6 lessons · 2.5 hours",
-    category: "foundations",
-    difficulty: "beginner",
-    language: "bilingual",
-    status: "available",
-    tone: "blue",
-    iconTone: "blue",
-    icon: "fa-computer",
-    tags: ["Beginner", "EN + LG"],
-  },
-  {
-    title: "Files and Productivity",
-    description: "Organise files, create documents and work more efficiently.",
-    meta: "7 lessons · 3 hours",
-    category: "productivity",
-    difficulty: "beginner",
-    language: "bilingual",
-    status: "available",
-    tone: "",
-    iconTone: "yellow",
-    icon: "fa-folder-open",
-    tags: ["Beginner", "EN + LG"],
-  },
-  {
-    title: "Internet and Communication",
-    description:
-      "Find information, communicate online and use the internet wisely.",
-    meta: "6 lessons · 2.5 hours",
-    category: "communication",
-    difficulty: "beginner",
-    language: "bilingual",
-    status: "available",
-    tone: "blue",
-    iconTone: "blue",
-    icon: "fa-globe",
-    tags: ["Beginner", "EN + LG"],
-  },
-  {
-    title: "Digital Safety",
-    description:
-      "Protect your accounts, information and identity in a connected world.",
-    meta: "5 lessons · 2 hours",
-    category: "safety",
-    difficulty: "intermediate",
-    language: "english",
-    status: "available",
-    tone: "yellow",
-    iconTone: "yellow",
-    icon: "fa-shield-halved",
-    tags: ["Intermediate", "English"],
-  },
-  {
-    title: "Digital Problem Solving",
-    description:
-      "Use digital tools to approach everyday challenges with confidence.",
-    meta: "6 lessons · 2.5 hours",
-    category: "productivity",
-    difficulty: "intermediate",
-    language: "bilingual",
-    status: "available",
-    tone: "blue",
-    iconTone: "blue",
-    icon: "fa-lightbulb",
-    tags: ["Intermediate", "EN + LG"],
-  },
-];
+// Card colours and icons per course. The course text comes from the server.
+const courseLooks = {
+  "Digital Foundations": { tone: "yellow", iconTone: "yellow", icon: "fa-laptop" },
+  "Files and Productivity": { tone: "", iconTone: "yellow", icon: "fa-folder-open" },
+  "Internet and Communication": { tone: "blue", iconTone: "blue", icon: "fa-globe" },
+  "Digital Safety": { tone: "yellow", iconTone: "yellow", icon: "fa-shield-halved" },
+  "Digital Problem Solving": { tone: "blue", iconTone: "blue", icon: "fa-lightbulb" },
+};
+const defaultLook = { tone: "", iconTone: "blue", icon: "fa-book-open" };
+const LEVELS = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" };
+
+function courseTags(course) {
+  const languages = course.languages.includes("lg") ? "English and Luganda" : "English";
+  return [LEVELS[course.difficulty] || course.difficulty, languages].filter(Boolean);
+}
+
+function lessonCount(count) {
+  return `${count} ${count === 1 ? "lesson" : "lessons"}`;
+}
 
 const benefits = [
   {
@@ -165,23 +100,6 @@ const principles = [
     tone: "blue",
     cardTone: "blue",
   },
-];
-
-const modules = [
-  [
-    "01 · Introduction to Computers",
-    "Meet the computer and understand what digital tools can help you do.",
-  ],
-  [
-    "02 · Computer Components",
-    "Explore the screen, keyboard, mouse and other important parts.",
-  ],
-  [
-    "03 · Hardware and Software",
-    "Learn the difference between physical equipment and programmes.",
-  ],
-  ["04 · Keyboard and Mouse", "Practise the actions used to control a computer."],
-  ["05 · Operating Systems", "Navigate a desktop and find the tools you need."],
 ];
 
 const workflow = [
@@ -632,38 +550,20 @@ function BenefitCard({ item, cardClass = "" }) {
 }
 
 export function CoursesPage({ currentPath }) {
+  const catalogue = useApi("/api/v1/public/courses");
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState({
-    category: "",
-    difficulty: "",
-    language: "",
-    status: "",
-  });
+  const [difficulty, setDifficulty] = useState("");
+  const courses = catalogue.data?.courses || [];
+  const levels = [...new Set(courses.map((course) => course.difficulty).filter(Boolean))];
 
   const filteredCourses = courses.filter((course) => {
-    const matchesQuery = `${course.title} ${course.description} ${course.meta} ${course.tags.join(" ")}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase());
-    const matchesFilters = Object.entries(filters).every(
-      ([key, value]) => !value || course[key] === value,
-    );
-
-    return matchesQuery && matchesFilters;
+    const text = `${course.title} ${course.description} ${course.objectives.join(" ")}`.toLowerCase();
+    return text.includes(query.trim().toLowerCase()) && (!difficulty || course.difficulty === difficulty);
   });
-
-  function updateFilter(event) {
-    const { name, value } = event.target;
-    setFilters((current) => ({ ...current, [name]: value }));
-  }
 
   function clearFilters() {
     setQuery("");
-    setFilters({
-      category: "",
-      difficulty: "",
-      language: "",
-      status: "",
-    });
+    setDifficulty("");
   }
 
   return (
@@ -695,8 +595,8 @@ export function CoursesPage({ currentPath }) {
             <span className="text-purple">Learning Path</span>
           </h1>
           <p className="lead">
-            Build practical digital confidence through short lessons designed
-            for everyday life, in English and Luganda.
+            Five short courses that take you from switching on a computer to
+            keeping your mobile money safe, taught in English and Luganda.
           </p>
           <a className="btn btn-primary" href="#course-grid">
             Browse courses <ArrowDown />
@@ -717,52 +617,16 @@ export function CoursesPage({ currentPath }) {
           />
           <select
             className="filter-select"
-            name="category"
-            aria-label="Category"
-            data-course-filter="category"
-            value={filters.category}
-            onChange={updateFilter}
-          >
-            <option value="">All categories</option>
-            <option value="foundations">Foundations</option>
-            <option value="productivity">Productivity</option>
-            <option value="communication">Communication</option>
-            <option value="safety">Safety</option>
-          </select>
-          <select
-            className="filter-select"
             name="difficulty"
-            aria-label="Difficulty"
+            aria-label="Level"
             data-course-filter="difficulty"
-            value={filters.difficulty}
-            onChange={updateFilter}
+            value={difficulty}
+            onChange={(event) => setDifficulty(event.target.value)}
           >
             <option value="">All levels</option>
-            <option value="beginner">Beginner</option>
-            <option value="intermediate">Intermediate</option>
-          </select>
-          <select
-            className="filter-select"
-            name="language"
-            aria-label="Language"
-            data-course-filter="language"
-            value={filters.language}
-            onChange={updateFilter}
-          >
-            <option value="">All languages</option>
-            <option value="bilingual">English + Luganda</option>
-            <option value="english">English</option>
-          </select>
-          <select
-            className="filter-select"
-            name="status"
-            aria-label="Status"
-            data-course-filter="status"
-            value={filters.status}
-            onChange={updateFilter}
-          >
-            <option value="">All status</option>
-            <option value="available">Available</option>
+            {levels.map((level) => (
+              <option key={level} value={level}>{LEVELS[level] || level}</option>
+            ))}
           </select>
         </div>
         <button
@@ -783,83 +647,121 @@ export function CoursesPage({ currentPath }) {
         <SectionHeading eyebrow="Catalogue" id="course-title">
           Choose your next skill
         </SectionHeading>
+        {catalogue.status === "loading" && <p role="status">Loading courses...</p>}
+        {catalogue.status === "error" && (
+          <p role="alert">The courses could not be loaded. Check your connection and try again.</p>
+        )}
+        {catalogue.status === "ready" && filteredCourses.length === 0 && (
+          <p>No course matches your search. Try another word or clear the filters.</p>
+        )}
         <div className="course-grid">
-          {filteredCourses.map((course) => (
-            <article
-              key={course.title}
-              className={[
-                "card",
-                "course-card",
-                course.tone && `card-${course.tone}`,
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              data-course-card
-              data-category={course.category}
-              data-difficulty={course.difficulty}
-              data-language={course.language}
-              data-status={course.status}
-            >
-              <div className={`icon-container icon-container-${course.iconTone}`}>
-                <i className={`fas ${course.icon}`} aria-hidden="true" />
-              </div>
-              <h2>{course.title}</h2>
-              <p>{course.description}</p>
-              <div className="course-meta">{course.meta}</div>
-              <div className="tag-row">
-                {course.tags.map((tag) => (
-                  <span className="tag" key={tag}>
-                    {tag}
-                  </span>
-                ))}
-              </div>
-              <Link
-                className="btn btn-primary"
-                to="/pages/public/course-detail.html"
+          {filteredCourses.map((course) => {
+            const look = courseLooks[course.title] || defaultLook;
+            return (
+              <article
+                key={course.id}
+                className={["card", "course-card", look.tone && `card-${look.tone}`]
+                  .filter(Boolean)
+                  .join(" ")}
+                data-course-card
+                data-difficulty={course.difficulty}
               >
-                View course
-              </Link>
-            </article>
-          ))}
+                <div className={`icon-container icon-container-${look.iconTone}`}>
+                  <i className={`fas ${look.icon}`} aria-hidden="true" />
+                </div>
+                <h2>{course.title}</h2>
+                <p>{course.description}</p>
+                <div className="course-meta">
+                  {[lessonCount(course.lessonCount), course.duration].filter(Boolean).join(" · ")}
+                </div>
+                <div className="tag-row">
+                  {courseTags(course).map((tag) => (
+                    <span className="tag" key={tag}>
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+                <Link
+                  className="btn btn-primary"
+                  to={`/pages/public/course-detail.html?course=${course.id}`}
+                >
+                  View course
+                </Link>
+              </article>
+            );
+          })}
         </div>
       </section>
     </PublicLayout>
   );
 }
 
+
 export function CourseDetailPage({ currentPath }) {
+  const [searchParams] = useSearchParams();
+  const courseId = searchParams.get("course");
+  const detail = useApi(courseId ? `/api/v1/public/courses/${encodeURIComponent(courseId)}` : null);
+  const course = detail.data?.course;
+  const modules = detail.data?.modules || [];
+
+  if (!courseId || detail.status === "error") {
+    return (
+      <PublicLayout currentPath={currentPath}>
+        <div className="breadcrumb">
+          <Link to="/">Home</Link> / <Link to="/pages/public/courses.html">Courses</Link>
+        </div>
+        <section className="section">
+          <h1>Course not found</h1>
+          <p className="lead">
+            {courseId
+              ? "This course is not available. It may have been removed, or the link is incomplete."
+              : "Choose a course from the catalogue to see what it covers."}
+          </p>
+          <Link className="btn btn-primary" to="/pages/public/courses.html">
+            See all courses
+          </Link>
+        </section>
+      </PublicLayout>
+    );
+  }
+
+  if (!course) {
+    return (
+      <PublicLayout currentPath={currentPath}>
+        <section className="section">
+          <h1>Course details</h1>
+          <p role="status">Loading the course...</p>
+        </section>
+      </PublicLayout>
+    );
+  }
+
+  const look = courseLooks[course.title] || defaultLook;
   return (
     <PublicLayout currentPath={currentPath}>
       <div className="breadcrumb">
         <Link to="/">Home</Link> /{" "}
-        <Link to="/pages/public/courses.html">Courses</Link> / Digital
-        Foundations
+        <Link to="/pages/public/courses.html">Courses</Link> /{" "}
+        <span data-preserve-language>{course.title}</span>
       </div>
       <PublicHero
         visual={
-          <DecorativeVisual
-            icon="fa-laptop"
-            title="Learn by doing"
-          >
-            Short explanations, practical activities and supportive language
-            guidance.
+          <DecorativeVisual icon={look.icon} title="Learn by doing">
+            Short lessons with practical steps, a quiz at the end of each one,
+            and the key words in both English and Luganda.
           </DecorativeVisual>
         }
       >
         <div>
-          <span className="eyebrow">Course 01 · Beginner</span>
-          <h1>
-            Digital <span className="text-purple">Foundations</span>
-          </h1>
-          <p className="lead">
-            Build a confident starting point for using computers, devices and
-            digital tools in everyday life.
-          </p>
+          <span className="eyebrow">{LEVELS[course.difficulty] || "Course"}</span>
+          <h1 data-preserve-language>{course.title}</h1>
+          <p className="lead">{course.description}</p>
           <div className="tag-row">
-            <span className="tag">English</span>
-            <span className="tag">Luganda</span>
-            <span className="tag">5 modules</span>
-            <span className="tag">2 hours</span>
+            {courseTags(course).map((tag) => (
+              <span className="tag" key={tag}>{tag}</span>
+            ))}
+            <span className="tag">{lessonCount(course.lessonCount)}</span>
+            {course.duration && <span className="tag">{course.duration}</span>}
           </div>
           <Link className="btn btn-primary" to="/pages/auth/login.html">
             Start learning <ArrowRight />
@@ -867,59 +769,37 @@ export function CourseDetailPage({ currentPath }) {
         </div>
       </PublicHero>
 
-      <section className="section" aria-labelledby="outcomes-title">
-        <SectionHeading eyebrow="Course outcomes" id="outcomes-title">
-          What You Will Learn
-        </SectionHeading>
-        <div className="principles-grid">
-          <BenefitCard
-            item={{
-              title: "Use a computer",
-              description:
-                "Identify key parts and interact with a device confidently.",
-              icon: "fa-power-off",
-              tone: "yellow",
-            }}
-          />
-          <BenefitCard
-            item={{
-              title: "Control the basics",
-              description:
-                "Practise keyboard, mouse and simple operating system actions.",
-              icon: "fa-keyboard",
-              tone: "blue",
-            }}
-          />
-          <BenefitCard
-            item={{
-              title: "Work with files",
-              description:
-                "Understand how information is stored and organised.",
-              icon: "fa-file",
-              tone: "yellow",
-            }}
-          />
-          <BenefitCard
-            item={{
-              title: "Build confidence",
-              description:
-                "Use new vocabulary and skills in practical situations.",
-              icon: "fa-circle-check",
-              tone: "blue",
-            }}
-          />
-        </div>
-      </section>
+      {course.objectives.length > 0 && (
+        <section className="section" aria-labelledby="outcomes-title">
+          <SectionHeading eyebrow="Course outcomes" id="outcomes-title">
+            What You Will Learn
+          </SectionHeading>
+          <div className="card card-yellow">
+            <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {course.objectives.map((objective) => (
+                <li key={objective}>
+                  <i className="fas fa-circle-check text-purple" aria-hidden="true" /> {objective}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
 
       <section className="section" aria-labelledby="modules-title">
         <SectionHeading eyebrow="Course structure" id="modules-title">
-          Five practical modules
+          {modules.length === 1 ? "One module" : `${modules.length} modules`}
         </SectionHeading>
         <div className="module-list">
-          {modules.map(([title, description], index) => (
-            <details key={title} open={index === 0}>
-              <summary>{title}</summary>
-              <p>{description}</p>
+          {modules.map((module, index) => (
+            <details key={module.id} open={index === 0}>
+              <summary data-preserve-language>
+                {`${String(index + 1).padStart(2, "0")} · ${module.title}`}
+              </summary>
+              {module.description && <p>{module.description}</p>}
+              <ol data-preserve-language>
+                {module.lessons.map((lesson) => <li key={lesson.id}>{lesson.title}</li>)}
+              </ol>
             </details>
           ))}
         </div>
@@ -933,8 +813,9 @@ export function CourseDetailPage({ currentPath }) {
           </h2>
         </div>
         <p>
-          Core explanations and key vocabulary are available in both languages.
-          English technical terms remain visible to support progression.
+          Every lesson is written in English and Luganda. Technical words such
+          as "browser" or "password" stay in English so learners recognise
+          them on their devices.
         </p>
         <Link className="btn btn-primary" to="/pages/auth/register.html">
           Start learning

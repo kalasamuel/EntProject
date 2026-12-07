@@ -75,6 +75,29 @@ simulation; STARTTLS is required when implicit SMTP TLS is not selected. The
 application validates configuration at startup; no provider connection or
 delivery is claimed until an operator verifies it.
 
+## Billing and demo accounts
+
+`BILLING_MODE` decides how plans start. The default, `manual`, starts a paid
+plan as waiting for payment. The organisation keeps the Free trial limits until
+a platform admin records the payment on the Subscriptions page
+(`/pages/admin/subscriptions.html`). Recording a payment starts the plan for a
+year, or until the date entered. `none` starts every plan straight away and is
+only meant for tests.
+
+Platform admins can also give an organisation demo access to a paid plan for 1
+to 90 days from the same page. When the days run out the organisation goes back
+to the Free trial limits on its own.
+
+To show the platform to lecturers, `npm run seed:demo` in `backend/` adds four
+demo organisations, one for each plan. Each has an admin, a lecturer, three
+students and a Digital Safety class, with 90 days of demo access. Run
+`npm run seed:content` first. Every demo account uses the password in
+`DEMO_PASSWORD`, which must have at least 12 characters, and the addresses end
+in `@demo.example.org`. The script can be run again safely. It refuses to run
+when `NODE_ENV=production` unless `--allow-production` is passed. If the
+Digital Safety lessons and assessment are not published yet, the script
+publishes them so the demo class has content.
+
 ## HTTPS and proxy boundary
 
 The default repository Nginx configuration listens on HTTP only. Terminate

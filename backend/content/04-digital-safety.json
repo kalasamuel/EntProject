@@ -1,0 +1,592 @@
+{
+  "course": "Digital Safety",
+  "modules": [
+    {
+      "title": "Protect your accounts",
+      "lessons": [
+        {
+          "key": "safety.strong-passwords",
+          "title": "Strong passwords and PINs",
+          "description": "Make passwords and PINs that are hard to guess and keep them private.",
+          "competencies": ["SAFE-01"],
+          "en": {
+            "title": "Strong passwords and PINs",
+            "objectives": ["Create a strong password and choose a PIN that is hard to guess."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Your passwords and PINs protect your email, your social media and your mobile money. If someone guesses them, they can steal your money or pretend to be you."
+              },
+              {
+                "heading": "What makes a password strong",
+                "content": "A strong password is long, at least 12 characters, and not about you. A good method is a passphrase: four unrelated words, such as blue mango river drum. Avoid your name, your birthday, your phone number and 123456. Use a different password for each important account. For a PIN, avoid 0000, 1234 and your year of birth. Never tell anyone your PIN, not even someone who says they work for the phone company."
+              },
+              {
+                "heading": "Example: a PIN that was too easy",
+                "content": "Waiswa used 1990, his year of birth, as his mobile money PIN. A relative who knew his age used his phone while he slept and withdrew money. Waiswa now uses a PIN with no meaning to anyone else and covers the keypad when he types it."
+              },
+              {
+                "heading": "Try it",
+                "content": "Make up a passphrase of four unrelated words. Count the letters; are there at least 12? If any of your accounts uses your name or birthday as a password, plan to change it this week."
+              }
+            ],
+            "keyPoints": [
+              "Long passphrases of four unrelated words are strong and easy to remember.",
+              "Do not use your name, birthday or 1234.",
+              "Never share your PIN with anyone."
+            ],
+            "quiz": [
+              {
+                "question": "Which password is strongest?",
+                "options": ["123456", "Namirembe1995", "blue mango river drum"],
+                "correctAnswerIndex": 2,
+                "explanation": "A long passphrase of unrelated words is hard to guess."
+              },
+              {
+                "question": "Someone calls saying they are from the phone company and asks for your PIN. What do you do?",
+                "options": ["Give it to them", "Refuse and hang up", "Send it by SMS instead"],
+                "correctAnswerIndex": 1,
+                "explanation": "Real companies never ask for your PIN."
+              },
+              {
+                "question": "Should you use the same password for every account?",
+                "options": ["Yes, it is easier", "No, use a different one for each important account", "Only for email"],
+                "correctAnswerIndex": 1,
+                "explanation": "If one account is broken into, the others stay safe."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Passwords ne PINs ez'amaanyi",
+            "objectives": ["Okukola password ey'amaanyi n'okulonda PIN enzibu okuteebereza."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Passwords ne PINs zo zikuuma email yo, social media yo ne mobile money yo. Omuntu bw'azitebereza, asobola okubba ssente zo oba okwefuula ggwe."
+              },
+              {
+                "heading": "Ekifuula password okuba ey'amaanyi",
+                "content": "Password ey'amaanyi mpanvu, waakiri ennukuta 12, era tekwatagana naawe. Engeri ennungi ye passphrase: ebigambo bina ebitakwatagana, nga blue mango river drum. Weewale erinnya lyo, olunaku lwe wazaalibwa, ennamba y'essimu yo ne 123456. Kozesa password ey'enjawulo ku buli akawunti enkulu. Ku PIN, weewale 0000, 1234 n'omwaka gwe wazaalibwa. Tobuulirangako muntu yenna PIN yo, wadde oyo agamba nti akolera kampuni y'essimu."
+              },
+              {
+                "heading": "Ekyokulabirako: PIN eyali ennyangu ennyo",
+                "content": "Waiswa yakozesanga 1990, omwaka gwe yazaalibwamu, nga PIN ye eya mobile money. Owooluganda eyali amanyi emyaka gye yakozesa essimu ye ng'yebase n'aggyayo ssente. Kati Waiswa akozesa PIN etalina makulu eri muntu mulala yenna era abikka keypad ng'agiwandiika."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Yiiya passphrase ey'ebigambo bina ebitakwatagana. Bala ennukuta; ziweza waakiri 12? Bwe wabaawo akawunti yo yonna ekozesa erinnya lyo oba olunaku lwe wazaalibwa nga password, teekateeka okugikyusa wiiki eno."
+              }
+            ],
+            "keyPoints": [
+              "Passphrases empanvu ez'ebigambo bina ebitakwatagana za maanyi era nnyangu okujjukira.",
+              "Tokozesa linnya lyo, lunaku lwe wazaalibwa oba 1234.",
+              "Tobuulirangako muntu yenna PIN yo."
+            ],
+            "quiz": [
+              {
+                "question": "Password ki esinga amaanyi?",
+                "options": ["123456", "Namirembe1995", "blue mango river drum"],
+                "correctAnswerIndex": 2,
+                "explanation": "Passphrase empanvu ey'ebigambo ebitakwatagana nzibu okuteebereza."
+              },
+              {
+                "question": "Omuntu akukubira ng'agamba nti ava mu kampuni y'essimu n'akusaba PIN yo. Okola ki?",
+                "options": ["Ogimuwa", "Ogaana era n'oggyako essimu", "Ogimusindikira mu SMS"],
+                "correctAnswerIndex": 1,
+                "explanation": "Kampuni entuufu tezisaba PIN yo n'akatono."
+              },
+              {
+                "question": "Okozesa password y'emu ku buli akawunti?",
+                "options": ["Yee, kyangu", "Nedda, kozesa ey'enjawulo ku buli akawunti enkulu", "Ku email yokka"],
+                "correctAnswerIndex": 1,
+                "explanation": "Akawunti emu bw'eyingirwamu, endala zisigala nga nnungi."
+              }
+            ]
+          }
+        },
+        {
+          "key": "safety.two-step-verification",
+          "title": "Two-step verification",
+          "description": "Turn on two-step verification so a stolen password is not enough.",
+          "competencies": ["SAFE-01"],
+          "en": {
+            "title": "Two-step verification",
+            "objectives": ["Explain two-step verification and turn it on for an account."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Even a strong password can be stolen. Two-step verification adds a second lock: after the password, the account asks for a code that only you can get."
+              },
+              {
+                "heading": "How it works",
+                "content": "When you sign in, you type your password as usual. Then the service sends a short code to your phone by SMS, or shows it in an app. You type the code to finish signing in. A thief with only your password cannot get in without your phone. In WhatsApp this is called two-step verification and uses a six-digit PIN; in Gmail it is under Security, 2-Step Verification."
+              },
+              {
+                "heading": "Example: a code nobody asked for",
+                "content": "Nakimuli receives an SMS with a Gmail sign-in code, although she is not signing in. Because two-step verification is on, the person who stole her password could not get in. She changes her password at once and does not share the code with anyone."
+              },
+              {
+                "heading": "Try it",
+                "content": "In WhatsApp, open Settings, then Account, then Two-step verification, and turn it on with a PIN you will remember. If you have a Gmail account, find 2-Step Verification under Security in your Google account and read the steps with your trainer."
+              }
+            ],
+            "keyPoints": [
+              "Two-step verification asks for a code as well as your password.",
+              "Never share a verification code, even with friends.",
+              "An unexpected code means someone may have your password; change it."
+            ],
+            "quiz": [
+              {
+                "question": "What does two-step verification add?",
+                "options": ["A second check, such as a code sent to your phone", "A longer username", "A new email address"],
+                "correctAnswerIndex": 0,
+                "explanation": "It asks for something only you have, such as your phone."
+              },
+              {
+                "question": "A friend asks you to read out a code that just came to your phone. What do you do?",
+                "options": ["Read it out", "Do not share it", "Post it in a group"],
+                "correctAnswerIndex": 1,
+                "explanation": "Verification codes are for you only; scammers often ask for them."
+              },
+              {
+                "question": "You get a sign-in code you did not request. What should you do?",
+                "options": ["Ignore it forever", "Change your password", "Delete the app"],
+                "correctAnswerIndex": 1,
+                "explanation": "Someone may know your password, so change it."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Two-step verification",
+            "objectives": ["Okunnyonnyola two-step verification n'okugiteekako ku akawunti."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Ne password ey'amaanyi esobola okubbibwa. Two-step verification eyongerako ekkufulu ery'okubiri: ng'omaze password, akawunti ekusaba code ggwe wekka gy'osobola okufuna."
+              },
+              {
+                "heading": "Bw'ekola",
+                "content": "Bw'oyingira, owandiika password yo nga bulijjo. Olwo kampuni ekusindikira code ennyimpi ku ssimu yo mu SMS, oba n'egiraga mu app. Owandiika code eyo okumaliriza okuyingira. Omubbi alina password yo yokka tasobola kuyingira nga talina ssimu yo. Mu WhatsApp kino kiyitibwa two-step verification era kikozesa PIN ey'ennamba mukaaga; mu Gmail kiri mu Security, 2-Step Verification."
+              },
+              {
+                "heading": "Ekyokulabirako: code etaasabiddwa",
+                "content": "Nakimuli afuna SMS erimu code y'okuyingira mu Gmail, so nga tayingira. Olw'okuba two-step verification eteereddwako, omuntu eyabba password ye teyasobola kuyingira. Akyusa password ye amangu ddala era tagabana code eyo na muntu yenna."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Mu WhatsApp, ggulawo Settings, olwo Account, olwo Two-step verification, ogiteekeko ne PIN gy'ojja okujjukira. Bw'oba olina akawunti ya Gmail, noonya 2-Step Verification mu Security ku Google account yo osome emitendera n'omusomesa wo."
+              }
+            ],
+            "keyPoints": [
+              "Two-step verification esaba code wamu ne password yo.",
+              "Togabananga code ya verification, wadde ne mikwano gyo.",
+              "Code gy'otasuubira etegeeza nti omuntu ayinza okuba ne password yo; gikyuse."
+            ],
+            "quiz": [
+              {
+                "question": "Two-step verification eyongerako ki?",
+                "options": ["Okukebera okw'okubiri, nga code esindikibwa ku ssimu yo", "Username empanvu", "Endagiriro ya email empya"],
+                "correctAnswerIndex": 0,
+                "explanation": "Ekusaba ekintu ggwe wekka ky'olina, nga essimu yo."
+              },
+              {
+                "question": "Mukwano gwo akusaba okumusomera code ejja ku ssimu yo kati. Okola ki?",
+                "options": ["Ogimusomera", "Togigabana", "Ogiteeka mu kibiina"],
+                "correctAnswerIndex": 1,
+                "explanation": "Codes za verification zaabwe ggwe wekka; abafere batera okuzisaba."
+              },
+              {
+                "question": "Ofuna code y'okuyingira gy'otasabye. Okola ki?",
+                "options": ["Ogibuusa amaaso emirembe gyonna", "Okyusa password yo", "Osangula app"],
+                "correctAnswerIndex": 1,
+                "explanation": "Omuntu ayinza okuba ng'amanyi password yo, kale gikyuse."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Spot scams",
+      "lessons": [
+        {
+          "key": "safety.phishing-links",
+          "title": "Phishing links and fake SMS",
+          "description": "Recognise messages that try to trick you into opening links or giving details.",
+          "competencies": ["SAFE-01"],
+          "en": {
+            "title": "Phishing links and fake SMS",
+            "objectives": ["Recognise the signs of a phishing message and respond safely."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Phishing is when criminals send a message pretending to be a bank, a company or a friend, to get your password, PIN or money. It can come by SMS, WhatsApp, email or a phone call."
+              },
+              {
+                "heading": "Signs of phishing",
+                "content": "Watch for: a message you did not expect; pressure to act now, such as your account will be closed today; a prize you never entered; a link with a strange or misspelt address; and requests for your PIN, password or a code. Do not click the link. If you are unsure, contact the company using a number you already know, such as the number on your bank card."
+              },
+              {
+                "heading": "Example: the fake bank SMS",
+                "content": "Kigozi receives an SMS: Your bank account is blocked. Verify now at bit.ly/acc-verify. He has never received messages like this from his bank, and the link is not the bank's website. He does not click it. He calls the bank's number printed on his card, and they confirm his account is fine and the SMS was a scam."
+              },
+              {
+                "heading": "Try it",
+                "content": "Look through your SMS or email for a suspicious message. List the warning signs it shows. Delete it, and if your phone allows it, report it as spam."
+              }
+            ],
+            "keyPoints": [
+              "Unexpected messages that rush you are warning signs.",
+              "Do not click links in suspicious messages.",
+              "Check by contacting the company on a number you already know."
+            ],
+            "quiz": [
+              {
+                "question": "An SMS says you won a prize and must click a link to claim it, but you never entered. What is it likely to be?",
+                "options": ["Phishing", "A real prize", "A bank statement"],
+                "correctAnswerIndex": 0,
+                "explanation": "You cannot win something you never entered; this is a common trick."
+              },
+              {
+                "question": "What is the safest way to check whether a message from your bank is real?",
+                "options": ["Click the link in the message", "Call the number printed on your bank card", "Reply with your PIN"],
+                "correctAnswerIndex": 1,
+                "explanation": "Use contact details you already trust, not ones from the message."
+              },
+              {
+                "question": "Which of these is a warning sign?",
+                "options": ["A message saying act now or your account will close", "A greeting from your sister on her usual number", "A receipt for something you bought"],
+                "correctAnswerIndex": 0,
+                "explanation": "Pressure to act immediately is a common phishing trick."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Phishing links ne SMS ez'obulimba",
+            "objectives": ["Okutegeera obubonero bw'obubaka bwa phishing n'okubwanukula mu ngeri ey'obukuumi."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Phishing kwe kuba nti abamenyi b'amateeka basindika obubaka nga beefuula bbanka, kampuni oba mukwano gwo, okufuna password yo, PIN yo oba ssente. Buyinza okujja mu SMS, WhatsApp, email oba essimu."
+              },
+              {
+                "heading": "Obubonero bwa phishing",
+                "content": "Weegendereze: obubaka bw'obadde tosuubira; okukukaka okukola kati, nga akawunti yo ejja kuggalwa leero; ekirabo ky'otawangulirangako; link erina endagiriro etamanyiddwa oba ewandiikiddwa obubi; n'okusaba PIN yo, password oba code. Tonyiga ku link. Bw'oba tokakasa, tuukirira kampuni ng'okozesa ennamba gy'omanyi edda, ng'ennamba eri ku kaadi yo eya bbanka."
+              },
+              {
+                "heading": "Ekyokulabirako: SMS ya bbanka ey'obulimba",
+                "content": "Kigozi afuna SMS: Your bank account is blocked. Verify now at bit.ly/acc-verify. Tafunangako bubaka nga buno okuva mu bbanka ye, era link si website ya bbanka. Tagiyitamu. Akuba ennamba ya bbanka eri ku kaadi ye, ne bamukakasa nti akawunti ye nnungi era SMS yali ya bufere."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Tunuulira mu SMS oba email zo obubaka obubuusibwabuusibwa. Wandiika obubonero bw'akabi bwe bulaga. Busangule, era essimu yo bw'eba ekikkiriza, bwogereko nga spam."
+              }
+            ],
+            "keyPoints": [
+              "Obubaka obutasuubirwa obukwanguyiriza bubonero bwa kabi.",
+              "Tonyiga ku links mu bubaka obubuusibwabuusibwa.",
+              "Kakasa ng'otuukirira kampuni ku nnamba gy'omanyi edda."
+            ],
+            "quiz": [
+              {
+                "question": "SMS egamba nti owangudde ekirabo era olina okunyiga link okukifuna, so nga teweewandiisaako. Kiyinza okuba ki?",
+                "options": ["Phishing", "Ekirabo kya ddala", "Statement ya bbanka"],
+                "correctAnswerIndex": 0,
+                "explanation": "Tosobola kuwangula kintu ky'otawandiisangako; kino kye kifere ekimanyiddwa."
+              },
+              {
+                "question": "Ngeri ki esinga obukuumi ey'okukakasa oba obubaka okuva mu bbanka yo bwa ddala?",
+                "options": ["Nyiga link eri mu bubaka", "Kuba ennamba eri ku kaadi yo eya bbanka", "Ddamu ng'owandiika PIN yo"],
+                "correctAnswerIndex": 1,
+                "explanation": "Kozesa ennamba z'okwesiga edda, si ezo eziri mu bubaka."
+              },
+              {
+                "question": "Kiki ku bino ekiri akabonero k'akabi?",
+                "options": ["Obubaka obugamba nti kola kati oba akawunti yo ejja kuggalwa", "Okulamusa okuva eri mwannyoko ku nnamba ye eya bulijjo", "Lisiti y'ekintu ky'oguze"],
+                "correctAnswerIndex": 0,
+                "explanation": "Okukukaka okukola amangu ddala kye kifere ekimanyiddwa ekya phishing."
+              }
+            ]
+          }
+        },
+        {
+          "key": "safety.mobile-money-scams",
+          "title": "Mobile money scams",
+          "description": "Recognise common mobile money tricks and protect your money.",
+          "competencies": ["SAFE-01"],
+          "en": {
+            "title": "Mobile money scams",
+            "objectives": ["Recognise common mobile money scams and know what to do if you are targeted."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Mobile money is part of daily life in Uganda, and criminals use clever tricks to take it. Knowing the common tricks protects you and your family."
+              },
+              {
+                "heading": "Common tricks",
+                "content": "Wrong number: someone says they sent you money by mistake and asks you to send it back, but no money arrived. Always check your real balance, not just an SMS. Fake agent or customer care: a caller asks for your PIN to fix a problem. Real staff never ask for your PIN. Fake prize or loan: you are told to pay a fee first to receive a bigger amount. If you are tricked, call your network's official customer care number at once and report to the police."
+              },
+              {
+                "heading": "Example: the money sent by mistake",
+                "content": "Nalwoga gets an SMS that looks like a mobile money message saying she received 150000 shillings. A woman then calls crying that she sent it by mistake. Nalwoga checks her balance with the official menu and sees no new money. She does not send anything and reports the number to customer care."
+              },
+              {
+                "heading": "Try it",
+                "content": "Find the official customer care number for your mobile network and save it in your contacts. Practise checking your balance through the official menu so you can confirm any money you are told about."
+              }
+            ],
+            "keyPoints": [
+              "Check your balance before sending back money sent by mistake.",
+              "No real agent or customer care worker asks for your PIN.",
+              "Never pay a fee to receive a prize or loan you did not apply for."
+            ],
+            "quiz": [
+              {
+                "question": "Someone says they sent you money by mistake. What do you do first?",
+                "options": ["Send it back at once", "Check your balance through the official menu", "Give them your PIN"],
+                "correctAnswerIndex": 1,
+                "explanation": "A fake SMS can look real; your actual balance tells the truth."
+              },
+              {
+                "question": "A caller says they are customer care and need your PIN to fix your account. What is this?",
+                "options": ["A scam", "Normal procedure", "A prize"],
+                "correctAnswerIndex": 0,
+                "explanation": "Real staff never ask for your PIN."
+              },
+              {
+                "question": "Who should you contact if you lose money to a scam?",
+                "options": ["The number that called you", "Your network's official customer care and the police", "Nobody"],
+                "correctAnswerIndex": 1,
+                "explanation": "Report quickly through official channels."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Obufere bwa mobile money",
+            "objectives": ["Okutegeera obufere bwa mobile money obumanyiddwa n'okumanya eky'okukola bw'olumbibwa."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Mobile money kitundu ku bulamu bwa buli lunaku mu Uganda, era abamenyi b'amateeka bakozesa enkwe ez'amagezi okugitwala. Okumanya enkwe ezimanyiddwa kikukuuma ggwe n'ab'omu maka go."
+              },
+              {
+                "heading": "Enkwe ezimanyiddwa",
+                "content": "Ennamba enkyamu: omuntu agamba nti yakusindikira ssente mu nsobi n'akusaba okuzimuddiza, so nga tewali ssente zituuse. Bulijjo kebera ssente zo ennyini, so si SMS yokka. Agent oba customer care ow'obulimba: omuntu akukubira n'akusaba PIN yo okutereeza obuzibu. Abakozi ab'amazima tebasaba PIN yo. Ekirabo oba looni ey'obulimba: bakugamba osooke osasule ssente okufuna omuwendo omunene. Bw'olimbibwa, kuba amangu ennamba ya customer care entongole eya network yo era oloope ku poliisi."
+              },
+              {
+                "heading": "Ekyokulabirako: ssente ezasindikibwa mu nsobi",
+                "content": "Nalwoga afuna SMS efaanana obubaka bwa mobile money ng'egamba nti afunye shillings 150000. Omukazi n'amukubira ng'akaaba nti yazisindika mu nsobi. Nalwoga akebera ssente ze ng'ayita mu menu entongole n'atalaba ssente mpya. Tasindika kintu kyonna era aloopa ennamba eyo eri customer care."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Noonya ennamba ya customer care entongole eya network yo ogiteeke mu contacts zo. Yegezeemu okukebera ssente zo ng'oyita mu menu entongole osobole okukakasa ssente zonna ze bakugamba."
+              }
+            ],
+            "keyPoints": [
+              "Kebera ssente zo nga tonnaddiza ssente ezigambibwa okusindikibwa mu nsobi.",
+              "Tewali agent wa mazima wadde omukozi wa customer care asaba PIN yo.",
+              "Tosasulanga ssente okufuna ekirabo oba looni gy'otasabye."
+            ],
+            "quiz": [
+              {
+                "question": "Omuntu agamba nti yakusindikira ssente mu nsobi. Osooka kukola ki?",
+                "options": ["Ozimuddiza amangu ddala", "Okebera ssente zo ng'oyita mu menu entongole", "Omuwa PIN yo"],
+                "correctAnswerIndex": 1,
+                "explanation": "SMS ey'obulimba esobola okufaanana ey'amazima; ssente zo ennyini ze zoogera amazima."
+              },
+              {
+                "question": "Omuntu akukubira ng'agamba nti wa customer care era yeetaaga PIN yo okutereeza akawunti yo. Kino kiki?",
+                "options": ["Bufere", "Enkola eya bulijjo", "Ekirabo"],
+                "correctAnswerIndex": 0,
+                "explanation": "Abakozi ab'amazima tebasaba PIN yo n'akatono."
+              },
+              {
+                "question": "Otuukirira ani bw'ofiirwa ssente olw'obufere?",
+                "options": ["Ennamba eyakukubidde", "Customer care entongole eya network yo ne poliisi", "Tewali muntu"],
+                "correctAnswerIndex": 1,
+                "explanation": "Loopa mangu ng'oyita mu makubo amatongole."
+              }
+            ]
+          }
+        },
+        {
+          "key": "safety.personal-information",
+          "title": "Protecting personal information",
+          "description": "Decide what to share online and keep your personal details safe.",
+          "competencies": ["SAFE-01"],
+          "en": {
+            "title": "Protecting personal information",
+            "objectives": ["Decide which personal information is safe to share and adjust privacy settings."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Personal information is anything that identifies you: your name, phone number, National ID number, home location, date of birth and photos. Criminals collect these details to steal money or register things in your name."
+              },
+              {
+                "heading": "Think before you share",
+                "content": "Do not post your National ID, bank details, PINs or travel plans in public. Be careful with photos that show your home, your children's school uniform or your ID card. In Facebook and WhatsApp, check the privacy settings to choose who can see your profile photo, status and phone number. Only give your ID number to registered offices that need it, and ask why they need it."
+              },
+              {
+                "heading": "Example: a photo of a new ID",
+                "content": "Kansiime is excited to receive her National ID and posts a photo of it on Facebook. A friend warns her that someone could use the number to register a SIM card or loan in her name. She deletes the photo, sets her profile so only friends see her posts, and changes her WhatsApp profile photo setting to My contacts."
+              },
+              {
+                "heading": "Try it",
+                "content": "Open WhatsApp Settings, then Privacy. Check who can see your Last seen, Profile photo and Status, and choose My contacts if it says Everyone. Look at your last five public posts and remove any that show personal details."
+              }
+            ],
+            "keyPoints": [
+              "Never post your National ID, PIN or bank details publicly.",
+              "Use privacy settings to limit who sees your profile.",
+              "Ask why an office needs your ID number before giving it."
+            ],
+            "quiz": [
+              {
+                "question": "Which is safe to share publicly?",
+                "options": ["A photo of your National ID", "Your mobile money PIN", "Your favourite football team"],
+                "correctAnswerIndex": 2,
+                "explanation": "General interests do not let anyone steal from you or pretend to be you."
+              },
+              {
+                "question": "Where do you choose who sees your WhatsApp profile photo?",
+                "options": ["Settings, then Privacy", "The Camera app", "Your contacts list"],
+                "correctAnswerIndex": 0,
+                "explanation": "Privacy settings control who can see your details."
+              },
+              {
+                "question": "What could someone do with a photo of your National ID?",
+                "options": ["Nothing at all", "Register a SIM card or loan in your name", "Make your phone faster"],
+                "correctAnswerIndex": 1,
+                "explanation": "ID details can be misused to pretend to be you."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okukuuma amawulire go ag'obuntu",
+            "objectives": ["Okusalawo amawulire ag'obuntu ge kirungi okugabana n'okutereeza privacy settings."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Amawulire ag'obuntu kye kintu kyonna ekikumanyisa: erinnya lyo, ennamba y'essimu, ennamba ya National ID, gy'obeera, olunaku lwe wazaalibwa n'ebifaananyi. Abamenyi b'amateeka bakuŋŋaanya ebintu bino okubba ssente oba okuwandiisa ebintu mu linnya lyo."
+              },
+              {
+                "heading": "Lowooza nga tonnagabana",
+                "content": "Toteeka mu lwatu National ID yo, ebikwata ku bbanka, PINs oba enteekateeka z'olugendo. Weegendereze n'ebifaananyi ebiraga awaka wo, uniform y'essomero ly'abaana bo oba kaadi yo eya ID. Mu Facebook ne WhatsApp, kebera privacy settings olonde ani asobola okulaba ekifaananyi kyo ekya profile, status n'ennamba y'essimu. Ennamba ya ID gimuwe ofiisi ezewandiisa zokka eziginetaaga, era obabuuze lwaki bagyetaaga."
+              },
+              {
+                "heading": "Ekyokulabirako: ekifaananyi kya ID empya",
+                "content": "Kansiime asanyuse okufuna National ID ye era ateeka ekifaananyi kyayo ku Facebook. Mukwano gwe amulabula nti omuntu asobola okukozesa ennamba eyo okuwandiisa SIM card oba looni mu linnya lye. Asangula ekifaananyi, ateekateeka profile ye mikwano gye gyokka gye giraba by'ateeka, era akyusa setting y'ekifaananyi kya profile ku WhatsApp n'agifuula My contacts."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Ggulawo WhatsApp Settings, olwo Privacy. Kebera ani asobola okulaba Last seen, Profile photo ne Status, olonde My contacts bw'eba ng'egamba Everyone. Tunuulira by'otadde mu lwatu emirundi etaano egisembyeyo oggyewo byonna ebiraga amawulire ag'obuntu."
+              }
+            ],
+            "keyPoints": [
+              "Toteeka mu lwatu National ID yo, PIN oba ebikwata ku bbanka.",
+              "Kozesa privacy settings okukomya abo abalaba profile yo.",
+              "Buuza lwaki ofiisi yeetaaga ennamba ya ID yo nga tonnagiwa."
+            ],
+            "quiz": [
+              {
+                "question": "Kiki ekirungi okugabana mu lwatu?",
+                "options": ["Ekifaananyi kya National ID yo", "PIN yo eya mobile money", "Ttiimu y'omupiira gy'osinga okwagala"],
+                "correctAnswerIndex": 2,
+                "explanation": "By'oyagala okutwaliza awamu tebisobozesa muntu kukubba wadde okwefuula ggwe."
+              },
+              {
+                "question": "Olonda wa abo abalaba ekifaananyi kyo ekya profile ku WhatsApp?",
+                "options": ["Settings, olwo Privacy", "App ya Camera", "Olukalala lwa contacts zo"],
+                "correctAnswerIndex": 0,
+                "explanation": "Privacy settings zifuga abo abasobola okulaba ebikukwatako."
+              },
+              {
+                "question": "Omuntu ayinza kukola ki n'ekifaananyi kya National ID yo?",
+                "options": ["Tewali kyonna", "Okuwandiisa SIM card oba looni mu linnya lyo", "Okwanguya essimu yo"],
+                "correctAnswerIndex": 1,
+                "explanation": "Ebikwata ku ID bisobola okukozesebwa obubi okwefuula ggwe."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "title": "Digital Safety check",
+    "passMark": 70,
+    "questions": [
+      {
+        "type": "single_choice",
+        "prompt": "Which is the strongest password? / Password ki esinga amaanyi?",
+        "explanation": "A long passphrase of unrelated words. / Passphrase empanvu ey'ebigambo ebitakwatagana.",
+        "options": [
+          { "text": "password1" },
+          { "text": "Mukasa1988" },
+          { "text": "river chair mango cloud", "correct": true }
+        ]
+      },
+      {
+        "type": "true_false",
+        "prompt": "Customer care staff may ask for your mobile money PIN to fix your account. / Abakozi ba customer care bayinza okusaba PIN yo eya mobile money okutereeza akawunti yo.",
+        "explanation": "Real staff never ask for your PIN. / Abakozi ab'amazima tebasaba PIN yo.",
+        "options": [
+          { "text": "True / Kituufu" },
+          { "text": "False / Si kituufu", "correct": true }
+        ]
+      },
+      {
+        "type": "multiple_choice",
+        "prompt": "Which are signs of a phishing message? Choose all that apply. / Bubonero ki obw'obubaka bwa phishing? Londa byonna ebituufu.",
+        "explanation": "Urgency, prizes you never entered and requests for codes are warning signs. / Okwanguyiriza, ebirabo by'otawandiisangako n'okusaba codes bubonero bwa kabi.",
+        "options": [
+          { "text": "It says act now or your account will close / Bugamba nti kola kati oba akawunti yo ejja kuggalwa", "correct": true },
+          { "text": "It asks for a verification code / Busaba code ya verification", "correct": true },
+          { "text": "It comes from your sister's usual number with a greeting / Buva ku nnamba ya mwannyoko eya bulijjo nga bulimu okulamusa" }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "Someone says they sent you money by mistake. What do you do first? / Omuntu agamba nti yakusindikira ssente mu nsobi. Osooka kukola ki?",
+        "explanation": "Check your real balance first. / Sooka okebere ssente zo ennyini.",
+        "options": [
+          { "text": "Send it back at once / Zimuddize amangu ddala" },
+          { "text": "Check your balance through the official menu / Kebera ssente zo ng'oyita mu menu entongole", "correct": true },
+          { "text": "Share your PIN so they can check / Gabana PIN yo basobole okukebera" }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "What does two-step verification add to your account? / Two-step verification eyongera ki ku akawunti yo?",
+        "explanation": "A second check such as a code on your phone. / Okukebera okw'okubiri nga code ku ssimu yo.",
+        "options": [
+          { "text": "A code as well as your password / Code wamu ne password yo", "correct": true },
+          { "text": "A longer username / Username empanvu" },
+          { "text": "Free data / Data ey'obwereere" }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "Which of these should you never post publicly? / Kiki ku bino ky'otolina kuteeka mu lwatu?",
+        "explanation": "ID details can be misused. / Ebikwata ku ID bisobola okukozesebwa obubi.",
+        "options": [
+          { "text": "A photo of your National ID / Ekifaananyi kya National ID yo", "correct": true },
+          { "text": "A photo of a sunset / Ekifaananyi ky'enjuba ng'egwa" },
+          { "text": "Your favourite song / Oluyimba lw'osinga okwagala" }
+        ]
+      },
+      {
+        "type": "practical",
+        "prompt": "Turn on two-step verification in WhatsApp and set your Profile photo and Last seen to My contacts. Show your trainer the settings screens. / Teekako two-step verification mu WhatsApp era oteeke Profile photo ne Last seen ku My contacts. Laga omusomesa wo screens za settings.",
+        "explanation": "The trainer checks both settings on the learner's phone. / Omusomesa akebera settings zombi ku ssimu y'omuyizi.",
+        "points": 2,
+        "rubric": {
+          "criteria": [
+            { "name": "Two-step verification is on", "points": 1 },
+            { "name": "Profile photo and Last seen set to My contacts", "points": 1 }
+          ]
+        }
+      }
+    ]
+  }
+}

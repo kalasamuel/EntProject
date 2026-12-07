@@ -129,6 +129,12 @@
     font-weight: 600;
 }
 
+.form-note {
+    margin: 0;
+    color: var(--text-gray);
+    font-size: 0.85rem;
+}
+
 .form-control,
 .select-control {
     width: 100%;
@@ -248,4 +254,35 @@
     color: var(--text-dark);
     background: var(--yellow-card);
     border-radius: var(--radius-md);
+}
+
+.practical-answer {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: 8px;
+  background: #F8F5FF;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.activity-item--stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  text-align: left;
+}
+
+.subscription-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--space-5);
+  margin-top: var(--space-7);
+}
+
+.subscription-forms .editor-form {
+  align-content: start;
+  padding: var(--space-5);
+  background: var(--white);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
 }

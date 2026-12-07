@@ -1,0 +1,583 @@
+{
+  "course": "Internet and Communication",
+  "modules": [
+    {
+      "title": "Using the internet",
+      "lessons": [
+        {
+          "key": "internet.browsers-and-search",
+          "title": "Browsers and searching",
+          "description": "Open a web browser, visit a website and search with good keywords.",
+          "competencies": [],
+          "en": {
+            "title": "Browsers and searching",
+            "objectives": ["Open a browser, go to a website address and search with clear keywords."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "A web browser is the app you use to visit websites. Chrome, Firefox, Edge and Safari are common browsers. With a browser and a search engine such as Google, you can find bus fares, school fees, job adverts and much more."
+              },
+              {
+                "heading": "Addresses and keywords",
+                "content": "At the top of the browser is the address bar. Type a website address, such as www.ura.go.ug, and press Enter to go there. If you do not know the address, type a few keywords instead and the browser searches for you. Good keywords are short and specific: bus fare Kampala to Mbarara is better than how much money do I need to travel."
+              },
+              {
+                "heading": "Example: finding a school's fees",
+                "content": "Kiiza wants to know the fees for a technical institute in Fort Portal. He opens Chrome and types the institute's name with the words fees structure 2026. Among the results he looks for the institute's own website, opens it, and finds the fees page."
+              },
+              {
+                "heading": "Try it",
+                "content": "Open a browser. Type www.gov.ug in the address bar and press Enter. Then search for the weather in your district today using three or four keywords. Open one result and press the Back arrow to return to the results."
+              }
+            ],
+            "keyPoints": [
+              "A browser is the app for visiting websites.",
+              "Type an address in the address bar, or keywords to search.",
+              "Short, specific keywords give better results."
+            ],
+            "quiz": [
+              {
+                "question": "Which of these is a web browser?",
+                "options": ["Chrome", "Excel", "Calculator"],
+                "correctAnswerIndex": 0,
+                "explanation": "Chrome is a browser for visiting websites."
+              },
+              {
+                "question": "Which search is most likely to give a useful answer?",
+                "options": ["things", "bus fare Kampala to Mbarara", "please help me with my question"],
+                "correctAnswerIndex": 1,
+                "explanation": "Short, specific keywords match the pages you need."
+              },
+              {
+                "question": "How do you return to the search results after opening a page?",
+                "options": ["Press the Back arrow", "Restart the computer", "Close the browser"],
+                "correctAnswerIndex": 0,
+                "explanation": "The Back arrow takes you to the page you were on before."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Browsers n'okunoonya",
+            "objectives": ["Okuggulawo browser, okugenda ku ndagiriro ya website, n'okunoonya n'ebigambo ebirambulukufu."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Web browser ye app gy'okozesa okukyalira websites. Chrome, Firefox, Edge ne Safari ze browsers ezimanyiddwa. Ng'olina browser ne search engine nga Google, osobola okufuna ssente za bbaasi, ebisale by'essomero, ebirango by'emirimu n'ebirala bingi."
+              },
+              {
+                "heading": "Endagiriro n'ebigambo by'okunoonya",
+                "content": "Waggulu ku browser waliwo address bar. Wandiika endagiriro ya website, nga www.ura.go.ug, onyige Enter okugendayo. Bw'oba tomanyi ndagiriro, wandiika ebigambo bitono, browser ekunoonyeze. Ebigambo ebirungi bimpi era bitegeerekeka: bus fare Kampala to Mbarara kisinga how much money do I need to travel."
+              },
+              {
+                "heading": "Ekyokulabirako: okunoonya ebisale by'essomero",
+                "content": "Kiiza ayagala okumanya ebisale by'ettendekero ly'eby'emikono e Fort Portal. Aggulawo Chrome n'awandiika erinnya ly'ettendekero n'ebigambo fees structure 2026. Mu bivuddemu anoonya website y'ettendekero lyennyini, n'agiggulawo, n'asanga omuko gw'ebisale."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Ggulawo browser. Wandiika www.gov.ug mu address bar onyige Enter. Olwo noonya embeera y'obudde mu disitulikiti yo leero ng'okozesa ebigambo bisatu oba bina. Ggulawo ekimu ku bivuddemu onyige akasaale ka Back okudda ku bivuddemu."
+              }
+            ],
+            "keyPoints": [
+              "Browser ye app ey'okukyalira websites.",
+              "Wandiika endagiriro mu address bar, oba ebigambo okunoonya.",
+              "Ebigambo ebimpi era ebitegeerekeka biwa ebivaamu ebirungi."
+            ],
+            "quiz": [
+              {
+                "question": "Kiki ku bino ekiri web browser?",
+                "options": ["Chrome", "Excel", "Calculator"],
+                "correctAnswerIndex": 0,
+                "explanation": "Chrome ye browser ey'okukyalira websites."
+              },
+              {
+                "question": "Kunoonya ki okusinga okuwa eky'okuddamu eky'omugaso?",
+                "options": ["things", "bus fare Kampala to Mbarara", "please help me with my question"],
+                "correctAnswerIndex": 1,
+                "explanation": "Ebigambo ebimpi era ebitegeerekeka bikwatagana n'emiko gy'oyagala."
+              },
+              {
+                "question": "Oddayo otya ku bivuddemu ng'omaze okuggulawo omuko?",
+                "options": ["Nyiga akasaale ka Back", "Zzaamu kompyuta amaanyi", "Ggala browser"],
+                "correctAnswerIndex": 0,
+                "explanation": "Akasaale ka Back kakuzaayo ku muko gw'obaddeko."
+              }
+            ]
+          }
+        },
+        {
+          "key": "internet.reliable-information",
+          "title": "Judging reliable information",
+          "description": "Check who wrote information online and whether you can trust it.",
+          "competencies": [],
+          "en": {
+            "title": "Judging reliable information",
+            "objectives": ["Use three simple checks to decide whether online information can be trusted."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Anyone can put information online, and some of it is wrong or made up to trick people. Before you believe or share something, take a minute to check it."
+              },
+              {
+                "heading": "Three checks: who, when, where else",
+                "content": "Who: is it from a known organisation, such as a ministry website ending in .go.ug, a hospital or a registered newspaper? When: is there a date, and is it recent? Where else: do other trusted sources say the same thing? If a message is angry, urgent and tells you to forward it to everyone, be extra careful."
+              },
+              {
+                "heading": "Example: a message about free fertiliser",
+                "content": "A WhatsApp message tells Mugisha that the government will give free fertiliser to anyone who sends 20000 shillings to a number. He checks: the message has no date and no official name. He searches the Ministry of Agriculture website and finds no such programme, and a local radio station has warned about the scam. He does not send money and warns his farmers' group."
+              },
+              {
+                "heading": "Try it",
+                "content": "Think of a piece of news you saw this week. Search for it and find two trusted sources that report it. Write down who published each one and the date."
+              }
+            ],
+            "keyPoints": [
+              "Check who wrote it, when, and where else it is reported.",
+              "Government websites in Uganda end in .go.ug.",
+              "Urgent messages asking for money or forwarding are warning signs."
+            ],
+            "quiz": [
+              {
+                "question": "Which source is most likely to be reliable for school term dates?",
+                "options": ["The Ministry of Education website", "An unknown forwarded message", "A comment under a video"],
+                "correctAnswerIndex": 0,
+                "explanation": "Official websites are responsible for that information."
+              },
+              {
+                "question": "A message says share this with everyone now or something bad will happen. What is this?",
+                "options": ["A sign it may be false", "Proof it is true", "An official notice"],
+                "correctAnswerIndex": 0,
+                "explanation": "Pressure to share quickly is a common sign of false information."
+              },
+              {
+                "question": "What is a good way to check a surprising story?",
+                "options": ["See whether other trusted sources report it", "Forward it to ask friends", "Believe it if it has a photo"],
+                "correctAnswerIndex": 0,
+                "explanation": "If trusted sources do not report it, be careful."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okusalawo oba amawulire ga ddala",
+            "objectives": ["Okukozesa ebikebera bisatu ebyangu okusalawo oba amawulire ku internet geesigika."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Buli muntu asobola okuteeka amawulire ku internet, era agamu si matuufu oba gakoleddwa okulimba abantu. Nga tonnakkiriza oba okugabana ekintu, twala eddakiika emu okukikebera."
+              },
+              {
+                "heading": "Ebikebera bisatu: ani, ddi, wa walala",
+                "content": "Ani: gava mu kitongole ekimanyiddwa, nga website ya minisitule ekomekkereza mu .go.ug, eddwaliro oba olupapula lw'amawulire olwewandiisa? Ddi: waliwo olunaku, era gaakafulumizibwa? Wa walala: ensonda endala ezeesigika zoogera kye kimu? Obubaka bwe bubaamu obusungu, bwanguyiriza, era bukugamba okubusindikira buli muntu, weegendereze nnyo."
+              },
+              {
+                "heading": "Ekyokulabirako: obubaka ku bigimusa eby'obwereere",
+                "content": "Obubaka bwa WhatsApp bugamba Mugisha nti gavumenti ejja kuwa ebigimusa eby'obwereere eri buli asindika shillings 20000 ku nnamba. Akebera: obubaka tebuliiko lunaku wadde erinnya ery'obwannannyini. Anoonya ku website ya Minisitule y'Ebyobulimi n'atasanga nteekateeka ng'eyo, ate leediyo y'omu kitundu yali erabudde ku bufere buno. Tasindika ssente era alabula ekibiina kye eky'abalimi."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Lowooza ku mawulire ge walaba wiiki eno. Ganoonye ofune ensonda bbiri ezeesigika ezigaawandiika. Wandiika ani yagafulumya ku buli nsonda n'olunaku."
+              }
+            ],
+            "keyPoints": [
+              "Kebera ani yagawandiika, ddi, n'awalala we gali.",
+              "Websites za gavumenti mu Uganda zikomekkereza mu .go.ug.",
+              "Obubaka obwanguyiriza obusaba ssente oba okusindikibwa bubonero bwa kabi."
+            ],
+            "quiz": [
+              {
+                "question": "Nsonda ki esinga okwesigika ku nnaku z'olusoma?",
+                "options": ["Website ya Minisitule y'Ebyenjigiriza", "Obubaka obusindikiddwa obutamanyiddwa nsibuko", "Comment wansi wa vidiyo"],
+                "correctAnswerIndex": 0,
+                "explanation": "Websites ez'obwannannyini ze zivunaanyizibwa ku mawulire ago."
+              },
+              {
+                "question": "Obubaka bugamba nti gabana kino ne buli muntu kati oba ekintu ekibi kijja kubaawo. Kino kiki?",
+                "options": ["Akabonero nti buyinza obutaba bwa mazima", "Obukakafu nti bwa mazima", "Ekirango eky'obwannannyini"],
+                "correctAnswerIndex": 0,
+                "explanation": "Okukaka abantu okugabana amangu kabonero kamanyiddwa ak'amawulire ag'obulimba."
+              },
+              {
+                "question": "Ngeri ki ennungi ey'okukebera amawulire ageewuunyisa?",
+                "options": ["Laba oba ensonda endala ezeesigika nazo zigaawandiika", "Gasindikire mikwano gyo obabuuze", "Gakkirize bwe gaba n'ekifaananyi"],
+                "correctAnswerIndex": 0,
+                "explanation": "Ensonda ezeesigika bwe zitagaawandiika, weegendereze."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Email and messaging",
+      "lessons": [
+        {
+          "key": "internet.create-email-account",
+          "title": "Create an email account",
+          "description": "Sign up for a free email account and choose a professional address.",
+          "competencies": ["EMAIL-01"],
+          "en": {
+            "title": "Create an email account",
+            "objectives": ["Create a free email account with a professional address and a strong password."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "An email address is needed to apply for jobs, open many online accounts and receive documents. Gmail, Outlook and Yahoo give free email accounts."
+              },
+              {
+                "heading": "Signing up",
+                "content": "Go to the email provider's website or open the Gmail app and choose Create account. Enter your real first and last name and your date of birth. Choose an address that looks professional, such as firstname.lastname@gmail.com; add a number if the name is taken. Choose a strong password you do not use anywhere else, and add your phone number so you can recover the account if you forget the password."
+              },
+              {
+                "heading": "Example: an address for job applications",
+                "content": "Tumusiime wants to apply for a cashier job. His old address was coolboy2005@gmail.com. He creates a new account, tumusiime.andrew@gmail.com, adds his phone number for recovery and writes the password in a safe place at home. Employers now see a serious address."
+              },
+              {
+                "heading": "Try it",
+                "content": "Write down three possible professional email addresses using your name. If you do not have an email account yet, create one with your trainer's help. Sign out, then sign in again to check you remember the password."
+              }
+            ],
+            "keyPoints": [
+              "Use your real name in a professional address.",
+              "Choose a strong password you use only for email.",
+              "Add a phone number so you can recover your account."
+            ],
+            "quiz": [
+              {
+                "question": "Which address is best for job applications?",
+                "options": ["sweetgal99@gmail.com", "grace.namutebi@gmail.com", "xxbossxx@yahoo.com"],
+                "correctAnswerIndex": 1,
+                "explanation": "An address with your real name looks professional."
+              },
+              {
+                "question": "Why add your phone number to your email account?",
+                "options": ["To get adverts", "To recover the account if you forget the password", "To make the address longer"],
+                "correctAnswerIndex": 1,
+                "explanation": "The phone number helps you get back into your account."
+              },
+              {
+                "question": "Which password choice is safest?",
+                "options": ["The same password as your Facebook", "A strong password used only for email", "Your first name"],
+                "correctAnswerIndex": 1,
+                "explanation": "A strong, unique password protects your email even if another account is hacked."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okukola akawunti ya email",
+            "objectives": ["Okukola akawunti ya email ey'obwereere ng'erina endagiriro ey'ekitiibwa ne password ey'amaanyi."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Endagiriro ya email yeetaagibwa okusaba emirimu, okuggulawo akawunti nnyingi ku internet, n'okufuna ebiwandiiko. Gmail, Outlook ne Yahoo biwa akawunti za email ez'obwereere."
+              },
+              {
+                "heading": "Okwewandiisa",
+                "content": "Genda ku website y'abawa email oba ggulawo app ya Gmail olonde Create account. Yingiza erinnya lyo erituufu ery'olubereberye n'ery'oluvannyuma, n'olunaku lwe wazaalibwa. Londa endagiriro eweesa ekitiibwa, nga firstname.lastname@gmail.com; gattako ennamba erinnya bwe liba nga lyatwalibwa. Londa password ey'amaanyi gy'otakozesa walala wonna, era gattako ennamba y'essimu yo osobole okuzzaawo akawunti bw'oyerabira password."
+              },
+              {
+                "heading": "Ekyokulabirako: endagiriro ey'okusaba emirimu",
+                "content": "Tumusiime ayagala okusaba omulimu gwa cashier. Endagiriro ye enkadde yali coolboy2005@gmail.com. Akola akawunti empya, tumusiime.andrew@gmail.com, agattako ennamba y'essimu ye ey'okuzzaawo akawunti, era awandiika password mu kifo ekirungi awaka. Abakozesa kati balaba endagiriro ey'ekitiibwa."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Wandiika endagiriro za email ssatu ez'ekitiibwa ezikozesa erinnya lyo. Bw'oba tonnaba kuba na akawunti ya email, gikole ng'oyambibwako omusomesa wo. Fuluma (sign out), olwo oyingire nate okukakasa nti ojjukira password."
+              }
+            ],
+            "keyPoints": [
+              "Kozesa erinnya lyo erituufu mu ndagiriro ey'ekitiibwa.",
+              "Londa password ey'amaanyi gy'okozesa ku email yokka.",
+              "Gattako ennamba y'essimu osobole okuzzaawo akawunti yo."
+            ],
+            "quiz": [
+              {
+                "question": "Ndagiriro ki esinga okusaba emirimu?",
+                "options": ["sweetgal99@gmail.com", "grace.namutebi@gmail.com", "xxbossxx@yahoo.com"],
+                "correctAnswerIndex": 1,
+                "explanation": "Endagiriro erimu erinnya lyo erituufu eweesa ekitiibwa."
+              },
+              {
+                "question": "Lwaki ogattako ennamba y'essimu yo ku akawunti ya email?",
+                "options": ["Okufuna ebirango", "Okuzzaawo akawunti bw'oyerabira password", "Okuwanvuya endagiriro"],
+                "correctAnswerIndex": 1,
+                "explanation": "Ennamba y'essimu ekuyamba okuddamu okuyingira mu akawunti yo."
+              },
+              {
+                "question": "Password ki esinga okuba ey'obukuumi?",
+                "options": ["Password y'emu ne gy'okozesa ku Facebook", "Password ey'amaanyi ekozesebwa ku email yokka", "Erinnya lyo ery'olubereberye"],
+                "correctAnswerIndex": 1,
+                "explanation": "Password ey'amaanyi era ey'enjawulo ekuuma email yo ne bwe wabaawo akawunti endala eyayingirwamu."
+              }
+            ]
+          }
+        },
+        {
+          "key": "internet.email-with-attachment",
+          "title": "Write an email and add an attachment",
+          "description": "Write a clear email with a subject and send a file as an attachment.",
+          "competencies": ["EMAIL-01"],
+          "en": {
+            "title": "Write an email and add an attachment",
+            "objectives": ["Write a clear email with a subject, greeting and closing, and attach a file."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "Email is how many offices send letters, reports and applications. A clear email with the right attachment makes a good first impression."
+              },
+              {
+                "heading": "The parts of an email",
+                "content": "Click Compose or New. In To, type the receiver's address exactly. The Subject says in a few words what the email is about. The body has a greeting, a short message and a closing with your name and phone number. To attach a file, click the paper clip icon, choose the file and wait until it finishes uploading before you click Send."
+              },
+              {
+                "heading": "Example: sending a report to the coordinator",
+                "content": "Atim leads a women's savings group in Arua. The NGO coordinator asks for the monthly report. Atim writes the subject Monthly report, March 2026, greets the coordinator by name, writes two sentences explaining the report, attaches the Word file and signs with her name and phone number. She checks the attachment appears before sending."
+              },
+              {
+                "heading": "Try it",
+                "content": "Write an email to yourself or to your trainer. Use a clear subject, a greeting, one or two sentences and your name at the end. Attach the Invitation document or any small file and send it. Open your inbox and check the attachment arrived."
+              }
+            ],
+            "keyPoints": [
+              "A short, clear subject tells the reader what to expect.",
+              "Greet the reader and sign with your name.",
+              "Use the paper clip icon and check the attachment before sending."
+            ],
+            "quiz": [
+              {
+                "question": "Which icon do you click to attach a file?",
+                "options": ["The paper clip", "The rubbish bin", "The star"],
+                "correctAnswerIndex": 0,
+                "explanation": "The paper clip adds an attachment."
+              },
+              {
+                "question": "Which subject is best for a job application?",
+                "options": ["hi", "Application for Cashier position", "URGENT!!!"],
+                "correctAnswerIndex": 1,
+                "explanation": "A clear subject says exactly what the email is about."
+              },
+              {
+                "question": "What should you check before clicking Send?",
+                "options": ["That the attachment has finished uploading", "That the screen is bright", "That the battery is full"],
+                "correctAnswerIndex": 0,
+                "explanation": "If you send too early, the file may be missing."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Okuwandiika email n'okugattako attachment",
+            "objectives": ["Okuwandiika email erambulukufu ng'erina subject, okulamusa n'okumaliriza, n'okugattako fayiro."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Email y'engeri ofiisi nnyingi gye zisindikamu ebbaluwa, alipoota n'okusaba emirimu. Email erambulukufu ng'erina attachment entuufu ereeta endowooza ennungi ku ggwe."
+              },
+              {
+                "heading": "Ebitundu bya email",
+                "content": "Nyiga Compose oba New. Mu To, wandiika endagiriro y'oyo afuna nga bw'eri ddala. Subject eyogera mu bigambo bitono email ky'ekwatako. Ekitundu ekikulu kirina okulamusa, obubaka obumpi, n'okumaliriza n'erinnya lyo n'ennamba y'essimu. Okugattako fayiro, nyiga akabonero ka paper clip, londa fayiro olinde emale okuyingira nga tonnanyiga Send."
+              },
+              {
+                "heading": "Ekyokulabirako: okusindika alipoota eri omukwanaganya",
+                "content": "Atim akulembera ekibiina ky'abakyala eky'okutereka e Arua. Omukwanaganya wa NGO asaba alipoota y'omwezi. Atim awandiika subject Monthly report, March 2026, alamusa omukwanaganya ng'akozesa erinnya lye, awandiika sentensi bbiri ezinnyonnyola alipoota, agattako fayiro ya Word era assaako erinnya lye n'ennamba y'essimu. Akebera nti attachment erabika nga tannasindika."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Wandiika email eri ggwe kennyini oba eri omusomesa wo. Kozesa subject erambulukufu, okulamusa, sentensi emu oba bbiri, n'erinnya lyo ku nkomerero. Gattako document ya Invitation oba fayiro yonna entono ogisindike. Ggulawo inbox yo okakase nti attachment etuuse."
+              }
+            ],
+            "keyPoints": [
+              "Subject ennyimpi era erambulukufu etegeeza omusomi ky'alina okusuubira.",
+              "Lamusa omusomi era omalirize n'erinnya lyo.",
+              "Kozesa akabonero ka paper clip era okebere attachment nga tonnasindika."
+            ],
+            "quiz": [
+              {
+                "question": "Kabonero ki k'onyiga okugattako fayiro?",
+                "options": ["Paper clip", "Ekisaniiko kya kasasiro", "Emmunyeenye"],
+                "correctAnswerIndex": 0,
+                "explanation": "Paper clip egattako attachment."
+              },
+              {
+                "question": "Subject ki esinga ku kusaba omulimu?",
+                "options": ["hi", "Application for Cashier position", "URGENT!!!"],
+                "correctAnswerIndex": 1,
+                "explanation": "Subject erambulukufu eyogera ddala email ky'ekwatako."
+              },
+              {
+                "question": "Kiki ky'olina okukebera nga tonnanyiga Send?",
+                "options": ["Nti attachment emaze okuyingira", "Nti screen eyaka", "Nti battery ejjudde"],
+                "correctAnswerIndex": 0,
+                "explanation": "Bw'osindika mangu nnyo, fayiro eyinza obutabaamu."
+              }
+            ]
+          }
+        },
+        {
+          "key": "internet.messaging-etiquette",
+          "title": "Messaging etiquette",
+          "description": "Communicate respectfully and safely in WhatsApp groups and other chats.",
+          "competencies": [],
+          "en": {
+            "title": "Messaging etiquette",
+            "objectives": ["Follow good manners when sending messages, especially in groups."],
+            "sections": [
+              {
+                "heading": "Introduction",
+                "content": "WhatsApp groups connect families, churches, savings groups and workplaces. Good messaging manners keep groups useful and respectful."
+              },
+              {
+                "heading": "Good habits",
+                "content": "Greet people and keep messages short and clear. In a group, stay on the group's topic and send private matters in a private chat. Think before forwarding: check that news is true and that a photo does not shame anyone. Avoid messaging very late at night unless it is urgent, and never share other people's phone numbers or photos without asking."
+              },
+              {
+                "heading": "Example: the church choir group",
+                "content": "Ssebunya is the admin of his church choir's WhatsApp group. Members kept forwarding long videos that had nothing to do with practice. He posts the group rules: practice times, song lists and announcements only. Members now find the practice time quickly, and Ssebunya replies to personal questions in private."
+              },
+              {
+                "heading": "Try it",
+                "content": "Look at one group you belong to. Write three simple rules that would make it more useful. Next time you want to forward something, use the three checks from the reliable information lesson first."
+              }
+            ],
+            "keyPoints": [
+              "Keep messages short, clear and on topic.",
+              "Send private matters in a private chat.",
+              "Ask before sharing someone's number or photo."
+            ],
+            "quiz": [
+              {
+                "question": "You want to ask one choir member about a personal matter. Where should you write?",
+                "options": ["In the whole group", "In a private chat with that person", "On your status"],
+                "correctAnswerIndex": 1,
+                "explanation": "Private matters belong in a private chat."
+              },
+              {
+                "question": "What should you do before forwarding a news message?",
+                "options": ["Check that it is true", "Add more emojis", "Forward it to every group"],
+                "correctAnswerIndex": 0,
+                "explanation": "Checking first stops false news spreading."
+              },
+              {
+                "question": "Is it fine to share a friend's phone number in a group without asking?",
+                "options": ["Yes, always", "No, ask first", "Only at night"],
+                "correctAnswerIndex": 1,
+                "explanation": "A phone number is personal information; ask before sharing it."
+              }
+            ]
+          },
+          "lg": {
+            "title": "Empisa ennungi mu kusindika obubaka",
+            "objectives": ["Okugoberera empisa ennungi ng'osindika obubaka, naddala mu bibiina."],
+            "sections": [
+              {
+                "heading": "Ennyanjula",
+                "content": "Ebibiina bya WhatsApp bigatta amaka, amakanisa, ebibiina by'okutereka n'abakozi. Empisa ennungi mu kusindika obubaka zikuuma ebibiina nga bya mugaso era nga birimu ekitiibwa."
+              },
+              {
+                "heading": "Empisa ennungi",
+                "content": "Lamusa abantu era obubaka bwo bubeere bumpi era butegeerekeka. Mu kibiina, sigala ku nsonga y'ekibiina, era ensonga ez'ekyama zisindike mu private chat. Lowooza nga tonnasindika bubaka bw'ofunye: kakasa nti amawulire ga mazima era nti ekifaananyi tekiswaza muntu yenna. Weewale okusindika obubaka ekiro ennyo okuggyako nga kya mangu, era togabananga nnamba za ssimu oba bifaananyi by'abalala nga tobasabye."
+              },
+              {
+                "heading": "Ekyokulabirako: ekibiina kya kkwaya y'ekkanisa",
+                "content": "Ssebunya ye admin w'ekibiina kya WhatsApp ekya kkwaya y'ekkanisa ye. Abammemba babadde basindika vidiyo empanvu ezitakwatagana na kwegezaamu. Ateekamu amateeka g'ekibiina: essaawa z'okwegezaamu, enkalala z'ennyimba n'ebirango byokka. Abammemba kati bafuna mangu essaawa y'okwegezaamu, era Ssebunya addamu ebibuuzo eby'obuntu mu private chat."
+              },
+              {
+                "heading": "Gezaako",
+                "content": "Tunuulira ekibiina kimu ky'olimu. Wandiika amateeka asatu ag'angu agandikifudde eky'omugaso okusingawo. Omulundi oguddako bw'oyagala okusindika obubaka bw'ofunye, sooka okozese ebikebera ebisatu okuva mu ssomo ly'amawulire ageesigika."
+              }
+            ],
+            "keyPoints": [
+              "Obubaka bubeere bumpi, butegeerekeka era ku nsonga.",
+              "Ensonga ez'ekyama zisindike mu private chat.",
+              "Saba nga tonnagabana nnamba ya muntu oba ekifaananyi kye."
+            ],
+            "quiz": [
+              {
+                "question": "Oyagala okubuuza ammemba wa kkwaya omu ku nsonga ey'obuntu. Owandiika wa?",
+                "options": ["Mu kibiina kyonna", "Mu private chat naye", "Ku status yo"],
+                "correctAnswerIndex": 1,
+                "explanation": "Ensonga ez'ekyama zigwana mu private chat."
+              },
+              {
+                "question": "Kiki ky'olina okukola nga tonnasindika bubaka bwa mawulire bw'ofunye?",
+                "options": ["Okukakasa nti ga mazima", "Okwongerako emoji", "Okubusindikira buli kibiina"],
+                "correctAnswerIndex": 0,
+                "explanation": "Okusooka okukebera kiziyiza amawulire ag'obulimba okusaasaana."
+              },
+              {
+                "question": "Kirungi okugabana ennamba y'essimu ya mukwano gwo mu kibiina nga tomusabye?",
+                "options": ["Yee, bulijjo", "Nedda, sooka osabe", "Ekiro kyokka"],
+                "correctAnswerIndex": 1,
+                "explanation": "Ennamba y'essimu mawulire ga muntu; saba nga tonnagigabana."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "title": "Internet and Communication check",
+    "passMark": 70,
+    "questions": [
+      {
+        "type": "single_choice",
+        "prompt": "Where do you type a website address? / Endagiriro ya website ogiwandiika wa?",
+        "explanation": "The address bar is at the top of the browser. / Address bar eri waggulu ku browser.",
+        "options": [
+          { "text": "In the address bar / Mu address bar", "correct": true },
+          { "text": "In a spreadsheet cell / Mu cell ya spreadsheet" },
+          { "text": "In the phone's Settings / Mu Settings z'essimu" }
+        ]
+      },
+      {
+        "type": "multiple_choice",
+        "prompt": "Which are warning signs that a message may be false? Choose all that apply. / Bubonero ki obulaga nti obubaka buyinza obutaba bwa mazima? Londa byonna ebituufu.",
+        "explanation": "No source, urgency and requests for money are warning signs. / Obutaba na nsibuko, okwanguyiriza n'okusaba ssente bubonero bwa kabi.",
+        "options": [
+          { "text": "It has no date or source / Tebuliiko lunaku wadde ensibuko", "correct": true },
+          { "text": "It asks you to send money quickly / Bukusaba okusindika ssente mangu", "correct": true },
+          { "text": "It appears on a .go.ug website / Buli ku website ya .go.ug" }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "Which email address looks most professional? / Ndagiriro ki eya email esinga okuweesa ekitiibwa?",
+        "explanation": "Use your real name. / Kozesa erinnya lyo erituufu.",
+        "options": [
+          { "text": "peter.okello@gmail.com", "correct": true },
+          { "text": "partyking256@gmail.com" },
+          { "text": "abc123xyz@yahoo.com" }
+        ]
+      },
+      {
+        "type": "true_false",
+        "prompt": "You should check that an attachment has finished uploading before clicking Send. / Olina okukakasa nti attachment emaze okuyingira nga tonnanyiga Send.",
+        "explanation": "Otherwise the file may be missing. / Bw'otakola kino, fayiro eyinza obutabaamu.",
+        "options": [
+          { "text": "True / Kituufu", "correct": true },
+          { "text": "False / Si kituufu" }
+        ]
+      },
+      {
+        "type": "single_choice",
+        "prompt": "Where should a private matter with one group member be discussed? / Ensonga ey'ekyama n'ammemba omu ey'ekibiina eyogerwako wa?",
+        "explanation": "Use a private chat. / Kozesa private chat.",
+        "options": [
+          { "text": "In the whole group / Mu kibiina kyonna" },
+          { "text": "In a private chat / Mu private chat", "correct": true },
+          { "text": "On a public post / Ku kirango eky'olukale" }
+        ]
+      },
+      {
+        "type": "practical",
+        "prompt": "Send an email to your trainer with a clear subject, a greeting, two sentences about what you learnt this week, your name, and a small document attached. / Sindika email eri omusomesa wo ng'erina subject erambulukufu, okulamusa, sentensi bbiri ku by'oyize wiiki eno, erinnya lyo, ne document entono eyigattiddwako.",
+        "explanation": "The trainer checks the subject, greeting, message, name and attachment. / Omusomesa akebera subject, okulamusa, obubaka, erinnya ne attachment.",
+        "points": 3,
+        "rubric": {
+          "criteria": [
+            { "name": "Clear subject line", "points": 1 },
+            { "name": "Greeting, short message and name", "points": 1 },
+            { "name": "Correct file attached", "points": 1 }
+          ]
+        }
+      }
+    ]
+  }
+}

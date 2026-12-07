@@ -84,7 +84,7 @@ testOnBackends("administrators invite instructors within their plan and can revo
 
 testOnBackends("new invitees create an account from the link and are signed in", async (_t, { pool, startBackend }) => {
   const { baseUrl } = await startBackend(undefined, { email: emailRecorder() });
-  const admin = await adminWithPlan(pool, "standard");
+  const admin = await adminWithPlan(pool, "medium");
   const session = await signIn(baseUrl, admin.email);
   const address = `teacher-${crypto.randomUUID()}@example.test`;
   const created = await post(baseUrl, "/api/v1/memberships", session.headers, {
@@ -127,7 +127,7 @@ testOnBackends("new invitees create an account from the link and are signed in",
 
 testOnBackends("existing users must prove who they are before accepting", async (_t, { pool, startBackend }) => {
   const { baseUrl } = await startBackend(undefined, { email: emailRecorder() });
-  const admin = await adminWithPlan(pool, "standard");
+  const admin = await adminWithPlan(pool, "medium");
   const existing = await createMember(pool, { role: "learner" });
   const session = await signIn(baseUrl, admin.email);
   const created = await post(baseUrl, `/api/v1/organisations/${admin.organisationId}/invitations`, session.headers, {

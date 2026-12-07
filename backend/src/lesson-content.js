@@ -1,4 +1,6 @@
-export function validateLessonContent(value, transcriptSegments) {
+// requireTimes: video lessons need timed sections. Text lessons may leave out
+// both times on every section.
+export function validateLessonContent(value, transcriptSegments, { requireTimes = true } = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return "Lesson content must be an object.";
   }
@@ -21,6 +23,9 @@ export function validateLessonContent(value, transcriptSegments) {
     if (!section || typeof section.heading !== "string" || !section.heading.trim()
         || typeof section.content !== "string" || !section.content.trim()) {
       return "Every section needs a heading and content.";
+    }
+    if (!requireTimes && section.startTime == null && section.endTime == null) {
+      continue;
     }
     if (!Number.isFinite(section.startTime) || !Number.isFinite(section.endTime)
         || section.startTime < 0 || section.endTime <= section.startTime
@@ -148,4 +153,26 @@ export function lessonTextValues(lesson) {
       explanation,
     ]),
   ];
+}
+
+// Both languages must be valid and line up section by section and question by question.
+export function validateBilingualContent(content, options = {}) {
+  if (!content || typeof content !== "object" || !content.en || !content.lg) {
+    return "Content must include English (en) and Luganda (lg) lessons.";
+  }
+  const languageError = validateLessonContent(content.en, undefined, options)
+    || validateLessonContent(content.lg, undefined, options);
+  if (languageError) return languageError;
+  if (content.en.sections.length !== content.lg.sections.length) {
+    return "English and Luganda must have the same number of sections.";
+  }
+  if (content.en.quiz.length !== content.lg.quiz.length) {
+    return "English and Luganda must have the same number of quiz questions.";
+  }
+  const mismatch = content.en.quiz.findIndex((question, index) =>
+    question.correctAnswerIndex !== content.lg.quiz[index].correctAnswerIndex
+    || question.options.length !== content.lg.quiz[index].options.length);
+  if (mismatch >= 0) {
+    return `Quiz question ${mismatch + 1} must have the same options and answer in both languages.`;
+  }
 }

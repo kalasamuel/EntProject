@@ -163,6 +163,46 @@ export function createLessonStore(pool) {
         client.release();
       }
     },
+    // A written lesson with no video and no AI processing. It starts as a draft
+    // or, for prepared content, already waiting for review.
+    async createTextLesson({ id = crypto.randomUUID(), moduleId, title, description = "", content, createdBy = null,
+      editorialStatus = "draft", provenance = {} }) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const moduleResult = await client.query(`
+          SELECT m.course_id,c.organisation_id,
+                 (SELECT COALESCE(max(position),-1)+1 FROM lessons WHERE module_id=m.id) AS next_position
+          FROM modules m
+          JOIN courses c ON c.id=m.course_id
+          WHERE m.id=$1
+        `, [moduleId]);
+        if (!moduleResult.rows.length) {
+          throw new Error("A valid course module is required.");
+        }
+        const moduleRow = moduleResult.rows[0];
+        const now = new Date().toISOString();
+        await client.query(`
+          INSERT INTO lessons
+            (id, organisation_id, module_id, course_id, title, description, status, editorial_status,
+             progress, progress_message, position, created_at, updated_at, created_by)
+          VALUES ($1, $2, $3::uuid, $4::uuid, $5, $6, 'processing_complete', $7, 100, '', $8, $9, $9, $10)
+        `, [id, moduleRow.organisation_id, moduleId, moduleRow.course_id, title, description,
+          editorialStatus, moduleRow.next_position, now, createdBy]);
+        await client.query(`
+          INSERT INTO lesson_versions
+            (lesson_id, version, status, editorial_status, content_json, provenance_json, created_by)
+          VALUES ($1, 1, 'draft', $2, $3::jsonb, $4::jsonb, $5)
+        `, [id, editorialStatus, JSON.stringify(content), JSON.stringify(provenance), createdBy]);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      return store.getLesson(id);
+    },
     async getLesson(id, options = {}) {
       const generation = (column) => `(
           SELECT gv.${column}
@@ -219,18 +259,32 @@ export function createLessonStore(pool) {
       return store.getLesson(id, { publishedOnly: true });
     },
     // organisationIds limits the list; omit it to list every lesson.
-    async listLessons({ organisationIds } = {}) {
+    // platformOnly lists the lessons in platform courses, in course order.
+    async listLessons({ organisationIds, platformOnly = false } = {}) {
       if (organisationIds && !organisationIds.length) return [];
-      const filter = organisationIds
-        ? `WHERE l.organisation_id IN (${organisationIds.map((_id, index) => `$${index + 1}`).join(",")})`
-        : "";
+      const filter = platformOnly
+        ? "WHERE c.ownership_type='platform'"
+        : organisationIds
+          ? `WHERE l.organisation_id IN (${organisationIds.map((_id, index) => `$${index + 1}`).join(",")})`
+          : "";
       const result = await pool.query(`
-        SELECT l.*, ${LATEST_VERSION_COLUMNS}, ${TARGET_LANGUAGE_COLUMN}
+        SELECT l.*, ${LATEST_VERSION_COLUMNS}, ${TARGET_LANGUAGE_COLUMN},
+               lv.content_json,
+               (
+                 SELECT gv.transcript_json
+                 FROM generation_versions gv
+                 JOIN processing_jobs pj ON pj.id=gv.job_id
+                 WHERE pj.lesson_id=l.id
+                 ORDER BY gv.created_at DESC LIMIT 1
+               ) AS transcript_json,
+               c.title AS course_title, m.title AS module_title
         FROM lessons l
+        LEFT JOIN modules m ON m.id=l.module_id
+        LEFT JOIN courses c ON c.id=m.course_id
         ${LATEST_VERSION_JOIN}
         ${filter}
-        ORDER BY l.created_at DESC
-      `, organisationIds || []);
+        ORDER BY ${platformOnly ? "c.title, m.position, l.position" : "l.created_at DESC"}
+      `, platformOnly ? [] : organisationIds || []);
       return result.rows.map(mapLesson);
     },
     async listPublishedLessons() {

@@ -35,6 +35,7 @@ import {
   ClassesPage,
   DashboardPage as InstructorDashboardPage,
   LearnerDetailPage,
+  PracticalWorkPage,
   ReportsPage,
 } from "./pages/InstructorPages.jsx";
 import {
@@ -52,6 +53,7 @@ import {
   DashboardPage as AdminDashboardPage,
   LessonEditorPage,
   OrganisationsPage as AdminOrganisationsPage,
+  SubscriptionsPage,
   TranslationsPage,
   UsersPage,
 } from "./pages/AdminPages.jsx";
@@ -80,6 +82,7 @@ const sourceRoutes = [
   "/pages/instructor/classes.html",
   "/pages/instructor/class-detail.html",
   "/pages/instructor/learner-detail.html",
+  "/pages/instructor/practical-work.html",
   "/pages/instructor/reports.html",
   "/pages/organisation/dashboard.html",
   "/pages/organisation/programmes.html",
@@ -95,6 +98,7 @@ const sourceRoutes = [
   "/pages/admin/lesson-editor.html",
   "/pages/admin/translations.html",
   "/pages/admin/certificates.html",
+  "/pages/admin/subscriptions.html",
 ];
 
 const migratedPages = {
@@ -105,7 +109,7 @@ const migratedPages = {
   },
   "/pages/public/course-detail.html": {
     Page: CourseDetailPage,
-    title: "Digital Foundations - EdTech",
+    title: "Course details - EdTech",
     bodyClass: "public-page",
   },
   "/pages/public/organisations.html": {
@@ -203,6 +207,11 @@ const migratedPages = {
     title: "Learner Detail - EdTech",
     bodyClass: "instructor-page",
   },
+  "/pages/instructor/practical-work.html": {
+    Page: PracticalWorkPage,
+    title: "Practical Work - EdTech",
+    bodyClass: "instructor-page",
+  },
   "/pages/instructor/reports.html": {
     Page: ReportsPage,
     title: "Teaching Reports - EdTech",
@@ -276,6 +285,11 @@ const migratedPages = {
   "/pages/admin/certificates.html": {
     Page: AdminCertificatesPage,
     title: "Certificate Registry - EdTech",
+    bodyClass: "admin-page",
+  },
+  "/pages/admin/subscriptions.html": {
+    Page: SubscriptionsPage,
+    title: "Subscriptions - EdTech",
     bodyClass: "admin-page",
   },
 };

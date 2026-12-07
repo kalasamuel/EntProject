@@ -54,6 +54,7 @@ export function loadConfig(env = process.env) {
     geminiModel: env.GEMINI_MODEL || "gemini-3.5-flash-lite",
     googleTranslateApiKey: env.GOOGLE_TRANSLATE_API_KEY || "",
     sunbirdApiKey: env.SUNBIRD_AI_TRANSLATION || env.SUNBIRD_API_KEY || "",
+    billingMode: env.BILLING_MODE === "none" ? "none" : "manual",
     pythonBin: env.PYTHON_BIN || "python",
     whisperModel: env.WHISPER_MODEL || "small.en",
     whisperDevice: env.WHISPER_DEVICE || "cpu",

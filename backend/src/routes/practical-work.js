@@ -137,6 +137,42 @@ export function registerPracticalWorkRoutes(app, { db, auth }) {
     }
   });
 
+  // Every assessment with its question counts, so a platform admin can publish
+  // the seeded drafts once they have checked them.
+  app.get("/api/v1/admin/assessments", async (request, response, next) => {
+    try {
+      const session = await requireSession(request, response);
+      if (!session) return;
+      if (!isPlatformAdmin(session)) throw httpError(403, "Platform admin access is required.");
+      const result = await pool.query(`
+        SELECT a.id, a.title, a.status, c.title AS course_title, o.name AS organisation_name,
+               (SELECT count(*) FROM questions q WHERE q.assessment_version_id=av.id) AS question_count,
+               (SELECT count(*) FROM questions q
+                WHERE q.assessment_version_id=av.id AND q.question_type='practical') AS practical_count
+        FROM assessments a
+        LEFT JOIN courses c ON c.id=a.course_id
+        LEFT JOIN organisations o ON o.id=a.organisation_id
+        LEFT JOIN assessment_versions av ON av.id=(
+          SELECT id FROM assessment_versions WHERE assessment_id=a.id ORDER BY version DESC LIMIT 1
+        )
+        ORDER BY c.title, a.title
+      `);
+      response.json({
+        assessments: result.rows.map((row) => ({
+          id: row.id,
+          title: row.title,
+          status: row.status,
+          courseTitle: row.course_title,
+          organisationName: row.organisation_name,
+          questionCount: Number(row.question_count),
+          practicalCount: Number(row.practical_count),
+        })),
+      });
+    } catch (error) {
+      handleRouteError(error, response, next);
+    }
+  });
+
   // Competencies linked to a course's lessons, or every competency the user can see.
   app.get("/api/v1/competencies", async (request, response, next) => {
     try {

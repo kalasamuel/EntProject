@@ -1441,7 +1441,18 @@ export function CertificatesPage({ currentPath }) {
             </div>
           </article>
           ))}
-          {certificates.length===0 && <p>No certificates are issued to this account.</p>}
+          {certificates.length===0 && (
+            <article className="card" data-certificate-empty>
+              <h2>No certificates yet</h2>
+              <p>Your certificate for a course appears here on its own once you have:</p>
+              <ol>
+                <li>finished every lesson in the course,</li>
+                <li>passed the course assessment,</li>
+                <li>had your practical work marked as showing the skill, if the assessment has practical work.</li>
+              </ol>
+              <Link className="btn btn-primary" to="/pages/learner/assessment.html">Go to your assessments</Link>
+            </article>
+          )}
         </div>
       </main>
 

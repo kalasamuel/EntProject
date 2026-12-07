@@ -669,6 +669,93 @@ export function ReportsPage({ currentPath }) {
   );
 }
 
+// Certificates are issued on their own when a learner finishes a course. This
+// form is for the exceptions, such as a course finished before that started.
+function IssueCertificateForm({ organisationId, onIssued }) {
+  const members = useApi(`/api/v1/organisations/${encodeURIComponent(organisationId)}/members`);
+  const courses = useApi(`/api/v1/classes/course-options?organisationId=${encodeURIComponent(organisationId)}`);
+  const learners = (members.data?.members || [])
+    .filter((member) => member.role === "learner" && member.membership_status === "active");
+  const [message, setMessage] = useState({ type: "", text: "" });
+  const [saving, setSaving] = useState(false);
+
+  async function issue(event) {
+    event.preventDefault();
+    setMessage({ type: "", text: "" });
+    setSaving(true);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    try {
+      await apiRequest("/api/v1/certificates/issuances", {
+        method: "POST",
+        body: {
+          organisationId,
+          learnerId: form.get("learnerId"),
+          courseId: form.get("courseId"),
+          achievementType: form.get("achievementType"),
+        },
+      });
+      const learner = learners.find((item) => item.id === form.get("learnerId"));
+      formElement.reset();
+      setMessage({ type: "status", text: `Certificate issued to ${learner?.display_name || learner?.email || "the learner"}.` });
+      onIssued();
+    } catch (requestError) {
+      setMessage({
+        type: "error",
+        text: requestError.status === 409
+          ? "This learner has not finished the course yet, so a certificate cannot be issued."
+          : requestError.status === 403
+            ? "This learner is not enrolled in that course."
+            : requestError.message,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="card stack section" style={{ marginBottom: "var(--space-5)" }} onSubmit={issue} aria-labelledby="issue-certificate-heading">
+      <h2 id="issue-certificate-heading">Issue a certificate</h2>
+      <p>Certificates are issued on their own when a learner finishes a course. Use this form when a learner finished but did not get one.</p>
+      <div className="cluster">
+        <label className="form-field">
+          <span className="form-label">Learner</span>
+          <select className="select-control" name="learnerId" required defaultValue="">
+            <option value="" disabled>Choose a learner</option>
+            {learners.map((learner) => (
+              <option key={learner.id} value={learner.id} data-preserve-language>
+                {learner.display_name ? `${learner.display_name} (${learner.email})` : learner.email}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span className="form-label">Course</span>
+          <select className="select-control" name="courseId" required defaultValue="">
+            <option value="" disabled>Choose a course</option>
+            {(courses.data?.courses || []).map((course) => (
+              <option key={course.id} value={course.id} data-preserve-language>{course.title}</option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span className="form-label">Certificate type</span>
+          <select className="select-control" name="achievementType" defaultValue="completion">
+            <option value="completion">Course completion</option>
+            <option value="assessed_competency">Assessed competency</option>
+          </select>
+        </label>
+      </div>
+      {message.text && (
+        <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+      )}
+      <div>
+        <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Issuing..." : "Issue certificate"}</button>
+      </div>
+    </form>
+  );
+}
+
 export function CertificatesPage({ currentPath }) {
   const { organisation } = useOrganisation();
   const id = organisation ? encodeURIComponent(organisation.id) : null;
@@ -710,6 +797,8 @@ export function CertificatesPage({ currentPath }) {
             Export register
           </button>
         </div>
+
+        {organisation && <IssueCertificateForm organisationId={organisation.id} onIssued={certificates.reload} />}
 
         <div className="filter-row">
           <input className="search-control" type="search" placeholder="Search certificates" aria-label="Search certificates" value={query} onChange={(event) => setQuery(event.target.value)} />

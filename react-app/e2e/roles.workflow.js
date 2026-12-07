@@ -120,6 +120,70 @@ test("platform admin, organisation, instructor and student complete the lesson w
     await expect(instructor.getByText("100% average best score")).toBeVisible();
   });
 
+  await test.step("the platform admin publishes the course assessment", async () => {
+    await admin.goto("/pages/admin/content-library.html");
+    const row = admin.locator("[data-assessment-row]").filter({ hasText: "Digital Safety check" });
+    await expect(row).toContainText("Draft");
+    await row.getByRole("button", { name: "Publish Digital Safety check" }).click();
+    await expect(admin.getByRole("status").filter({ hasText: "is published" })).toBeVisible();
+    await expect(row).toContainText("Published");
+  });
+
+  await test.step("the student finishes the lesson and takes the assessment with its practical task", async () => {
+    await student.getByRole("button", { name: "Complete lesson" }).click();
+    await expect(student.getByText("Lesson completion saved.")).toBeVisible();
+
+    await student.getByRole("link", { name: "Assessments" }).first().click();
+    const card = student.locator("[data-assessment-card]").filter({ hasText: "Digital Safety check" });
+    await expect(card).toContainText("Not started");
+    await card.getByRole("link", { name: "Start assessment" }).click();
+
+    const answers = [
+      ["river chair mango cloud"],
+      ["False / Si kituufu"],
+      [
+        "It says act now or your account will close / Bugamba nti kola kati oba akawunti yo ejja kuggalwa",
+        "It asks for a verification code / Busaba code ya verification",
+      ],
+      ["Check your balance through the official menu / Kebera ssente zo ng'oyita mu menu entongole"],
+      ["A code as well as your password / Code wamu ne password yo"],
+      ["A photo of your National ID / Ekifaananyi kya National ID yo"],
+    ];
+    for (const choices of answers) {
+      for (const choice of choices) await student.getByRole("button", { name: choice, exact: true }).click();
+      await student.getByRole("button", { name: "Next question" }).click();
+    }
+    await student.getByLabel("Your answer").fill("I turned on two-step verification and set my Profile photo and Last seen to My contacts.");
+    await student.getByRole("button", { name: "Finish" }).click();
+    await expect(student.getByText(/Your lecturer will mark your practical work/)).toBeVisible();
+  });
+
+  await test.step("the lecturer marks the practical work and records the skill", async () => {
+    await instructor.goto("/pages/instructor/practical-work.html");
+    const submission = instructor.locator("[data-practical-submission]").filter({ hasText: people.student.name });
+    await expect(submission).toContainText("two-step verification");
+    await submission.getByRole("button", { name: "Mark this work" }).click();
+    const form = instructor.getByRole("form", { name: `Mark the work of ${people.student.name}` });
+    await form.getByLabel("Score (out of 100)").fill("90");
+    await form.getByLabel("Feedback for the student").fill("Clear steps. Well done.");
+    await form.getByRole("checkbox").first().check();
+    await form.getByRole("button", { name: "Save mark" }).click();
+    await expect(instructor.getByText(`Mark saved for ${people.student.name}.`)).toBeVisible();
+    await instructor.getByRole("button", { name: "Marked", exact: true }).click();
+    await expect(instructor.locator("[data-practical-submission]")).toContainText("Skill shown, 90%.");
+  });
+
+  await test.step("the student sees the skill and the certificate", async () => {
+    await student.goto("/pages/learner/progress.html");
+    await expect(student.locator("[data-skill]").first()).toContainText("Shown");
+    await student.goto("/pages/learner/assessment.html");
+    await expect(student.locator("[data-assessment-card]").filter({ hasText: "Digital Safety check" })).toContainText("Passed with");
+    await student.goto("/pages/learner/certificates.html");
+    const certificate = student.locator(".certificate-card").filter({ hasText: "Digital Safety" });
+    await expect(certificate).toContainText("Assessed competency");
+    await expect(certificate).toContainText("Valid");
+  });
+
   await test.step("the dashboards count the real organisation, learner and lessons", async () => {
     await orgAdmin.goto("/pages/organisation/dashboard.html");
     await expect(orgAdmin.getByText("Mukono Youth Centre")).toBeVisible();

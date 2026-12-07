@@ -789,5 +789,27 @@ export const phraseBook = {
         "Level (0 to 5)": "Eddaala (0 okutuuka ku 5)",
         "What did they do?": "Kiki kye baakoze?",
         "Skill recorded.": "Obukugu buwandiikiddwa.",
-        "Record skill": "Wandiika obukugu"
+        "Record skill": "Wandiika obukugu",
+        // Certificate and assessment publishing text. First drafts: a native Luganda speaker must review them.
+        "No certificates yet": "Tewannabaawo satifikeeti",
+        "Your certificate for a course appears here on its own once you have:": "Satifikeeti y’omusomo erabikira wano yokka bw’omala:",
+        "finished every lesson in the course,": "okumaliriza buli ssomo mu musomo,",
+        "passed the course assessment,": "okuyita ekigezo ky’omusomo,",
+        "had your practical work marked as showing the skill, if the assessment has practical work.": "omulimu gwo ogw’okukola okukeberebwa ne gulaga obukugu, singa ekigezo kirimu omulimu ogw’okukola.",
+        "Go to your assessments": "Genda ku bigezo byo",
+        "Issue a certificate": "Gaba satifikeeti",
+        "Certificates are issued on their own when a learner finishes a course. Use this form when a learner finished but did not get one.": "Satifikeeti zigabibwa zokka omuyizi bw’amaliriza omusomo. Kozesa foomu eno omuyizi bwe yamaliriza naye n’atafuna satifikeeti.",
+        "Learner": "Omuyizi",
+        "Choose a learner": "Londa omuyizi",
+        "Certificate type": "Ekika kya satifikeeti",
+        "Assessed competency": "Obukugu obukebereddwa",
+        "Issuing...": "Egabibwa...",
+        "Issue certificate": "Gaba satifikeeti",
+        "This learner has not finished the course yet, so a certificate cannot be issued.": "Omuyizi ono tannamaliriza musomo, n’olwekyo satifikeeti tesobola kugabibwa.",
+        "This learner is not enrolled in that course.": "Omuyizi ono tawandiikiddwa mu musomo ogwo.",
+        "Course assessments": "Ebigezo by’emisomo",
+        "Check each assessment before you publish it. Practical questions are marked by the learner's lecturer.": "Kebera buli kigezo nga tonnakifulumya. Ebibuuzo eby’okukola bikeberebwa omusomesa w’omuyizi.",
+        "No assessments yet.": "Tewannabaawo bigezo.",
+        "Status": "Embeera",
+        "No course": "Tewali musomo"
 };

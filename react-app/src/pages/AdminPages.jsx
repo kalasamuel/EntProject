@@ -330,6 +330,70 @@ export function UsersPage({ currentPath }) {
   );
 }
 
+// Seeded assessments start as drafts. Learners can take one once it is published.
+function CourseAssessments() {
+  const assessments = useApi("/api/v1/admin/assessments");
+  const rows = assessments.data?.assessments || [];
+  const [message, setMessage] = useState({ type: "", text: "" });
+
+  async function publish(assessment) {
+    setMessage({ type: "", text: "" });
+    try {
+      await apiRequest(`/api/v1/assessments/${assessment.id}/publish`, { method: "PATCH" });
+      setMessage({ type: "status", text: `"${assessment.title}" is published. Enrolled learners can take it now.` });
+      assessments.reload();
+    } catch (requestError) {
+      setMessage({ type: "error", text: requestError.message });
+    }
+  }
+
+  return (
+    <section className="section" aria-labelledby="course-assessments-heading">
+      <h2 id="course-assessments-heading">Course assessments</h2>
+      <p>Check each assessment before you publish it. Practical questions are marked by the learner's lecturer.</p>
+      {message.text && (
+        <p className="form-status" role={message.type === "error" ? "alert" : "status"}>{message.text}</p>
+      )}
+      <LoadState state={assessments} text="No assessments yet." isEmpty={!rows.length} />
+      {rows.length > 0 && (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Course</th>
+                <th>Assessment</th>
+                <th>Questions</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id} data-assessment-row>
+                  <td data-preserve-language>{row.courseTitle || "No course"}</td>
+                  <td data-preserve-language>{row.title}</td>
+                  <td>
+                    {row.questionCount}
+                    {row.practicalCount ? `, ${row.practicalCount} practical` : ""}
+                  </td>
+                  <td>{row.status === "published" ? "Published" : "Draft"}</td>
+                  <td>
+                    {row.status !== "published" && (
+                      <button className="btn btn-secondary" type="button" onClick={() => publish(row)} aria-label={`Publish ${row.title}`}>
+                        Publish
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function ContentLibraryPage({ currentPath }) {
   const library = useApi("/api/v1/courses/manage");
   const courses = library.data?.courses || [];
@@ -366,6 +430,8 @@ export function ContentLibraryPage({ currentPath }) {
             </article>
           ))}
         </div>
+
+        <CourseAssessments />
       </main>
     </AdminLayout>
   );

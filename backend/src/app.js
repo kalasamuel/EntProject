@@ -20,6 +20,7 @@ import { registerDashboardRoutes } from "./routes/dashboards.js";
 import { registerPublicCourseRoutes } from "./routes/public-courses.js";
 import { registerPracticalWorkRoutes } from "./routes/practical-work.js";
 import { recalculateAttemptResult, recordPracticalCompetencies } from "./assessment-results.js";
+import { checkEligibility, issueCertificate, tryAutoIssue } from "./certificates.js";
 import { canOpenLesson, createQuizAttempts, hideQuizAnswers } from "./learner-lessons.js";
 import { createNotificationService } from "./notifications.js";
 import {
@@ -410,6 +411,16 @@ export function createApp({
   registerDashboardRoutes(app, { db, auth });
   registerPublicCourseRoutes(app, { db });
   registerPracticalWorkRoutes(app, { db, auth });
+
+  // A certificate that is due is issued without stopping the request that made it due.
+  async function issueDueCertificate(learnerId, courseId) {
+    try {
+      return await tryAutoIssue(db.pool, notifications, { learnerId, courseId });
+    } catch (error) {
+      console.error("certificate_auto_issue_failed", { code: error?.code || "unknown" });
+      return null;
+    }
+  }
 
   if (auth) {
     app.post("/api/v1/auth/register", async (request, response, next) => {
@@ -1294,7 +1305,8 @@ export function createApp({
         } finally {
           client.release();
         }
-        response.json({ lessonId: row.id, progress, status });
+        const certificate = row.course_id ? await issueDueCertificate(session.user_id, row.course_id) : null;
+        response.json({ lessonId: row.id, progress, status, certificateIssued: Boolean(certificate) });
       } catch (error) {
         next(error);
       }
@@ -3747,6 +3759,7 @@ export function createApp({
           percentage,
           passed,
           waitingForMarking: stillPending,
+          certificateIssued: passed ? Boolean(await issueDueCertificate(session.user_id, row.course_id)) : false,
           feedback,
         });
       } catch (error) {
@@ -3929,10 +3942,14 @@ export function createApp({
           destination: "/pages/learner/assessment.html",
           dedupeKey: `practical-review:${submission.rows[0].id}:${result.rows[0].id}`,
         });
+        const certificate = attemptResult?.passed
+          ? await issueDueCertificate(submission.rows[0].learner_id, submission.rows[0].course_id)
+          : null;
         response.json({
           review:result.rows[0],
           competencyIds:recordedCompetencies,
           result:attemptResult,
+          certificateIssued:Boolean(certificate),
         });
       } catch (error) {
         next(error);
@@ -4506,172 +4523,38 @@ export function createApp({
           return;
         }
 
-        const enrolment=await db.pool.query(`
-          SELECT e.*,cp.status AS course_status,cp.progress,cp.completed_at,
-                 c.completion_rules_json
-          FROM enrolments e
-          LEFT JOIN courses c ON c.id=$3
-          LEFT JOIN course_progress cp
-            ON cp.learner_id=e.learner_id AND cp.course_id=$3
-          WHERE e.learner_id=$1 AND e.organisation_id=$2
-            AND e.status='active'
-            AND (e.course_id=$3 OR e.cohort_id IS NOT NULL)
-          LIMIT 1
-        `,[learnerId,organisationId,courseId]);
-        if(!enrolment.rows.length) {
-          response.status(403).json({error:"Learner is not actively enrolled in the course."});
-          return;
-        }
-        const progress=enrolment.rows[0];
         const template = request.body?.templateId
           ? await db.pool.query(
               "SELECT eligible_rules_json,achievement_type FROM certificate_templates WHERE id=$1",
               [request.body.templateId],
             )
           : { rows: [] };
-        const rules = template.rows[0]?.eligible_rules_json
-          && typeof template.rows[0].eligible_rules_json === "object"
-          ? template.rows[0].eligible_rules_json
-          : {};
-        const eligible=achievementType==="completion"
-          ? progress.course_status==="completed" || Number(progress.progress||0)>=100
-          : Number(progress.progress||0)>=100;
-        let mandatoryLessonEligible=true;
-        const mandatoryLessons=Array.isArray(rules.mandatoryLessonIds)
-          ? rules.mandatoryLessonIds
-          : [];
-        if(mandatoryLessons.length) {
-          let completedCount=0;
-          for(const lessonId of mandatoryLessons) {
-            const completed=await db.pool.query(
-              "SELECT 1 FROM lesson_progress WHERE learner_id=$1 AND status='completed' AND lesson_id=$2",
-              [learnerId,lessonId],
-            );
-            if(completed.rows.length) completedCount++;
-          }
-          mandatoryLessonEligible=completedCount===mandatoryLessons.length;
+        const templateRules = template.rows[0]?.eligible_rules_json;
+        const rules = typeof templateRules === "string"
+          ? JSON.parse(templateRules)
+          : templateRules && typeof templateRules === "object" ? templateRules : {};
+        const eligibility = await checkEligibility(db.pool, { learnerId, organisationId, courseId, achievementType, rules });
+        if(!eligibility.enrolled) {
+          response.status(403).json({error:"Learner is not actively enrolled in the course."});
+          return;
         }
-        let assessmentEligible=true;
-        const assessmentScore=Number(rules.assessmentMinimumScore);
-        if(Number.isFinite(assessmentScore)&&assessmentScore>0) {
-          const assessment=await db.pool.query(`
-            SELECT ar.percentage
-            FROM assessment_results ar
-            JOIN assessment_attempts aa ON aa.id=ar.attempt_id
-            JOIN assessment_versions av ON av.id=aa.assessment_version_id
-            JOIN assessments a ON a.id=av.assessment_id
-            WHERE aa.learner_id=$1 AND a.course_id=$2 AND ar.passed=true
-            ORDER BY ar.percentage DESC
-            LIMIT 1
-          `,[learnerId,courseId]);
-          assessmentEligible=Boolean(assessment.rows[0])
-            && Number(assessment.rows[0].percentage)>=assessmentScore;
-        }
-        let practicalEligible=true;
-        if(rules.requirePracticalExercise===true) {
-          const practical=await db.pool.query(`
-            SELECT 1
-            FROM practical_submissions ps
-            JOIN practical_reviews pr ON pr.submission_id=ps.id
-            JOIN assessment_attempts aa ON aa.id=ps.attempt_id
-            JOIN assessment_versions av ON av.id=aa.assessment_version_id
-            JOIN assessments a ON a.id=av.assessment_id
-            WHERE aa.learner_id=$1
-              AND a.course_id=$2
-              AND pr.competence_outcome='achieved'
-            LIMIT 1
-          `,[learnerId,courseId]);
-          practicalEligible=practical.rows.length>0;
-        }
-        let competencyEligible=true;
-        const requiredCompetencies=Array.isArray(rules.requiredCompetencyIds)
-          ? rules.requiredCompetencyIds
-          : [];
-        if(requiredCompetencies.length) {
-          let demonstratedCount=0;
-          for(const competencyId of requiredCompetencies) {
-            const demonstrated=await db.pool.query(
-              "SELECT 1 FROM learner_competencies WHERE learner_id=$1 AND status='demonstrated' AND competency_id=$2",
-              [learnerId,competencyId],
-            );
-            if(demonstrated.rows.length) demonstratedCount++;
-          }
-          competencyEligible=demonstratedCount===requiredCompetencies.length;
-        }
-        const eligibilitySnapshot={
-          achievementType,
-          courseCompleted:progress.course_status==="completed" || Number(progress.progress||0)>=100,
-          mandatoryLessons,
-          mandatoryLessonEligible,
-          assessmentMinimumScore:Number.isFinite(assessmentScore)?assessmentScore:null,
-          assessmentEligible,
-          requirePracticalExercise:rules.requirePracticalExercise===true,
-          practicalEligible,
-          requiredCompetencyIds:requiredCompetencies,
-          competencyEligible,
-        };
-        if(!eligible||!mandatoryLessonEligible||!assessmentEligible||!practicalEligible||!competencyEligible) {
+        if(!eligibility.eligible) {
           response.status(409).json({error:"Learner does not meet configured certificate eligibility.",achievementType});
           return;
         }
-
-        const verificationCode=crypto.randomBytes(24).toString("base64url");
-        const certificateNumber=`EDT-${new Date().getFullYear()}-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
-        const course=await db.pool.query("SELECT * FROM courses WHERE id=$1",[courseId]);
-        const learner=await db.pool.query("SELECT id,display_name FROM users WHERE id=$1",[learnerId]);
-        const evidence={
-          courseStatus:progress.course_status,
-          courseProgress:Number(progress.progress||0),
-          courseCompletionAt:progress.completed_at,
-          achievementType,
-        };
-        const issuance=await db.pool.query(`
-          INSERT INTO certificate_issuances
-            (organisation_id,template_id,learner_id,course_id,programme_id,issued_by,
-             achievement_type,applicable_content_version,evidence_json,
-             verification_code,certificate_number,status,eligibility_snapshot_json)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,'valid',$12::jsonb)
-          RETURNING *
-        `,[
+        const certificate = await issueCertificate(db.pool, notifications, {
           organisationId,
-          request.body?.templateId||null,
+          templateId: request.body?.templateId || null,
           learnerId,
           courseId,
-          request.body?.programmeId||null,
-          session.user_id,
+          programmeId: request.body?.programmeId || null,
+          issuedBy: session.user_id,
           achievementType,
-          request.body?.applicableContentVersion||null,
-          JSON.stringify(evidence),
-          verificationCode,
-          certificateNumber,
-          JSON.stringify(eligibilitySnapshot),
-        ]);
-        await db.pool.query(`
-          INSERT INTO audit_logs
-            (organisation_id,actor_id,action,resource_type,resource_id,metadata_json)
-          VALUES ($1,$2,'certificate.issued','certificate_issuance',$3,$4::jsonb)
-        `,[
-          organisationId,
-          session.user_id,
-          issuance.rows[0].id,
-          JSON.stringify({certificateNumber,learnerId,courseId,achievementType}),
-        ]);
-        await notifications.notifyUser({
-          userId: learnerId,
-          organisationId,
-          title: "Certificate issued",
-          body: `Your ${achievementType.replaceAll("_", " ")} certificate for ${course.rows[0]?.title || "the course"} is ready.`,
-          eventType: "certificate_issued",
-          destination: "/pages/learner/certificates.html",
-          dedupeKey: `certificate-issued:${issuance.rows[0].id}`,
+          applicableContentVersion: request.body?.applicableContentVersion || null,
+          progress: eligibility.progress,
+          snapshot: eligibility.snapshot,
         });
-        response.status(201).json({
-          certificate:{
-            ...issuance.rows[0],
-            learnerName:learner.rows[0]?.display_name||"",
-            courseTitle:course.rows[0]?.title||"",
-          },
-        });
+        response.status(201).json({ certificate });
       } catch(error) {
         next(error);
       }

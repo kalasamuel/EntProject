@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function csrfHeaders(headers = {}) {
   const cookie = typeof document === "undefined"
@@ -74,16 +74,20 @@ export function dashboardFor(memberships = []) {
 // Loads JSON from a GET endpoint. Pass null as the path to wait.
 export function useApi(path) {
   const [state, setState] = useState({ status: "loading", data: null, error: "" });
+  const [version, setVersion] = useState(0);
+  const loadedPath = useRef(null);
   useEffect(() => {
     if (!path) return undefined;
     let active = true;
-    setState({ status: "loading", data: null, error: "" });
+    // A reload keeps the records on screen; a new path starts from empty.
+    if (loadedPath.current !== path) setState({ status: "loading", data: null, error: "" });
+    loadedPath.current = path;
     apiRequest(path)
       .then((data) => active && setState({ status: "ready", data, error: "" }))
       .catch((error) => active && setState({ status: "error", data: null, error: error.message }));
     return () => { active = false; };
-  }, [path]);
-  return state;
+  }, [path, version]);
+  return { ...state, reload: () => setVersion((current) => current + 1) };
 }
 
 export const ROLE_LABELS = {

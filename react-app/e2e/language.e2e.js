@@ -7,7 +7,7 @@ test("Luganda preference persists across routes and refresh, including dynamic f
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByText("Courses in progress")).toBeVisible();
 
-  await page.getByRole("button", { name: "Switch language to Luganda" }).click();
+  await page.getByRole("combobox", { name: "Language" }).selectOption("Luganda");
   await expect(page.locator("html")).toHaveAttribute("lang", "lg");
   await expect(page.getByText("Emisomo egikyayigibwa")).toBeVisible();
   await expect(page.getByRole("link", { name: "Okuyiga kwange" })).toBeVisible();
@@ -26,9 +26,7 @@ test("Luganda preference persists across routes and refresh, including dynamic f
   await expect(page.locator("[data-exercise-feedback]")).toContainText("Kituufu.");
   await expect(page.locator("[data-exercise-feedback]")).not.toContainText("Correct.");
 
-  await page
-    .getByRole("button", { name: "Kyusa olulimi okudda ku Lungereza" })
-    .click();
+  await page.getByRole("combobox", { name: "Olulimi" }).selectOption("English");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.locator("[data-exercise-feedback]")).toContainText("Correct.");
   await expect(page.evaluate(() => localStorage.getItem("edtech-language"))).resolves.toBe(
@@ -48,10 +46,10 @@ test("the shared language control localizes each page category", async ({ page }
 
   for (const [route, localizedText] of categoryRoutes) {
     await page.goto(route, { waitUntil: "commit" });
-    await page.getByRole("button", { name: "Switch language to Luganda" }).click();
+    await page.getByRole("combobox", { name: "Language" }).selectOption("Luganda");
     await expect(page.locator("html")).toHaveAttribute("lang", "lg");
     await expect(page.getByText(localizedText, { exact: false }).first()).toBeVisible();
-    await page.getByRole("button", { name: "Kyusa olulimi okudda ku Lungereza" }).click();
+    await page.getByRole("combobox", { name: "Olulimi" }).selectOption("English");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
   }
 });

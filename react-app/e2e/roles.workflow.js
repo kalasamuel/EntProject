@@ -224,7 +224,7 @@ test("platform admin, organisation, instructor and student complete the lesson w
     await expect(summaryCard(admin, "Learners")).toContainText("1");
     await expect(admin.getByRole("row").filter({ hasText: "Mukono Youth Centre" })).toContainText("NGO");
 
-    await admin.locator("[data-language-label]").click();
+    await admin.locator("[data-language-select]").selectOption("Luganda");
     await expect(admin.getByRole("heading", { name: "23 amasomo agalinda okukeberebwa" })).toBeVisible();
     await expect(admin.getByRole("row").filter({ hasText: "Mukono Youth Centre" })).toBeVisible();
   });

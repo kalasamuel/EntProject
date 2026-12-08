@@ -68,7 +68,7 @@ describe("website languages", () => {
     expect(window.localStorage.getItem("edtech-language")).toBe("Swahili");
     expect(screen.getByRole("combobox", { name: "Lugha" })).toHaveValue("Swahili");
 
-    fireEvent.click(screen.getByRole("button", { name: "Badilisha lugha kuwa Kiingereza" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Lugha" }), { target: { value: "English" } });
     expect(screen.getByText("Back to home")).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("en");
   });
@@ -79,26 +79,26 @@ describe("website languages", () => {
     expect(screen.getByText("Back to home")).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("en");
     expect(screen.getByTestId("code")).toHaveTextContent("en");
-    expect(screen.getByRole("button", { name: "Switch language to Luganda" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("combobox", { name: "Language" })).toHaveValue("English");
     expect(normaliseLanguageName(undefined)).toBe("English");
     expect(normaliseLanguageName("Runyankole")).toBe("English");
   });
 
-  it("still renders Luganda as before and the toggle still switches English and Luganda", () => {
+  it("still renders Luganda as before and the dropdown switches English and Luganda", () => {
     window.localStorage.setItem("edtech-language", "Luganda");
     renderPage();
     expect(screen.getByText("Ddayo ku ntandikwa")).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("lg");
     expect(screen.getByTestId("code")).toHaveTextContent("lg");
-    const toggle = screen.getByRole("button", { name: "Kyusa olulimi okudda ku Lungereza" });
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    const picker = screen.getByRole("combobox", { name: "Olulimi" });
+    expect(picker).toHaveValue("Luganda");
     expect(translateText("Back to home")).toBe("Ddayo ku ntandikwa");
 
-    fireEvent.click(toggle);
+    fireEvent.change(picker, { target: { value: "English" } });
     expect(screen.getByText("Back to home")).toBeInTheDocument();
     expect(window.localStorage.getItem("edtech-language")).toBe("English");
 
-    fireEvent.click(screen.getByRole("button", { name: "Switch language to Luganda" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Language" }), { target: { value: "Luganda" } });
     expect(screen.getByText("Ddayo ku ntandikwa")).toBeInTheDocument();
     expect(window.localStorage.getItem("edtech-language")).toBe("Luganda");
   });

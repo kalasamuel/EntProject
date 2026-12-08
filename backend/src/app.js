@@ -312,7 +312,7 @@ export function createApp({
   const requireMediaProcessing = (_request, response, next) => {
     if (!mediaProcessingEnabled) {
       response.status(503).json({
-        error: "Lesson media processing is disabled until child-safeguarding approval is recorded.",
+        error: "Lesson media processing is disabled by deployment configuration.",
         code: "MEDIA_PROCESSING_DISABLED",
       });
       return;

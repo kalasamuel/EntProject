@@ -38,8 +38,7 @@ export function loadConfig(env = process.env) {
     azureStorageAccountName: env.AZURE_STORAGE_ACCOUNT_NAME || "",
     azureStorageContainer: env.AZURE_STORAGE_CONTAINER || "",
     trustProxyHops: nonNegativeInteger(env.TRUST_PROXY_HOPS || "0", "TRUST_PROXY_HOPS"),
-    childMediaProcessingEnabled: nodeEnv !== "production"
-      || env.CHILD_MEDIA_PROCESSING_ENABLED === "true",
+    childMediaProcessingEnabled: env.CHILD_MEDIA_PROCESSING_ENABLED !== "false",
     emailDeliveryMode: env.EMAIL_DELIVERY_MODE || (nodeEnv === "production" ? "smtp" : "local"),
     smtpHost: env.SMTP_EMAIL_HOST || "",
     smtpPort: positiveInteger(env.SMTP_EMAIL_PORT || "587", "SMTP_EMAIL_PORT"),

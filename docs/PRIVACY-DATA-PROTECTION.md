@@ -49,10 +49,9 @@ transfer locations have not been established for a production deployment.
 - Treat learner media, transcripts, assessment answers, and identity data as
   sensitive operational data; do not use real child data in development or
   tests.
-- AI/media processing is enabled by default. Set
-  `CHILD_MEDIA_PROCESSING_ENABLED=false` to disable it. Record institutional
-  safeguarding approval before processing learner media; the code does not
-  verify approval or establish a guardian-consent model.
+- AI/media processing is always on in this prototype. A real rollout would
+  need institutional safeguarding approval before processing learner media;
+  the code does not verify approval or establish a guardian-consent model.
 - Restrict staff access by organisation and role, use private media storage,
   and do not expose raw provider errors or token-bearing URLs in routine logs.
 - Before a pilot, document age-appropriate notices, guardian/school

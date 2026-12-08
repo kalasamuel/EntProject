@@ -58,12 +58,9 @@ export async function createBackend(config, {
   const email = existingEmail || createEmailDelivery(config);
   const auth = createAuth({ config, pool: db.pool, email });
   const notifications = createNotificationService({ pool: db.pool, email });
-  const mediaProcessingEnabled = config.nodeEnv !== "production"
-    || config.childMediaProcessingEnabled === true;
   const queue = existingQueue || createJobQueue({
     db,
     pipeline,
-    enabled: mediaProcessingEnabled,
     onFailure: async (lessonId) => {
       const lesson = await db.getLesson(lessonId);
       if (!lesson) throw new Error("Failed lesson was not found for notification.");
@@ -133,9 +130,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const server = site.listen(config.port, config.host, () => {
     console.log(`EdTech backend listening on http://${config.host}:${config.port}`);
   });
-  if (config.nodeEnv !== "production" || config.childMediaProcessingEnabled === true) {
-    queue.resumeQueued();
-  }
+  queue.resumeQueued();
 
   const shutdown = () => {
     server.close(() => {

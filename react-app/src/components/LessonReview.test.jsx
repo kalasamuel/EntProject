@@ -124,6 +124,35 @@ describe("organisation lesson review", () => {
     expect(fetchMock.callsTo("POST /api/v1/lessons/lesson-2/unpublish")).toHaveLength(1);
   });
 
+  it("approves each new lesson language on its own before publishing", async () => {
+    const lesson = (languageApprovals) => ({
+      ...waitingLesson({ status: "approved", englishApproved: true, lugandaApproved: true, languageApprovals }),
+      content: { en: language(""), lg: language("lg:"), sw: language("sw:"), nyo: language("nyo:") },
+    });
+    const fetchMock = routedFetch({
+      [QUEUE]: [
+        jsonResponse({ waiting: [lesson({ sw: false, nyo: true })], published: [] }),
+        jsonResponse({ waiting: [lesson({ sw: true, nyo: true })], published: [] }),
+      ],
+      "POST /api/v1/lessons/lesson-1/languages/sw/approval": [jsonResponse({ approval: {} }, 201)],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<LanguageProvider><LessonReview organisationId="org-1" /></LanguageProvider>);
+
+    expect(await screen.findByText("English and translations approved, waiting for Swahili")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Read lesson" }));
+    expect(screen.getByRole("heading", { name: "Swahili: sw:Safe browsing" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Translations approved" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Runyoro approved" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve Swahili" }));
+    expect(await screen.findByText('The Swahili version of "Safe browsing" is approved.')).toBeInTheDocument();
+    expect(fetchMock.callsTo("POST /api/v1/lessons/lesson-1/languages/sw/approval")).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Swahili approved" })).toBeDisabled();
+  });
+
   it("stays hidden from people who cannot manage the organisation", async () => {
     vi.stubGlobal("fetch", routedFetch({ [QUEUE]: [jsonResponse({ error: "Organisation admin access is required." }, 403)] }));
     const { container } = render(<LanguageProvider><LessonReview organisationId="org-1" /></LanguageProvider>);

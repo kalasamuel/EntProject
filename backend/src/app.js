@@ -7,6 +7,7 @@ import { insertDraftAssessment } from "./assessment-store.js";
 import { canAssessLearner, classLessonIdsSql } from "./class-enrolment.js";
 import { validateLessonContent } from "./lesson-content.js";
 import { SUNBIRD_TARGET_LANGUAGES } from "./providers/sunbird-translate.js";
+import { LESSON_LANGUAGES, isLessonLanguage, isUiLocale, languagesNeedingOwnApproval } from "./languages.js";
 import { createPlans } from "./plans.js";
 import { createBillingProvider } from "./billing.js";
 import { registerOrganisationRoutes } from "./routes/organisations.js";
@@ -662,7 +663,7 @@ export function createApp({
           response.status(400).json({ error: "Name must contain 2 to 100 characters." });
           return;
         }
-        const locale = ["en", "lg"].includes(request.body?.locale)
+        const locale = isUiLocale(request.body?.locale)
           ? request.body.locale
           : "en";
         const learningPreferences = request.body?.learningPreferences
@@ -2052,7 +2053,7 @@ export function createApp({
         const difficulty = ["beginner", "intermediate", "advanced"].includes(request.body?.difficulty)
           ? request.body.difficulty : "beginner";
         const languages = Array.isArray(request.body?.languages)
-          ? request.body.languages.filter((language) => ["en", "lg"].includes(language))
+          ? request.body.languages.filter(isLessonLanguage)
           : ["en"];
         const objectives = Array.isArray(request.body?.learningObjectives)
           ? request.body.learningObjectives.filter((item) => typeof item === "string").slice(0, 30)
@@ -2144,7 +2145,7 @@ export function createApp({
           request.body?.targetAudience === undefined ? null : cleanText(request.body.targetAudience,500),
           request.body?.estimatedDuration === undefined ? null : cleanText(request.body.estimatedDuration,100),
           Array.isArray(request.body?.languages)
-            ? request.body.languages.filter((language) => ["en","lg"].includes(language))
+            ? request.body.languages.filter(isLessonLanguage)
             : null,
         ]);
         const nextVersion = await db.pool.query(
@@ -2503,8 +2504,8 @@ export function createApp({
         const session = await requireSession(request, response);
         if (!session) return;
         const language = request.body?.language;
-        if (!["en","lg"].includes(language)) {
-          response.status(400).json({ error: "Language must be en or lg." });
+        if (!isLessonLanguage(language)) {
+          response.status(400).json({ error: `Language must be one of: ${LESSON_LANGUAGES.join(", ")}.` });
           return;
         }
         const lesson = await db.pool.query(`
@@ -2594,8 +2595,8 @@ export function createApp({
         const session = await requireSession(request, response);
         if (!session) return;
         const language = request.params.language;
-        if (!["en","lg"].includes(language)) {
-          response.status(400).json({ error: "Language must be en or lg." });
+        if (!isLessonLanguage(language)) {
+          response.status(400).json({ error: `Language must be one of: ${LESSON_LANGUAGES.join(", ")}.` });
           return;
         }
         const version = await db.pool.query(`
@@ -2666,7 +2667,7 @@ export function createApp({
         }
         const role = ["source","video","audio","image","subtitles","download","transcript"].includes(request.body?.role)
           ? request.body.role : "download";
-        const language = ["en","lg"].includes(request.body?.language)
+        const language = isLessonLanguage(request.body?.language)
           ? request.body.language : "en";
         const storageKey = cleanText(request.body?.storageKey,500);
         if (!storageKey) {
@@ -2930,6 +2931,96 @@ export function createApp({
       }
     });
 
+    // Approves one lesson language that is not covered by the translations
+    // review (see languagesNeedingOwnApproval). Luganda keeps using
+    // luganda_approved_at through the reviews endpoint above.
+    app.post("/api/v1/lessons/:lessonId/languages/:language/approval", async (request, response, next) => {
+      try {
+        const session = await requireSession(request, response);
+        if (!session) return;
+        const language = request.params.language;
+        if (!isLessonLanguage(language) || ["en","lg"].includes(language)) {
+          response.status(400).json({
+            error: `Language must be one of: ${LESSON_LANGUAGES.filter((code) => !["en","lg"].includes(code)).join(", ")}.`,
+          });
+          return;
+        }
+        const lesson = await db.pool.query(`
+          SELECT l.id,l.organisation_id,l.title,c.ownership_type
+          FROM lessons l
+          LEFT JOIN modules m ON m.id=l.module_id
+          LEFT JOIN courses c ON c.id=m.course_id
+          WHERE l.id=$1
+        `, [request.params.lessonId]);
+        if (!lesson.rows.length) {
+          response.status(404).json({ error: "Lesson not found." });
+          return;
+        }
+        const row = lesson.rows[0];
+        const platformAdmin = session.memberships.some((membership) => membership.role === "platform_admin");
+        if (row.ownership_type === "platform" ? !platformAdmin : !platformAdmin && !canManageOrg(session,row.organisation_id)) {
+          response.status(403).json({ error: "Reviewer access is required." });
+          return;
+        }
+        const versionResult = await db.pool.query(`
+          SELECT id,content_json FROM lesson_versions
+          WHERE lesson_id=$1 ORDER BY version DESC LIMIT 1
+        `, [row.id]);
+        if (!versionResult.rows.length) {
+          response.status(409).json({ error: "No lesson version is available for review." });
+          return;
+        }
+        const version = versionResult.rows[0];
+        const content = typeof version.content_json === "string"
+          ? JSON.parse(version.content_json)
+          : version.content_json;
+        if (!content || !Object.hasOwn(content, language)) {
+          response.status(409).json({ error: `This lesson has no ${language} version to approve.` });
+          return;
+        }
+        const client = await db.pool.connect();
+        let approval;
+        try {
+          await client.query("BEGIN");
+          const result = await client.query(`
+            INSERT INTO lesson_language_approvals
+              (lesson_version_id,language,reviewer_id,approved_at)
+            VALUES ($1,$2,$3,now())
+            ON CONFLICT (lesson_version_id,language)
+            DO UPDATE SET reviewer_id=EXCLUDED.reviewer_id,approved_at=EXCLUDED.approved_at
+            RETURNING *
+          `, [version.id,language,session.user_id]);
+          approval = result.rows[0];
+          const review = await client.query(`
+            INSERT INTO content_reviews
+              (lesson_version_id,reviewer_id,assigned_reviewer_id,review_type,
+               decision,comments,status,decided_by,decided_at)
+            VALUES ($1,$2,$2,$3,'approved',$4,'decided',$2,now())
+            RETURNING id
+          `, [
+            version.id,
+            session.user_id,
+            `language:${language}`,
+            cleanText(request.body?.comments,4000) || "",
+          ]);
+          await client.query(`
+            INSERT INTO review_history
+              (review_id,from_status,to_status,actor_id)
+            VALUES ($1,'submitted','approved',$2)
+          `, [review.rows[0].id,session.user_id]);
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+        response.status(201).json({ approval });
+      } catch (error) {
+        next(error);
+      }
+    });
+
     app.post("/api/v1/lessons/:lessonId/unpublish", async (request, response, next) => {
       try {
         const session = await requireSession(request, response);
@@ -3022,6 +3113,28 @@ export function createApp({
           });
           return;
         }
+        const ownApprovalLanguages = languagesNeedingOwnApproval(
+          typeof current.content_json === "string" ? JSON.parse(current.content_json) : current.content_json,
+        );
+        let languageApprovals = [];
+        if (ownApprovalLanguages.length) {
+          const approvals = await db.pool.query(
+            "SELECT language,reviewer_id,approved_at FROM lesson_language_approvals WHERE lesson_version_id=$1",
+            [current.id],
+          );
+          languageApprovals = approvals.rows.filter((approval) =>
+            ownApprovalLanguages.includes(approval.language));
+          const missing = ownApprovalLanguages.filter((language) =>
+            !languageApprovals.some((approval) => approval.language === language));
+          if (missing.length) {
+            response.status(409).json({
+              error: `Publication requires approval for each lesson language. Waiting for: ${missing.join(", ")}.`,
+              required: ["language_approved"],
+              missingLanguages: missing,
+            });
+            return;
+          }
+        }
         const client = await db.pool.connect();
         try {
           await client.query("BEGIN");
@@ -3047,6 +3160,10 @@ export function createApp({
           `, [current.id,session.user_id,JSON.stringify({
             englishApprovedAt:current.english_approved_at,
             lugandaApprovedAt:current.luganda_approved_at,
+            ...(languageApprovals.length ? {
+              languageApprovedAt: Object.fromEntries(languageApprovals.map((approval) =>
+                [approval.language, approval.approved_at])),
+            } : {}),
           })]);
           await client.query("COMMIT");
           response.json({ lessonId:row.id,version:current.version,status:"published" });

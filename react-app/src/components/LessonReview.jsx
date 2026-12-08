@@ -8,8 +8,19 @@ const LANGUAGES = [
   { code: "translations", name: "translations", reviewType: "language", approvedKey: "translationsApproved" },
 ];
 
+// Languages approved one by one (not Luganda), as [code, approved] pairs.
+function languageApprovals(review) {
+  return Object.entries(review.languageApprovals || {});
+}
+
 function reviewSummary(review) {
   const translationsApproved = review.translationsApproved ?? review.lugandaApproved;
+  const waitingLanguages = languageApprovals(review)
+    .filter(([, approved]) => !approved)
+    .map(([code]) => lessonLanguageName(code));
+  if (review.englishApproved && translationsApproved && waitingLanguages.length) {
+    return `English and translations approved, waiting for ${waitingLanguages.join(", ")}`;
+  }
   if (review.englishApproved && translationsApproved) return "English and translations approved, ready to publish";
   if (review.englishApproved) return "English approved, translations waiting";
   if (translationsApproved) return "Translations approved, English waiting";
@@ -133,6 +144,14 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
     );
   }
 
+  function approveLanguage(lesson, code) {
+    return act(
+      `/api/v1/lessons/${lesson.id}/languages/${code}/approval`,
+      { comments: comments[lesson.id] || "" },
+      `The ${lessonLanguageName(code)} version of "${lesson.title}" is approved.`,
+    );
+  }
+
   function requestChanges(lesson) {
     const comment = (comments[lesson.id] || "").trim();
     if (!comment) {
@@ -171,7 +190,9 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
             const open = openLesson === lesson.id;
             const translationsApproved = lesson.review.translationsApproved
               ?? lesson.review.lugandaApproved;
-            const bothApproved = lesson.review.englishApproved && translationsApproved;
+            const ownLanguages = languageApprovals(lesson.review);
+            const bothApproved = lesson.review.englishApproved && translationsApproved
+              && ownLanguages.every(([, approved]) => approved);
             return (
               <article className="card" key={lesson.id}>
                 <span className="tag">{t(reviewSummary(lesson.review))}</span>
@@ -245,6 +266,19 @@ export default function LessonReview({ organisationId, endpoint, intro = INTRO }
                         </button>
                         );
                       })}
+                      {ownLanguages.map(([code, approved]) => (
+                        <button
+                          key={code}
+                          className="btn btn-primary"
+                          type="button"
+                          disabled={busy || approved}
+                          onClick={() => approveLanguage(lesson, code)}
+                        >
+                          {approved
+                            ? `${lessonLanguageName(code)} approved`
+                            : `Approve ${lessonLanguageName(code)}`}
+                        </button>
+                      ))}
                       <button
                         className="btn btn-secondary"
                         type="button"

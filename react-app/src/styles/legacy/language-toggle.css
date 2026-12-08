@@ -31,3 +31,23 @@
         padding-inline: 0.75rem;
     }
 }
+
+.language-select {
+    appearance: none;
+    padding: 0 1.1rem 0 0;
+    color: inherit;
+    background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%234B24C5' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right center / 0.6rem;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    max-width: 9.5rem;
+}
+
+.language-select:focus-visible {
+    outline: none;
+}
+
+.language-toggle:focus-within {
+    border-color: var(--primary-purple);
+    box-shadow: var(--shadow-soft);
+}

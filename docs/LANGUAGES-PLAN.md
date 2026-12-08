@@ -75,18 +75,16 @@ This part already handles more languages, but only partly.
 | Language   | App code | Sunbird code | In lessons today? |
 |------------|----------|--------------|-------------------|
 | Swahili    | `sw`     | `swa`        | No                |
-| Runyankole | `nyn`    | `nyn`        | Yes               |
-| Rukiga     | `cgg`    | `cgg`        | No                |
+| Runyankole/Rukiga | `nyn` | `nyn`   | Yes               |
 | Lusoga     | `xog`    | `xog`        | Yes               |
 | Runyoro    | `nyo`    | `nyo`        | No                |
 
-Sunbird's translate docs list all five. Check each one with a real API call
+Sunbird's translate docs list all four. Check each one with a real API call
 before turning it on, because support can depend on the Sunbird model in
 use.
 
-Runyankole and Rukiga are close but separate. Keep two codes, and show them
-together as "Runyankole/Rukiga" only in the website language picker if
-we want one choice there.
+Runyankole and Rukiga are treated as one language, "Runyankole/Rukiga", with
+one code (`nyn`) and one phrase book.
 
 ## Rule: Luganda stays as it is
 
@@ -147,7 +145,7 @@ assumption, so each new language becomes a data change.
      instructor chose.
    - Update `LessonReview.jsx` and the admin review page to show one row per
      language.
-4. Add `sw`, `cgg` and `nyo` to `SUNBIRD_TARGET_LANGUAGES` and
+4. Add `sw` and `nyo` to `SUNBIRD_TARGET_LANGUAGES` and
    `LESSON_LANGUAGES`, and add the new codes to quiz migration 026's
    constraint.
 
@@ -167,7 +165,7 @@ Do one language at a time. Each needs the same steps:
 | Order | Language                | Why this position                                                  |
 |-------|-------------------------|--------------------------------------------------------------------|
 | 1     | Swahili                 | Official language, best machine translation quality, widest reach. |
-| 2     | Runyankole and Rukiga   | Large speaker base in the west and south-west. One reviewer can often cover both. |
+| 2     | Runyankole/Rukiga       | Large speaker base in the west and south-west. |
 | 3     | Lusoga                  | Lesson translation already wired up, so only the website is left.   |
 | 4     | Runyoro                 | Weakest machine translation of the four, so it needs the most review. |
 

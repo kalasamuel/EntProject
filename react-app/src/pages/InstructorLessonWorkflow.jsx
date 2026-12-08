@@ -57,6 +57,19 @@ function reviewState(lesson) {
   return "draft";
 }
 
+function openReadyDraftPreviews(lessons) {
+  return lessons
+    .filter((lesson) =>
+      lesson.content
+      && EDITABLE_STATUSES.has(lesson.status)
+      && (
+        (lesson.status === "processing_complete" && !lesson.review)
+        || ["draft", "changes"].includes(reviewState(lesson))
+      ),
+    )
+    .map((lesson) => lesson.id);
+}
+
 function moduleLabel(module, showOrganisation) {
   const label = `${module.courseTitle}: ${module.title}`;
   return showOrganisation && module.organisationName ? `${module.organisationName}, ${label}` : label;
@@ -95,6 +108,10 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
     const response = await fetch("/api/instructor/lessons", { credentials: "include" });
     const payload = await readResponse(response);
     setLessons(payload.lessons);
+    setExpandedLessons((current) => new Set([
+      ...current,
+      ...openReadyDraftPreviews(payload.lessons),
+    ]));
     setError("");
   }, []);
 
@@ -105,6 +122,10 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
       .then((payload) => {
         if (active) {
           setLessons(payload.lessons);
+          setExpandedLessons((current) => new Set([
+            ...current,
+            ...openReadyDraftPreviews(payload.lessons),
+          ]));
           setError("");
         }
       })
@@ -265,6 +286,14 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
     } finally {
       setSaving(false);
     }
+  }
+
+  async function translateSectionField(lesson, request) {
+    const result = await apiRequest(
+      `/api/instructor/lessons/${lesson.id}/translate-field`,
+      { method: "POST", body: request },
+    );
+    return result.translation;
   }
 
   async function assignToClass(lesson, classId) {
@@ -557,6 +586,7 @@ export default function InstructorLessonWorkflow({ classes = [], onAssigned = ()
                     saving={saving}
                     onCancel={() => setEditing(null)}
                     onSave={(changes) => saveEdits(lesson, changes)}
+                    onTranslateField={(request) => translateSectionField(lesson, request)}
                   />
                 )}
                 {lesson.status === "published" && needsTimedSections && (

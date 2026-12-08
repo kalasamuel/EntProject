@@ -1,26 +1,27 @@
 import { useLanguage } from "../context/LanguageContext.jsx";
+import { UI_LANGUAGES } from "../i18n/languages.js";
 
+// One language control: a select that lists every website language by its
+// own name, Luganda included.
 export default function LanguageToggle() {
-  const { language, toggleLanguage } = useLanguage();
-  const targetLanguage = language === "English" ? "Luganda" : "English";
-  const accessibleTarget =
-    language === "English" ? "Luganda" : "Lungereza";
+  const { language, setLanguage, t } = useLanguage();
 
   return (
-    <button
-      className="language-toggle"
-      type="button"
-      data-language-toggle
-      aria-label={
-        language === "English"
-          ? `Switch language to ${targetLanguage}`
-          : `Kyusa olulimi okudda ku ${accessibleTarget}`
-      }
-      aria-pressed={language === "Luganda"}
-      onClick={toggleLanguage}
-    >
+    <label className="language-toggle" data-language-toggle>
       <i className="fas fa-language" aria-hidden="true" />
-      <span data-language-label>{targetLanguage}</span>
-    </button>
+      <select
+        className="language-select"
+        data-language-select
+        aria-label={t("Language")}
+        value={language}
+        onChange={(event) => setLanguage(event.target.value)}
+      >
+        {UI_LANGUAGES.map((option) => (
+          <option key={option.code} value={option.name} lang={option.htmlLang}>
+            {option.nativeName}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

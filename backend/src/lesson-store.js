@@ -1,3 +1,4 @@
+import { languagesNeedingOwnApproval } from "./languages.js";
 
 // Scalar subqueries come back as JSON text on SQLite and as objects on PostgreSQL.
 function parseJson(value) {
@@ -7,7 +8,13 @@ function parseJson(value) {
 function mapLesson(row) {
   if (!row) return null;
   const inputMetadata = parseJson(row.input_metadata_json) || {};
-  return {
+  const content = parseJson(row.content_json);
+  const generationContent = parseJson(row.generation_content_json);
+  const translationCheckpoints = generationContent && typeof generationContent === "object"
+    ? generationContent._translationCheckpoints || {}
+    : {};
+  if (content && typeof content === "object") delete content._translationCheckpoints;
+  const lesson = {
     id: row.id,
     title: row.title,
     description: row.description,
@@ -32,13 +39,18 @@ function mapLesson(row) {
       englishApproved: Boolean(row.latest_english_approved_at),
       translationsApproved: Boolean(row.latest_luganda_approved_at),
       lugandaApproved: Boolean(row.latest_luganda_approved_at),
+      // Languages approved one by one (not Luganda), keyed by code.
+      languageApprovals: Object.fromEntries(languagesNeedingOwnApproval(content).map((language) => [
+        language,
+        (parseJson(row.latest_language_approvals) || []).includes(language),
+      ])),
       changesRequested: ["changes_requested", "rejected"].includes(row.latest_editorial_status)
         ? row.latest_review_comment || ""
         : null,
     } : null,
     video_path: row.video_path,
     status: row.status,
-    content: parseJson(row.content_json),
+    content,
     transcript: parseJson(row.transcript_json),
     subtitles: parseJson(row.subtitles_json),
     target_languages: Array.isArray(inputMetadata.targetLanguages)
@@ -51,6 +63,10 @@ function mapLesson(row) {
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
+  Object.defineProperty(lesson, "translationCheckpoints", {
+    value: translationCheckpoints,
+  });
+  return lesson;
 }
 
 // The newest version's review state, joined as lv on l.
@@ -63,6 +79,10 @@ const LATEST_VERSION_COLUMNS = `
   lv.status AS latest_status, lv.editorial_status AS latest_editorial_status,
   lv.english_approved_at AS latest_english_approved_at,
   lv.luganda_approved_at AS latest_luganda_approved_at,
+  (
+    SELECT json_agg(lla.language) FROM lesson_language_approvals lla
+    WHERE lla.lesson_version_id=lv.id
+  ) AS latest_language_approvals,
   (
     SELECT cr.comments FROM content_reviews cr
     WHERE cr.lesson_version_id=lv.id AND cr.decision IN ('changes_requested','rejected')
@@ -212,6 +232,18 @@ export function createLessonStore(pool) {
             AND ($2::boolean=false OR pj.lesson_version_id=l.published_lesson_version_id)
           ORDER BY gv.created_at DESC LIMIT 1
         )`;
+      // An edited version is saved without a new processing job, so for
+      // learners the transcript and subtitles come from the published
+      // version's job when it has one, otherwise from the newest job.
+      const media = (column) => `(
+          SELECT gv.${column}
+          FROM generation_versions gv
+          JOIN processing_jobs pj ON pj.id = gv.job_id
+          WHERE pj.lesson_id = l.id
+          ORDER BY CASE WHEN $2::boolean=true AND pj.lesson_version_id=l.published_lesson_version_id THEN 0 ELSE 1 END,
+                   gv.created_at DESC
+          LIMIT 1
+        )`;
       const result = await pool.query(`
         SELECT l.*,
                COALESCE(
@@ -226,12 +258,13 @@ export function createLessonStore(pool) {
                  ),
                  ${generation("content_json")}
                ) AS content_json,
+               ${generation("content_json")} AS generation_content_json,
                ${LATEST_VERSION_COLUMNS},
                ${TARGET_LANGUAGE_COLUMN},
                (SELECT c.title FROM courses c WHERE c.id=l.course_id) AS course_title,
                (SELECT m.title FROM modules m WHERE m.id=l.module_id) AS module_title,
-               ${generation("transcript_json")} AS transcript_json,
-               ${generation("subtitles_json")} AS subtitles_json,
+               ${media("transcript_json")} AS transcript_json,
+               ${media("subtitles_json")} AS subtitles_json,
                (
                  SELECT original_path FROM lesson_media
                  WHERE lesson_id = l.id AND media_type = 'video' ORDER BY created_at ASC LIMIT 1
@@ -379,6 +412,33 @@ export function createLessonStore(pool) {
       if (!result.rows.length) {
         throw new Error("The lesson processing job could not be found for lesson checkpointing.");
       }
+    },
+    async saveTranslationCheckpoint(id, language, index, source, translated) {
+      const result = await pool.query(`
+        SELECT gv.id, gv.content_json
+        FROM generation_versions gv
+        JOIN processing_jobs pj ON pj.id = gv.job_id
+        WHERE pj.lesson_id = $1
+        ORDER BY gv.created_at DESC
+        LIMIT 1
+      `, [id]);
+      if (!result.rows.length) {
+        throw new Error("The lesson processing job could not be found for translation checkpointing.");
+      }
+
+      const content = parseJson(result.rows[0].content_json) || {};
+      const checkpoints = content._translationCheckpoints || {};
+      const languageCheckpoints = Array.isArray(checkpoints[language])
+        ? checkpoints[language]
+        : [];
+      languageCheckpoints[index] = { source, translated };
+      checkpoints[language] = languageCheckpoints;
+      content._translationCheckpoints = checkpoints;
+
+      await pool.query(
+        "UPDATE generation_versions SET content_json=$2::jsonb WHERE id=$1",
+        [result.rows[0].id, JSON.stringify(content)],
+      );
     },
     async completeLesson(id, content, transcript, subtitles, translationProvider = "gemini") {
       const client = await pool.connect();

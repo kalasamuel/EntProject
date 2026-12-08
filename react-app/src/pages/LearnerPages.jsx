@@ -6,7 +6,8 @@ import { LocalizedContent } from "../context/LanguageContext.jsx";
 import learnerStyles from "../styles/legacy/pages/learner.css?inline";
 import { apiRequest, formatDate } from "../lib/api.js";
 import { SKILL_STATUS_LABELS, evidenceLabel } from "../lib/skills.js";
-import { lessonLanguageName } from "../lib/lesson-languages.js";
+import { LESSON_LANGUAGES, lessonLanguageName } from "../lib/lesson-languages.js";
+import { UI_LANGUAGES, uiLanguageByCode } from "../i18n/languages.js";
 import {
   getOfflineLesson,
   ensureOfflineOwner,
@@ -17,7 +18,7 @@ import {
 
 function LearnerLayout({ currentPath, children }) {
   return (
-    <LocalizedContent>
+    <LocalizedContent page={currentPath}>
       <>
         <style>{learnerStyles}</style>
         <PageFontLoader includeCaveat />
@@ -293,8 +294,9 @@ export function MyLearningPage({ currentPath }) {
           />
           <select className="select-control" defaultValue="all">
             <option value="all">All languages</option>
-            <option value="english">English</option>
-            <option value="luganda">Luganda</option>
+            {LESSON_LANGUAGES.map((option) => (
+              <option key={option.code} value={option.name.toLowerCase()}>{option.name}</option>
+            ))}
           </select>
         </div>
 
@@ -407,7 +409,7 @@ function DemoLessonPage({ currentPath }) {
             <h1>Introduction to Computers</h1>
             <div className="cluster">
               <span className="tag">English</span>
-              <span className="tag">Luganda translation pending approval</span>
+              <span className="tag">{`${lessonLanguageName("lg")} translation pending approval`}</span>
             </div>
 
             <h2>Today’s objective</h2>
@@ -507,6 +509,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [offlineMessage, setOfflineMessage] = useState("");
+  const [offlineCopyOutdated, setOfflineCopyOutdated] = useState(false);
   const [completionMessage, setCompletionMessage] = useState("");
   const [offlineVideoUrl, setOfflineVideoUrl] = useState("");
   const [offlineSubtitleUrl, setOfflineSubtitleUrl] = useState("");
@@ -551,6 +554,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
     setLanguage("en");
     setQuizAnswers({});
     setQuizResult(null);
+    setOfflineCopyOutdated(false);
     fetch(`/api/learner/lessons/${encodeURIComponent(lessonId)}`, { credentials: "include" })
       .then(async (response) => {
         const payload = await response.json();
@@ -562,6 +566,15 @@ function PublishedLessonPage({ currentPath, lessonId }) {
           throw new Error("This lesson does not have complete English and selected-language content.");
         }
         if (active) setLesson(payload.lesson);
+        // A copy saved for offline study keeps the version it was saved with,
+        // so tell the learner when the published lesson has changed since.
+        getOfflineLesson(lessonId)
+          .then((saved) => {
+            if (active && saved && String(saved.contentVersion) !== String(payload.lesson.contentVersion || "0")) {
+              setOfflineCopyOutdated(true);
+            }
+          })
+          .catch(() => {});
       })
       .catch((requestError) => {
         getOfflineLesson(lessonId)
@@ -734,6 +747,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
         );
         videoNote = ` Video was not saved because this device is low on storage.`;
       }
+      setOfflineCopyOutdated(false);
       setOfflineMessage(`Lesson package saved for offline study.${videoNote}`);
     } catch (downloadError) {
       setOfflineMessage(downloadError.message || "Lesson package could not be saved for offline use.");
@@ -959,6 +973,14 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                   </button>
                 )}
               </form>
+              {offlineCopyOutdated && (
+                <div className="alert" role="status">
+                  <p>This lesson has been updated since you saved it for offline study.</p>
+                  <button className="btn btn-secondary" type="button" onClick={downloadForOffline}>
+                    Update offline copy
+                  </button>
+                </div>
+              )}
               {offlineMessage && <p role="status">{offlineMessage}</p>}
               {completionMessage && <p role="status">{completionMessage}</p>}
               <div className="lesson-actions">
@@ -1531,7 +1553,7 @@ export function ProfilePage({ currentPath }) {
         },
         body: JSON.stringify({
           name: form.get("name"),
-          locale: form.get("locale") === "Luganda" ? "lg" : "en",
+          locale: uiLanguageByCode(form.get("locale"))?.code ?? "en",
           learningPreferences: {
             audioExplanations: form.get("audioExplanations") === "on",
             reminders: form.get("reminders") === "on",
@@ -1586,9 +1608,10 @@ export function ProfilePage({ currentPath }) {
                 <label className="form-label" htmlFor="profile-language">
                   Preferred language
                 </label>
-                <select className="select-control" id="profile-language" name="locale" defaultValue={profile?.locale === "lg" ? "Luganda" : "English"}>
-                  <option>English</option>
-                  <option>Luganda</option>
+                <select className="select-control" id="profile-language" name="locale" defaultValue={uiLanguageByCode(profile?.locale)?.code ?? "en"}>
+                  {UI_LANGUAGES.map((option) => (
+                    <option key={option.code} value={option.code}>{option.name}</option>
+                  ))}
                 </select>
               </div>
               <button className="btn btn-primary" type="submit">

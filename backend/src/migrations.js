@@ -39,10 +39,21 @@ export async function runMigrations(pool) {
       continue;
     }
 
+    // A SQLite migration that rebuilds a table other tables reference marks
+    // itself with "-- migrate: foreign_keys off". Foreign keys can only be
+    // switched outside a transaction, and are checked before the commit.
+    const foreignKeysOff = sqlite && /^-- migrate: foreign_keys off$/m.test(sql);
     const client = await pool.connect();
     try {
+      if (foreignKeysOff) await client.query("PRAGMA foreign_keys = OFF");
       await client.query("BEGIN");
       await client.query(sql);
+      if (foreignKeysOff) {
+        const problems = await client.query("PRAGMA foreign_key_check");
+        if (problems.rows.length) {
+          throw new Error(`Foreign key check failed on table ${problems.rows[0].table}.`);
+        }
+      }
       await client.query(
         "INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)",
         [name, checksum],
@@ -54,6 +65,7 @@ export async function runMigrations(pool) {
       await client.query("ROLLBACK");
       throw new Error(`Migration failed: ${name}: ${error.message}`, { cause: error });
     } finally {
+      if (foreignKeysOff) await client.query("PRAGMA foreign_keys = ON");
       client.release();
     }
   }

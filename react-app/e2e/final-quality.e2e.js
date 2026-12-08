@@ -22,14 +22,14 @@ test("all source pages expose working English and Luganda language controls", as
 
   for (const route of sourcePages) {
     await page.goto(route, { waitUntil: "domcontentloaded" });
-    const languageToggle = page.locator("[data-language-toggle]");
-    await expect(languageToggle, route).toBeVisible();
+    const languageSelect = page.locator("[data-language-select]");
+    await expect(languageSelect, route).toBeVisible();
     await expect(page.locator("html"), route).toHaveAttribute("lang", "en");
-    await expect(languageToggle, route).toHaveAttribute("aria-pressed", "false");
+    await expect(languageSelect, route).toHaveValue("English");
 
-    await languageToggle.click();
+    await languageSelect.selectOption("Luganda");
     await expect(page.locator("html"), route).toHaveAttribute("lang", "lg");
-    await expect(languageToggle, route).toHaveAttribute("aria-pressed", "true");
+    await expect(languageSelect, route).toHaveValue("Luganda");
     await expect(page.evaluate(() => localStorage.getItem("edtech-language"))).resolves.toBe(
       "Luganda",
     );

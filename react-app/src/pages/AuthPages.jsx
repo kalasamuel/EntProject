@@ -6,6 +6,7 @@ import { LocalizedContent } from "../context/LanguageContext.jsx";
 import authStyles from "../styles/legacy/pages/auth.css?inline";
 import { apiRequest, dashboardFor } from "../lib/api.js";
 import { PAYMENT_NOTE, isPaidPlan } from "../lib/subscription.js";
+import { UI_LANGUAGES } from "../i18n/languages.js";
 import {
   clearOfflineData,
   getOfflineOwnerId,
@@ -14,8 +15,9 @@ import {
 } from "../offline.js";
 
 function AuthLayout({ backTo = "/", backLabel = "Back to home", children }) {
+  const { pathname } = useLocation();
   return (
-    <LocalizedContent>
+    <LocalizedContent page={pathname}>
       <>
         <style>{authStyles}</style>
         <PageFontLoader includeCaveat />
@@ -292,8 +294,9 @@ function JoinPage() {
                   Preferred language
                 </label>
                 <select className="select-control" id="learner-language">
-                  <option>English</option>
-                  <option>Luganda</option>
+                  {UI_LANGUAGES.map((option) => (
+                    <option key={option.code} value={option.code}>{option.name}</option>
+                  ))}
                 </select>
               </div>
               <button className="btn btn-primary" type="submit">

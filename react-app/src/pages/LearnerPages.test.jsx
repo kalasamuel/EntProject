@@ -5,6 +5,12 @@ import "@testing-library/jest-dom/vitest";
 import { LanguageProvider } from "../context/LanguageContext.jsx";
 import { LessonPage, MyLearningPage } from "./LearnerPages.jsx";
 
+const offline = vi.hoisted(() => ({ saved: null }));
+vi.mock("../offline.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getOfflineLesson: async () => offline.saved,
+}));
+
 function jsonResponse(payload, status = 200) {
   return {
     ok: status >= 200 && status < 300,
@@ -15,6 +21,7 @@ function jsonResponse(payload, status = 200) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  offline.saved = null;
 });
 
 describe("learner published lessons", () => {
@@ -192,5 +199,74 @@ describe("learner published lessons", () => {
     expect(sectionButton).toBeEnabled();
     fireEvent.click(sectionButton);
     expect(sectionButton).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("tells the learner when their offline copy is older than the published lesson", async () => {
+    const language = (prefix) => ({
+      title: `${prefix}Strong passwords`,
+      objectives: [`${prefix}Create a strong password.`],
+      sections: [{ heading: `${prefix}Why passwords matter`, content: `${prefix}A password protects your account.` }],
+      keyPoints: [`${prefix}Use a different password for each account.`],
+      quiz: [{ question: `${prefix}Which is stronger?`, options: ["1234", "blue mango river drum"] }],
+    });
+    offline.saved = { id: "lesson-4", contentVersion: "1", lesson: { id: "lesson-4" } };
+    vi.stubGlobal("fetch", vi.fn(async (path) => (path === "/api/learner/lessons/lesson-4"
+      ? jsonResponse({
+        lesson: {
+          id: "lesson-4",
+          title: "Strong passwords",
+          videoUrl: null,
+          contentVersion: "3",
+          content: { en: language(""), lg: language("lg:") },
+          quiz: { bestScore: null, attemptCount: 0 },
+        },
+      })
+      : jsonResponse({ error: "Not found" }, 404))));
+
+    render(
+      <LanguageProvider>
+        <MemoryRouter initialEntries={["/pages/learner/lesson.html?id=lesson-4"]}>
+          <LessonPage currentPath="/pages/learner/lesson.html" />
+        </MemoryRouter>
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText(/updated since you saved it for offline study/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update offline copy" })).toBeInTheDocument();
+  });
+
+  it("says nothing when the offline copy is current", async () => {
+    const language = (prefix) => ({
+      title: `${prefix}Strong passwords`,
+      objectives: [`${prefix}Create a strong password.`],
+      sections: [{ heading: `${prefix}Why passwords matter`, content: `${prefix}A password protects your account.` }],
+      keyPoints: [`${prefix}Use a different password for each account.`],
+      quiz: [{ question: `${prefix}Which is stronger?`, options: ["1234", "blue mango river drum"] }],
+    });
+    offline.saved = { id: "lesson-5", contentVersion: "2", lesson: { id: "lesson-5" } };
+    vi.stubGlobal("fetch", vi.fn(async (path) => (path === "/api/learner/lessons/lesson-5"
+      ? jsonResponse({
+        lesson: {
+          id: "lesson-5",
+          title: "Strong passwords",
+          videoUrl: null,
+          contentVersion: "2",
+          content: { en: language(""), lg: language("lg:") },
+          quiz: { bestScore: null, attemptCount: 0 },
+        },
+      })
+      : jsonResponse({ error: "Not found" }, 404))));
+
+    render(
+      <LanguageProvider>
+        <MemoryRouter initialEntries={["/pages/learner/lesson.html?id=lesson-5"]}>
+          <LessonPage currentPath="/pages/learner/lesson.html" />
+        </MemoryRouter>
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Strong passwords", level: 1 })).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("button", { name: "Update offline copy" })).not.toBeInTheDocument();
   });
 });

@@ -5,12 +5,13 @@ import PageFontLoader from "../components/PageFontLoader.jsx";
 import { AdminHeader } from "../components/SiteHeaders.jsx";
 import { LocalizedContent, useLanguage } from "../context/LanguageContext.jsx";
 import { ROLE_LABELS, apiRequest, formatDate, useApi } from "../lib/api.js";
+import { lessonLanguageName } from "../lib/lesson-languages.js";
 import { isPaidPlan, subscriptionStatusLabel } from "../lib/subscription.js";
 import adminStyles from "../styles/legacy/pages/admin.css?inline";
 
 function AdminLayout({ currentPath, children }) {
   return (
-    <LocalizedContent>
+    <LocalizedContent page={currentPath}>
       <>
         <style>{adminStyles}</style>
         <PageFontLoader includeCaveat />
@@ -502,10 +503,10 @@ function NewCourseForm({ onCreated }) {
   );
 }
 
-function LessonText({ language, content }) {
+function LessonText({ language, content, code }) {
   if (!content) return <p>{`No ${language} version yet.`}</p>;
   return (
-    <div lang={language === "Luganda" ? "lg" : "en"} data-preserve-language>
+    <div lang={code || (language === "Luganda" ? "lg" : "en")} data-preserve-language>
       <h3>{`${language}: ${content.title || ""}`}</h3>
       {content.sections?.map((section, index) => (
         <div key={index}>
@@ -731,6 +732,11 @@ export function LessonEditorPage({ currentPath }) {
                     <div className="two-column">
                       <LessonText language="English" content={waiting.content?.en} />
                       <LessonText language="Luganda" content={waiting.content?.lg} />
+                      {Object.keys(waiting.content || {})
+                        .filter((code) => !["en", "lg"].includes(code))
+                        .map((code) => (
+                          <LessonText key={code} code={code} language={lessonLanguageName(code)} content={waiting.content[code]} />
+                        ))}
                     </div>
                   ) : published ? (
                     <p>
@@ -761,6 +767,12 @@ export function LessonEditorPage({ currentPath }) {
                     <span>Luganda approved</span>
                     <strong>{formatDate(status?.luganda_approved_at) || "Not yet"}</strong>
                   </div>
+                  {Object.entries(waiting?.review?.languageApprovals || {}).map(([code, approved]) => (
+                    <div className="status-item" key={code}>
+                      <span>{`${lessonLanguageName(code)} approved`}</span>
+                      <strong>{approved ? "Yes" : "Not yet"}</strong>
+                    </div>
+                  ))}
                   <div className="status-item">
                     <span>Content version</span>
                     <strong>{status?.version ? `v${status.version}` : "None yet"}</strong>
@@ -772,7 +784,7 @@ export function LessonEditorPage({ currentPath }) {
                 </div>
               ) : (
                 <p>
-                  {`${plural(lessons.length, "lesson")} in ${plural(modules.length, "module")}. A new lesson starts as a draft and is published from the review page once English and Luganda are approved.`}
+                  {`${plural(lessons.length, "lesson")} in ${plural(modules.length, "module")}. A new lesson starts as a draft and is published from the review page once English and every translation are approved.`}
                 </p>
               )}
             </aside>
@@ -793,7 +805,7 @@ export function TranslationsPage({ currentPath }) {
             <h1>
               Translation <span className="text-purple">Management</span>
             </h1>
-            <p>Review platform course lessons in English and Luganda before learners can open them.</p>
+            <p>Review platform course lessons in English and in every language they are translated into before learners can open them.</p>
           </div>
         </div>
         <LessonReview

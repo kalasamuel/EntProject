@@ -92,6 +92,28 @@ describe("admin content pages use real courses and lessons", () => {
     expect(JSON.parse(patch[1].body)).toEqual({ title: "Strong PINs", description: "Make a PIN nobody can guess.", objective: "Create a strong PIN" });
   });
 
+  it("lesson editor shows each new lesson language and its approval", async () => {
+    const swahiliQueue = {
+      ...queue,
+      waiting: [{
+        ...queue.waiting[0],
+        content: { ...queue.waiting[0].content, sw: { title: "Nenosiri imara", sections: [] } },
+        review: { languageApprovals: { sw: false } },
+      }],
+    };
+    serve({
+      "GET /api/v1/courses/c4/content": content,
+      "GET /api/v1/lessons": lessons,
+      "GET /api/v1/platform/lessons/review": swahiliQueue,
+    });
+    renderPage(<LessonEditorPage currentPath="/pages/admin/lesson-editor.html" />, "/pages/admin/lesson-editor.html?course=c4&lesson=l1");
+    const heading = await screen.findByRole("heading", { name: "Swahili: Nenosiri imara" });
+    expect(heading.closest("[lang]")).toHaveAttribute("lang", "sw");
+    const row = screen.getByText("Swahili approved").closest(".status-item");
+    expect(within(row).getByText("Not yet")).toBeInTheDocument();
+    expect(screen.getByText("Luganda approved")).toBeInTheDocument();
+  });
+
   it("a published lesson links to the learner view", async () => {
     serve({
       "GET /api/v1/courses/c4/content": content,

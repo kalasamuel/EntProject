@@ -1,3 +1,4 @@
+import { languagesNeedingOwnApproval } from "./languages.js";
 
 // Scalar subqueries come back as JSON text on SQLite and as objects on PostgreSQL.
 function parseJson(value) {
@@ -38,6 +39,11 @@ function mapLesson(row) {
       englishApproved: Boolean(row.latest_english_approved_at),
       translationsApproved: Boolean(row.latest_luganda_approved_at),
       lugandaApproved: Boolean(row.latest_luganda_approved_at),
+      // Languages approved one by one (not Luganda), keyed by code.
+      languageApprovals: Object.fromEntries(languagesNeedingOwnApproval(content).map((language) => [
+        language,
+        (parseJson(row.latest_language_approvals) || []).includes(language),
+      ])),
       changesRequested: ["changes_requested", "rejected"].includes(row.latest_editorial_status)
         ? row.latest_review_comment || ""
         : null,
@@ -73,6 +79,10 @@ const LATEST_VERSION_COLUMNS = `
   lv.status AS latest_status, lv.editorial_status AS latest_editorial_status,
   lv.english_approved_at AS latest_english_approved_at,
   lv.luganda_approved_at AS latest_luganda_approved_at,
+  (
+    SELECT json_agg(lla.language) FROM lesson_language_approvals lla
+    WHERE lla.lesson_version_id=lv.id
+  ) AS latest_language_approvals,
   (
     SELECT cr.comments FROM content_reviews cr
     WHERE cr.lesson_version_id=lv.id AND cr.decision IN ('changes_requested','rejected')

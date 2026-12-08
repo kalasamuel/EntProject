@@ -4,9 +4,11 @@ export const SUNBIRD_TARGET_LANGUAGES = Object.freeze({
   lg: { name: "Luganda", sunbirdCode: "lug" },
   ach: { name: "Acholi", sunbirdCode: "ach" },
   teo: { name: "Ateso", sunbirdCode: "teo" },
-  nyn: { name: "Runyankole", sunbirdCode: "nyn" },
+  nyn: { name: "Runyankole/Rukiga", sunbirdCode: "nyn" },
   xog: { name: "Lusoga", sunbirdCode: "xog" },
   lgg: { name: "Lugbara", sunbirdCode: "lgg" },
+  sw: { name: "Swahili", sunbirdCode: "swa" },
+  nyo: { name: "Runyoro", sunbirdCode: "nyo" },
 });
 
 const TRANSLATE_URL = "https://api.sunbird.ai/tasks/translate";

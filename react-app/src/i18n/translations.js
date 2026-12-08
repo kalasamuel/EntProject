@@ -55,7 +55,10 @@ function translatePageText(value, page) {
   const caseInsensitive = Object.keys(messages).find(
     (english) => english.toLowerCase() === value.trim().toLowerCase(),
   );
-  return caseInsensitive ? messages[caseInsensitive] : value;
+  if (caseInsensitive) return messages[caseInsensitive];
+  // Text built with numbers (scores, counts, weeks) never matches a whole
+  // entry, so translate its known phrases instead of leaving it in English.
+  return /\d/.test(value) ? translateText(value) : value;
 }
 
 function isPreserved(element, insideCourseCard) {

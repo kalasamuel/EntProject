@@ -6,7 +6,8 @@ import { LocalizedContent } from "../context/LanguageContext.jsx";
 import learnerStyles from "../styles/legacy/pages/learner.css?inline";
 import { apiRequest, formatDate } from "../lib/api.js";
 import { SKILL_STATUS_LABELS, evidenceLabel } from "../lib/skills.js";
-import { lessonLanguageName } from "../lib/lesson-languages.js";
+import { LESSON_LANGUAGES, lessonLanguageName } from "../lib/lesson-languages.js";
+import { UI_LANGUAGES, uiLanguageByCode } from "../i18n/languages.js";
 import {
   getOfflineLesson,
   ensureOfflineOwner,
@@ -293,8 +294,9 @@ export function MyLearningPage({ currentPath }) {
           />
           <select className="select-control" defaultValue="all">
             <option value="all">All languages</option>
-            <option value="english">English</option>
-            <option value="luganda">Luganda</option>
+            {LESSON_LANGUAGES.map((option) => (
+              <option key={option.code} value={option.name.toLowerCase()}>{option.name}</option>
+            ))}
           </select>
         </div>
 
@@ -407,7 +409,7 @@ function DemoLessonPage({ currentPath }) {
             <h1>Introduction to Computers</h1>
             <div className="cluster">
               <span className="tag">English</span>
-              <span className="tag">Luganda translation pending approval</span>
+              <span className="tag">{`${lessonLanguageName("lg")} translation pending approval`}</span>
             </div>
 
             <h2>Today’s objective</h2>
@@ -1531,7 +1533,7 @@ export function ProfilePage({ currentPath }) {
         },
         body: JSON.stringify({
           name: form.get("name"),
-          locale: form.get("locale") === "Luganda" ? "lg" : "en",
+          locale: uiLanguageByCode(form.get("locale"))?.code ?? "en",
           learningPreferences: {
             audioExplanations: form.get("audioExplanations") === "on",
             reminders: form.get("reminders") === "on",
@@ -1586,9 +1588,10 @@ export function ProfilePage({ currentPath }) {
                 <label className="form-label" htmlFor="profile-language">
                   Preferred language
                 </label>
-                <select className="select-control" id="profile-language" name="locale" defaultValue={profile?.locale === "lg" ? "Luganda" : "English"}>
-                  <option>English</option>
-                  <option>Luganda</option>
+                <select className="select-control" id="profile-language" name="locale" defaultValue={uiLanguageByCode(profile?.locale)?.code ?? "en"}>
+                  {UI_LANGUAGES.map((option) => (
+                    <option key={option.code} value={option.code}>{option.name}</option>
+                  ))}
                 </select>
               </div>
               <button className="btn btn-primary" type="submit">

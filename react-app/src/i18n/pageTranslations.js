@@ -3,7 +3,7 @@ import { phraseBook } from "./phraseBook.js";
 // Each route gets its own editable dictionary. Add full-message wording to the
 // route object when a phrase needs a different meaning in that page's context.
 
-const routes = [
+export const translationRoutes = [
   "/", "/index.html",
   "/pages/public/courses.html", "/pages/public/course-detail.html",
   "/pages/public/organisations.html", "/pages/public/about.html",
@@ -25,9 +25,16 @@ const routes = [
   "/pages/admin/translations.html", "/pages/admin/certificates.html",
 ];
 
+// Luganda page dictionaries.
 export const pageTranslations = Object.fromEntries(
-  routes.map((route) => [route, { ...phraseBook }]),
+  translationRoutes.map((route) => [route, { ...phraseBook }]),
 );
+
+// Other languages: every route gets the language's whole phrase book. The
+// home page extras live in the same phrase book file.
+export function buildPageTranslations(book) {
+  return Object.fromEntries(translationRoutes.map((route) => [route, book]));
+}
 
 Object.assign(pageTranslations["/"], {
     "Learn practical digital skills through short, engaging lessons in Luganda and English. Build confidence with technology, wherever you are.":

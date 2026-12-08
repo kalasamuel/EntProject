@@ -9,6 +9,7 @@ import { apiRequest, formatDate, useApi } from "../lib/api.js";
 import { PlanChoices } from "./AuthPages.jsx";
 import { PAYMENT_NOTE, subscriptionStatusLabel } from "../lib/subscription.js";
 import LessonReview from "../components/LessonReview.jsx";
+import { UI_LANGUAGES, organisationLanguageValue } from "../i18n/languages.js";
 
 function OrganisationLayout({ currentPath, children }) {
   return (
@@ -978,7 +979,9 @@ export function SettingsPage({ currentPath }) {
               <div className="form-field">
                 <label className="form-label" htmlFor="default-language">Default language</label>
                 <select className="select-control" id="default-language" name="defaultLanguage" defaultValue={settings.defaultLanguage || "english-luganda"}>
-                  <option value="english-luganda">English and Luganda</option>
+                  {UI_LANGUAGES.filter((option) => option.code !== "en").map((option) => (
+                    <option key={option.code} value={organisationLanguageValue(option)}>{`English and ${option.name}`}</option>
+                  ))}
                   <option value="english">English</option>
                 </select>
               </div>

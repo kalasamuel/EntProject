@@ -136,8 +136,12 @@ export function createLessonPipeline({
           await db.setStatus(lessonId, currentStage);
           englishSegments = await transcriber.transcribe(
             videoPath,
-            ({ percent, seconds, duration }) => {
+            ({ percent, seconds, duration, message }) => {
               const progress = Math.max(0, Math.min(99, Math.round(percent)));
+              if (typeof message === "string" && message) {
+                db.setProgress(lessonId, progress, message);
+                return;
+              }
               const elapsed = Math.floor(seconds);
               const total = Math.floor(duration);
               const formatTime = (value) =>

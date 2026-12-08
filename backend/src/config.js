@@ -20,6 +20,19 @@ function nonNegativeInteger(value, name) {
   return parsed;
 }
 
+// Local Whisper needs Python and a few GB of memory, so on a hosted server
+// with a Gemini key we send the video to Gemini instead.
+function transcriptionProvider(env, nodeEnv) {
+  const chosen = (env.TRANSCRIPTION_PROVIDER || "").trim().toLowerCase();
+  if (chosen) {
+    if (chosen !== "whisper" && chosen !== "gemini") {
+      throw new Error("TRANSCRIPTION_PROVIDER must be whisper or gemini.");
+    }
+    return chosen;
+  }
+  return nodeEnv === "production" && env.GEMINI_API_KEY ? "gemini" : "whisper";
+}
+
 export function loadConfig(env = process.env) {
   const dataDir = path.resolve(backendRoot, env.DATA_DIR || "data");
   const nodeEnv = env.NODE_ENV || "development";
@@ -57,6 +70,8 @@ export function loadConfig(env = process.env) {
     googleTranslateApiKey: env.GOOGLE_TRANSLATE_API_KEY || "",
     sunbirdApiKey: env.SUNBIRD_AI_TRANSLATION || env.SUNBIRD_API_KEY || "",
     billingMode: env.BILLING_MODE === "none" ? "none" : "manual",
+    transcriptionProvider: transcriptionProvider(env, nodeEnv),
+    geminiTranscriptionModel: env.GEMINI_TRANSCRIPTION_MODEL || "",
     pythonBin: env.PYTHON_BIN || "python",
     whisperModel: env.WHISPER_MODEL || "small.en",
     whisperDevice: env.WHISPER_DEVICE || "cpu",

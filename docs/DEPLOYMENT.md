@@ -89,6 +89,11 @@ Brevo's HTTP API (`EMAIL_DELIVERY_MODE=brevo`).
    `DATABASE_URL`, `BREVO_API_KEY`, `EMAIL_FROM` (the Brevo sender),
    `DEMO_PASSWORD` and, for lesson generation, `GEMINI_API_KEY`.
 
+Render's free plan cannot run Whisper, so the blueprint sets
+`TRANSCRIPTION_PROVIDER=gemini`. Uploaded videos are sent to Gemini for the
+transcript, using the same `GEMINI_API_KEY`, and deleted from Gemini once the
+transcript is back. On a laptop the default is still local Whisper.
+
 Each start runs the migrations, adds the course content and, when
 `DEMO_PASSWORD` is set, the demo accounts. Create the first platform admin
 with the generated `PLATFORM_BOOTSTRAP_TOKEN` from the service's Environment

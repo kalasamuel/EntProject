@@ -12,6 +12,7 @@ import { createGoogleTranslateProvider } from "./providers/google-translate.js";
 import { createSunbirdTranslateProvider } from "./providers/sunbird-translate.js";
 import { createTranslationRouter } from "./providers/translation-router.js";
 import { createTranscriber } from "./providers/transcriber.js";
+import { createGeminiTranscriber } from "./providers/gemini-transcriber.js";
 import { createAuth } from "./auth.js";
 import { createEmailDelivery } from "./email.js";
 import { createNotificationService } from "./notifications.js";
@@ -49,7 +50,9 @@ export async function createBackend(config, {
   });
   const pipeline = createLessonPipeline({
     db,
-    transcriber: providers.transcriber || createTranscriber(config),
+    transcriber: providers.transcriber || (config.transcriptionProvider === "gemini"
+      ? createGeminiTranscriber(config)
+      : createTranscriber(config)),
     generator: providers.generator || createGeminiProvider(config),
     translator,
     mediaStorage,

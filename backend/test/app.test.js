@@ -44,16 +44,16 @@ testOnBackends("protects instructor endpoints and queues valid uploads without e
   assert.equal((await db.getLesson(result.lesson.id)).title, "Digital safety");
 });
 
-testOnBackends("blocks production lesson-media processing until safeguarding approval is enabled", async (_t, { pool, startBackend }) => {
+testOnBackends("accepts lesson media uploads in production", async (_t, { pool, startBackend }) => {
   const queued = [];
   const config = testConfig({
     nodeEnv: "production",
-    childMediaProcessingEnabled: false,
+    mediaStorageProvider: "local",
+    allowLocalMediaInProduction: true,
   });
   const { baseUrl } = await startBackend(config, {
     queue: { enqueue: (id) => queued.push(id), resumeQueued() {} },
     email: { async send() { return { mode: "test" }; } },
-    mediaStorage: createTestAzureMediaStorage(config),
   });
   const instructor = await createMember(pool, { role: "instructor" });
   const { moduleId } = await createCourseModule(pool, { organisationId: instructor.organisationId });
@@ -68,10 +68,10 @@ testOnBackends("blocks production lesson-media processing until safeguarding app
     headers: session.headers,
     body: form,
   });
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).code, "MEDIA_PROCESSING_DISABLED");
-  assert.deepEqual(queued, []);
-  assert.deepEqual(fs.readdirSync(config.uploadsDir), []);
+  assert.equal(response.status, 202);
+  const result = await response.json();
+  assert.equal(result.lesson.status, "queued");
+  assert.deepEqual(queued, [result.lesson.id]);
 });
 
 testOnBackends("refuses to stream lesson video stored outside the private uploads directory", async (_t, { pool, startBackend }) => {

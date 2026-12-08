@@ -176,8 +176,6 @@ export function createApp({
   }
   const app = express();
   const parseUpload = uploadMiddleware(config, mediaStorage);
-  const mediaProcessingEnabled = config.nodeEnv !== "production"
-    || config.childMediaProcessingEnabled === true;
   const requestMetrics = new Map();
   const requireSession = async (request, response) => {
     if (!auth.csrfSafe(request) && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
@@ -308,16 +306,6 @@ export function createApp({
     } catch (error) {
       next(error);
     }
-  };
-  const requireMediaProcessing = (_request, response, next) => {
-    if (!mediaProcessingEnabled) {
-      response.status(503).json({
-        error: "Lesson media processing is disabled by deployment configuration.",
-        code: "MEDIA_PROCESSING_DISABLED",
-      });
-      return;
-    }
-    next();
   };
 
   const liveness = (_request, response) => {
@@ -5396,7 +5384,7 @@ export function createApp({
       }
     });
 
-  app.post("/api/instructor/lessons", requireInstructor, requireMediaProcessing, (request, response, next) => {
+  app.post("/api/instructor/lessons", requireInstructor, (request, response, next) => {
     parseUpload(request, response, async (uploadError) => {
       if (uploadError) {
         const status = uploadError instanceof multer.MulterError && uploadError.code === "LIMIT_FILE_SIZE"
@@ -5772,10 +5760,6 @@ export function createApp({
 
   app.post("/api/instructor/lessons/:id/retry", requireInstructor, async (request, response, next) => {
     try {
-    if (!mediaProcessingEnabled) {
-      response.status(503).json({ error: "Lesson media processing is disabled.", code: "MEDIA_PROCESSING_DISABLED" });
-      return;
-    }
     const lesson = await db.getLesson(request.params.id);
     if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });
@@ -5796,10 +5780,6 @@ export function createApp({
 
   app.post("/api/instructor/lessons/:id/regenerate", requireInstructor, async (request, response, next) => {
     try {
-    if (!mediaProcessingEnabled) {
-      response.status(503).json({ error: "Lesson media processing is disabled.", code: "MEDIA_PROCESSING_DISABLED" });
-      return;
-    }
     const lesson = await db.getLesson(request.params.id);
     if (!lesson || !canTeachLesson(request.auth, lesson)) {
       response.status(404).json({ error: "Lesson not found." });

@@ -846,7 +846,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                   ref={videoRef}
                   controls
                   preload="metadata"
-                  src={offlineVideoUrl || lesson.videoUrl}
+                  src={offlineVideoUrl || lesson.videoUrls?.[language] || lesson.videoUrl}
                   aria-label={`${content.title} video`}
                   onLoadedMetadata={() => {
                     if (pendingSeekRef.current !== null && videoRef.current) {

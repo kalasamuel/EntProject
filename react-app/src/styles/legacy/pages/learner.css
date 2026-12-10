@@ -31,6 +31,7 @@
 @media(max-width:900px){.summary-grid{grid-template-columns:repeat(2,1fr)}.continue-card,.lesson-layout,.profile-grid{grid-template-columns:1fr}.learner-grid{grid-template-columns:repeat(2,1fr)}.continue-art{display:none}.certificate-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.learner-top{display:block}.summary-grid,.learner-grid{grid-template-columns:1fr}.filter-row,.lesson-actions{flex-direction:column}.lesson-content{padding:var(--space-5)}}
 .learner-video-lesson { display:grid; grid-template-columns:minmax(14rem,.7fr) minmax(0,1.8fr); gap:var(--space-5); align-items:start; }
+.learner-video-lesson video::cue { font-size:.78em; }
 .learner-section-menu { position:sticky; top:var(--space-5); max-height:calc(100vh - 2rem); overflow-y:auto; padding:var(--space-5); }
 .learner-section-menu h2 { margin-bottom:var(--space-4); font-size:1.2rem; }
 .learner-section-menu__list { display:grid; gap:var(--space-2); }

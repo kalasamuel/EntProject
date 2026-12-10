@@ -97,7 +97,7 @@ course content seeded, then walks through the roles in the browser: a platform
 admin publishes a lesson, an organisation signs up and invites an instructor,
 the instructor creates a class and assigns the lesson, and a student opens it
 and takes its quiz. Set `PLAYWRIGHT_CHROMIUM_PATH` to use a Chromium that is
-already installed.
+already installed
 
 ## Project documentation
 

@@ -120,6 +120,12 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
       const { session, lesson } = opened;
       const { best, attempts } = await quizAttempts.summary(lesson.id, session.user_id);
       const { previousLesson, nextLesson } = await neighbours(session, lesson);
+      const videoRows = await db.pool.query(`
+        SELECT language,storage_key FROM lesson_media
+        WHERE lesson_id=$1 AND role='video' AND approved_at IS NOT NULL
+        ORDER BY language
+      `, [lesson.id]);
+      const videoUrls = Object.fromEntries(videoRows.rows.map((row) => [row.language, row.storage_key]));
       const version = await db.pool.query(
         "SELECT version FROM lesson_versions WHERE id=$1",
         [lesson.published_lesson_version_id],
@@ -133,8 +139,11 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
           content: hideQuizAnswers(lesson.content),
           transcript: lesson.transcript,
           subtitles: lesson.subtitles,
+          videoUrls,
           contentVersion: String(version.rows[0]?.version || "0"),
-          videoUrl: lesson.video_storage_key || lesson.video_path ? `/api/learner/lessons/${lesson.id}/video` : null,
+          videoUrl: lesson.video_storage_key || lesson.video_path
+            ? `/api/learner/lessons/${lesson.id}/video`
+            : videoUrls.en || Object.values(videoUrls)[0] || null,
           quiz: { bestScore: best, attemptCount: attempts.length },
           previousLesson,
           nextLesson,

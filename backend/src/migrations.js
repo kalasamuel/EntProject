@@ -29,7 +29,10 @@ export async function runMigrations(pool) {
     .sort((a, b) => a.localeCompare(b));
 
   for (const name of names) {
-    const sql = fs.readFileSync(path.join(directory, name), "utf8");
+    // Git may check SQL migrations out with CRLF on Windows while the
+    // production host hashes the same file with LF. Normalize before hashing
+    // so migration checksums stay identical across operating systems.
+    const sql = fs.readFileSync(path.join(directory, name), "utf8").replace(/\r\n/g, "\n");
     const checksum = crypto.createHash("sha256").update(sql).digest("hex");
     const previousChecksum = appliedById.get(name);
     if (previousChecksum) {

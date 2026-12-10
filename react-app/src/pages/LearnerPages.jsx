@@ -509,6 +509,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [offlineMessage, setOfflineMessage] = useState("");
+  const [offlineCopyOutdated, setOfflineCopyOutdated] = useState(false);
   const [completionMessage, setCompletionMessage] = useState("");
   const [offlineVideoUrl, setOfflineVideoUrl] = useState("");
   const [offlineSubtitleUrl, setOfflineSubtitleUrl] = useState("");
@@ -553,6 +554,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
     setLanguage("en");
     setQuizAnswers({});
     setQuizResult(null);
+    setOfflineCopyOutdated(false);
     fetch(`/api/learner/lessons/${encodeURIComponent(lessonId)}`, { credentials: "include" })
       .then(async (response) => {
         const payload = await response.json();
@@ -569,6 +571,15 @@ function PublishedLessonPage({ currentPath, lessonId }) {
           setLesson(payload.lesson);
           setLanguage(initialLanguage);
         }
+        // A copy saved for offline study keeps the version it was saved with,
+        // so tell the learner when the published lesson has changed since.
+        getOfflineLesson(lessonId)
+          .then((saved) => {
+            if (active && saved && String(saved.contentVersion) !== String(payload.lesson.contentVersion || "0")) {
+              setOfflineCopyOutdated(true);
+            }
+          })
+          .catch(() => {});
       })
       .catch((requestError) => {
         getOfflineLesson(lessonId)
@@ -743,6 +754,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
         );
         videoNote = ` Video was not saved because this device is low on storage.`;
       }
+      setOfflineCopyOutdated(false);
       setOfflineMessage(`Lesson package saved for offline study.${videoNote}`);
     } catch (downloadError) {
       setOfflineMessage(downloadError.message || "Lesson package could not be saved for offline use.");
@@ -968,6 +980,14 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                   </button>
                 )}
               </form>
+              {offlineCopyOutdated && (
+                <div className="alert" role="status">
+                  <p>This lesson has been updated since you saved it for offline study.</p>
+                  <button className="btn btn-secondary" type="button" onClick={downloadForOffline}>
+                    Update offline copy
+                  </button>
+                </div>
+              )}
               {offlineMessage && <p role="status">{offlineMessage}</p>}
               {completionMessage && <p role="status">{completionMessage}</p>}
               <div className="lesson-actions">

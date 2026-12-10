@@ -232,6 +232,18 @@ export function createLessonStore(pool) {
             AND ($2::boolean=false OR pj.lesson_version_id=l.published_lesson_version_id)
           ORDER BY gv.created_at DESC LIMIT 1
         )`;
+      // An edited version is saved without a new processing job, so for
+      // learners the transcript and subtitles come from the published
+      // version's job when it has one, otherwise from the newest job.
+      const media = (column) => `(
+          SELECT gv.${column}
+          FROM generation_versions gv
+          JOIN processing_jobs pj ON pj.id = gv.job_id
+          WHERE pj.lesson_id = l.id
+          ORDER BY CASE WHEN $2::boolean=true AND pj.lesson_version_id=l.published_lesson_version_id THEN 0 ELSE 1 END,
+                   gv.created_at DESC
+          LIMIT 1
+        )`;
       const result = await pool.query(`
         SELECT l.*,
                COALESCE(
@@ -251,8 +263,8 @@ export function createLessonStore(pool) {
                ${TARGET_LANGUAGE_COLUMN},
                (SELECT c.title FROM courses c WHERE c.id=l.course_id) AS course_title,
                (SELECT m.title FROM modules m WHERE m.id=l.module_id) AS module_title,
-               ${generation("transcript_json")} AS transcript_json,
-               ${generation("subtitles_json")} AS subtitles_json,
+               ${media("transcript_json")} AS transcript_json,
+               ${media("subtitles_json")} AS subtitles_json,
                (
                  SELECT original_path FROM lesson_media
                  WHERE lesson_id = l.id AND media_type = 'video' ORDER BY created_at ASC LIMIT 1

@@ -27,9 +27,7 @@ The repository provides:
 Docker/Compose must be available on the deployment host.
 The backend image installs Node production dependencies and Python
 `faster-whisper` dependencies in an isolated virtual environment. Video
-processing is enabled by default. Set `CHILD_MEDIA_PROCESSING_ENABLED=false`
-to disable it in any environment. Record institutional safeguarding approval
-before processing learner media; the application does not verify that approval.
+processing is always on in this prototype.
 
 Required Compose environment variables:
 
@@ -90,6 +88,11 @@ Brevo's HTTP API (`EMAIL_DELIVERY_MODE=brevo`).
 3. In Render, choose New, Blueprint, pick this repository and fill in
    `DATABASE_URL`, `BREVO_API_KEY`, `EMAIL_FROM` (the Brevo sender),
    `DEMO_PASSWORD` and, for lesson generation, `GEMINI_API_KEY`.
+
+Render's free plan cannot run Whisper, so the blueprint sets
+`TRANSCRIPTION_PROVIDER=gemini`. Uploaded videos are sent to Gemini for the
+transcript, using the same `GEMINI_API_KEY`, and deleted from Gemini once the
+transcript is back. On a laptop the default is still local Whisper.
 
 Each start runs the migrations, adds the course content and, when
 `DEMO_PASSWORD` is set, the demo accounts. Create the first platform admin

@@ -514,7 +514,9 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   const [offlineVideoUrl, setOfflineVideoUrl] = useState("");
   const [offlineSubtitleUrl, setOfflineSubtitleUrl] = useState("");
   const [offlineAssetUrls, setOfflineAssetUrls] = useState([]);
+  const [captionsEnabled, setCaptionsEnabled] = useState(false);
   const videoRef = useRef(null);
+  const subtitleTrackRef = useRef(null);
   const pendingSeekRef = useRef(null);
 
   useEffect(() => {
@@ -616,6 +618,24 @@ function PublishedLessonPage({ currentPath, lessonId }) {
   const bestScore = quizResult?.bestScore || lesson?.quiz?.bestScore || null;
 
   const hasVideo = Boolean(lesson?.videoUrl);
+  const videoUrlForLanguage = (() => {
+    const urls = lesson?.videoUrls || {};
+    const aliases = {
+      en: ["en", "eng", "english"], eng: ["en", "eng", "english"], english: ["en", "eng", "english"],
+      lg: ["lg", "lug", "luganda"], lug: ["lg", "lug", "luganda"], luganda: ["lg", "lug", "luganda"],
+      ach: ["ach", "acholi", "ac"], acholi: ["ach", "acholi", "ac"],
+      teo: ["teo", "ateso"], ateso: ["teo", "ateso"],
+      nyn: ["nyn", "runyankole", "nyankole"], runyankole: ["nyn", "runyankole", "nyankole"],
+    };
+    const candidates = aliases[language] || [language];
+    for (const key of candidates) if (urls[key]) return urls[key];
+    return urls[language] || lesson?.videoUrl || Object.values(urls)[0] || null;
+  })();
+
+  useEffect(() => {
+    const track = subtitleTrackRef.current?.track;
+    if (track) track.mode = captionsEnabled ? "showing" : "hidden";
+  }, [captionsEnabled, language, lessonId]);
 
   function showSection(index) {
     setActiveSectionIndex(index);
@@ -865,7 +885,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                   ref={videoRef}
                   controls
                   preload="metadata"
-                  src={offlineVideoUrl || lesson.videoUrls?.[language] || lesson.videoUrl}
+                  src={offlineVideoUrl || videoUrlForLanguage}
                   aria-label={`${content.title} video`}
                   onLoadedMetadata={() => {
                     if (pendingSeekRef.current !== null && videoRef.current) {
@@ -877,13 +897,23 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                   style={{ display: "block", maxWidth: "100%", margin: "1.5rem 0" }}
                 >
                   <track
+                    ref={subtitleTrackRef}
                     kind="subtitles"
                     src={offlineSubtitleUrl || `/api/learner/lessons/${encodeURIComponent(lessonId)}/subtitles/${language}.vtt`}
                     srcLang={language}
                     label={lessonLanguageName(language)}
-                    default
                   />
                 </video>
+              )}
+              {hasVideo && (
+                <button
+                  className="btn btn-secondary"
+                  type="button"
+                  aria-pressed={captionsEnabled}
+                  onClick={() => setCaptionsEnabled((enabled) => !enabled)}
+                >
+                  Captions: {captionsEnabled ? "On" : "Off"}
+                </button>
               )}
               {offlineAssetUrls.length > 0 && (
                 <section aria-label="Downloaded lesson resources">
@@ -915,7 +945,12 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                         : "Video timing unavailable"}
                     </p>
                   )}
-                  <p>{section.content}</p>
+                  <h3>Notes</h3>
+                  <ul>
+                    {sectionNoteLines(section, lesson.transcript, language).map((note, noteIndex) => (
+                      <li key={`${noteIndex}-${note}`}>{note}</li>
+                    ))}
+                  </ul>
                 </section>
               ))}
               <h2>Key points</h2>
@@ -1022,6 +1057,47 @@ function PublishedLessonPage({ currentPath, lessonId }) {
       </main>
     </LearnerLayout>
   );
+}
+
+function sectionNoteLines(section, transcript, language) {
+  const languageAliases = {
+    en: ["en", "eng", "english"], eng: ["en", "eng", "english"], english: ["en", "eng", "english"],
+    lg: ["lg", "lug", "luganda"], lug: ["lg", "lug", "luganda"], luganda: ["lg", "lug", "luganda"],
+    ach: ["ach", "acholi", "ac"], acholi: ["ach", "acholi", "ac"],
+    teo: ["teo", "ateso"], ateso: ["teo", "ateso"], nyn: ["nyn", "runyankole", "nyankole"],
+    runyankole: ["nyn", "runyankole", "nyankole"],
+  };
+  const transcriptForLanguage = transcript?.[language]
+    || (languageAliases[language] || []).map((key) => transcript?.[key]).find(Boolean);
+  const timedSegments = Array.isArray(transcriptForLanguage)
+    ? transcriptForLanguage.filter((segment) => Number.isFinite(section.startTime)
+      && Number.isFinite(section.endTime)
+      && Number(segment.end) > section.startTime
+      && Number(segment.start) < section.endTime)
+    : [];
+  const source = timedSegments.length
+    ? timedSegments.map((segment) => segment.text).join(" ")
+    : (section.notes || section.content || "");
+  const transcriptLines = timedSegments.flatMap((segment) => segment.text.match(/[^.!?]+[.!?]?/g) || []);
+  const lines = (transcriptLines.length ? transcriptLines : (String(source).match(/[^.!?]+[.!?]?/g) || []))
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line.length > 24);
+  if (!lines.length) return ["Review this section before moving on."];
+
+  // Produce short, section-specific revision notes from the timed transcript:
+  // prefer sentences carrying repeated topic words, then restore video order.
+  const frequencies = new Map();
+  for (const word of String(source).toLocaleLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []) {
+    frequencies.set(word, (frequencies.get(word) || 0) + 1);
+  }
+  const ranked = lines.map((line, index) => {
+    const words = line.toLocaleLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || [];
+    const score = words.reduce((sum, word) => sum + (frequencies.get(word) || 0), 0)
+      / Math.sqrt(Math.max(words.length, 1));
+    return { line, index, score };
+  });
+  return ranked.sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, 3).sort((a, b) => a.index - b.index).map(({ line }) => line);
 }
 
 function formatLessonTime(seconds) {
@@ -1440,8 +1516,8 @@ export function CertificatesPage({ currentPath }) {
           {certificates.map((certificate)=>(
           <article className="card certificate-card" key={certificate.id}>
             <span className="eyebrow">{certificate.achievement_type==="completion"?"Completion certificate":"Assessed competency"}</span>
-            <h2>{certificate.course_title||"EdTech Learning Programme"}</h2>
-            <p>{certificate.issuer_name||"EdTech"}</p>
+            <h2>{certificate.course_title||"YigaTech Learning Programme"}</h2>
+            <p>{certificate.issuer_name||"YigaTech"}</p>
             <p>Issued {new Date(certificate.issued_at).toLocaleDateString("en-UG")} · ID: {certificate.certificate_number||certificate.id}</p>
             <span className="tag">{certificate.status==="valid"?"Valid":"Revoked"}</span>
             <div className="certificate-actions">
@@ -1501,7 +1577,7 @@ export function CertificatesPage({ currentPath }) {
           >
             <i className="fas fa-times" aria-hidden="true" />
           </button>
-          <span className="eyebrow">EdTech</span>
+          <span className="eyebrow">YigaTech</span>
           <h2>{selectedCertificate?.achievement_type==="completion"
             ? "Certificate of Completion"
             : "Certificate of Assessed Competency"}</h2>
@@ -1511,9 +1587,9 @@ export function CertificatesPage({ currentPath }) {
             {selectedCertificate?.achievement_type==="completion"
               ? "completed"
               : "demonstrated assessed competency in"}{" "}
-            <strong>{selectedCertificate?.course_title || "EdTech Learning Programme"}</strong>.
+            <strong>{selectedCertificate?.course_title || "YigaTech Learning Programme"}</strong>.
           </p>
-          <p>Issued by {selectedCertificate?.issuer_name || "EdTech"} · {selectedCertificate?.issued_at ? new Date(selectedCertificate.issued_at).toLocaleDateString("en-UG") : ""}</p>
+          <p>Issued by {selectedCertificate?.issuer_name || "YigaTech"} · {selectedCertificate?.issued_at ? new Date(selectedCertificate.issued_at).toLocaleDateString("en-UG") : ""}</p>
           <p>Certificate ID: {selectedCertificate?.certificate_number || selectedCertificate?.id}</p>
           {selectedCertificate?.verification_code && (
             <a

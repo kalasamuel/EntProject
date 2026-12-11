@@ -53,9 +53,9 @@ function SiteLogo({ landing = false }) {
     <Link
       className="logo"
       to="/"
-      aria-label={landing ? "EdTech home" : undefined}
+      aria-label={landing ? "YigaTech home" : undefined}
     >
-      EdTech
+      YigaTech
     </Link>
   );
 }

@@ -166,10 +166,10 @@ function LandingVideoModal({ open, onClose, returnFocusRef }) {
           >
             <i className="fas fa-times" aria-hidden="true" />
           </button>
-          <span className="eyebrow">Welcome to EdTech</span>
+          <span className="eyebrow">Welcome to YigaTech</span>
           <h2 id="video-title">Learning that speaks your language.</h2>
           <p>
-            EdTech combines short lessons, practical activities and bilingual
+            YigaTech combines short lessons, practical activities and bilingual
             support so learners can build everyday digital confidence.
           </p>
           <Link className="btn btn-primary" to="/pages/public/courses.html">
@@ -279,7 +279,7 @@ export function LandingPage() {
                 className="video-thumbnail"
                 type="button"
                 data-video-open
-                aria-label="Open a EdTech introduction"
+                aria-label="Open a YigaTech introduction"
                 onClick={() => setVideoOpen(true)}
               >
                 <img
@@ -480,7 +480,7 @@ export function LandingPage() {
       <footer className="site-footer">
         <div className="footer-inner">
           <Link className="logo" to="/">
-            EdTech
+            YigaTech
           </Link>
           <p>Digital skills made local.</p>
           <div className="footer-links">
@@ -921,7 +921,7 @@ export function OrganisationsPage({ currentPath }) {
       </section>
       <section className="section">
         <SectionHeading eyebrow="Designed for your context">
-          Who can use EdTech?
+          Who can use YigaTech?
         </SectionHeading>
         <div className="segment-grid">
           {segments.map(([title, description, tone]) => (
@@ -975,7 +975,7 @@ export function AboutPage({ currentPath }) {
             <span className="text-orange">Opportunity.</span>
           </h1>
           <p className="lead">
-            EdTech helps people build practical digital confidence through
+            YigaTech helps people build practical digital confidence through
             short lessons and local-language support.
           </p>
           <Link className="btn btn-primary" to="/pages/public/courses.html">
@@ -1118,7 +1118,7 @@ export function ContactPage({ currentPath }) {
             Let’s start a <span className="text-purple">conversation.</span>
           </h1>
           <p className="lead">
-            Have a question about learning, programmes or bringing EdTech to
+            Have a question about learning, programmes or bringing YigaTech to
             your organisation? Send a demo enquiry using the form.
           </p>
           <div className="card card-yellow">

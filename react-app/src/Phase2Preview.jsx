@@ -31,7 +31,7 @@ const pageVariants = [
     match: (path) => path === "/" || path === "/index.html",
     kind: "landing",
     bodyClass: "landing-page",
-    title: "EdTech - Digital Skills in Local Languages",
+    title: "YigaTech - Digital Skills in Local Languages",
     heading: "Digital Skills Made Local",
     caveat: true,
   },
@@ -39,7 +39,7 @@ const pageVariants = [
     match: (path) => path.startsWith("/pages/public/"),
     kind: "public",
     bodyClass: "public-page",
-    title: "Courses - EdTech",
+    title: "Courses - YigaTech",
     heading: "Explore Your Learning Path",
     caveat: true,
   },
@@ -47,7 +47,7 @@ const pageVariants = [
     match: (path) => path.startsWith("/pages/auth/"),
     kind: "auth",
     bodyClass: "auth-page",
-    title: "Login - EdTech",
+    title: "Login - YigaTech",
     heading: "Welcome Back",
     caveat: true,
   },
@@ -55,7 +55,7 @@ const pageVariants = [
     match: (path) => path.startsWith("/pages/learner/"),
     kind: "learner",
     bodyClass: "learner-page",
-    title: "Learner Dashboard - EdTech",
+    title: "Learner Dashboard - YigaTech",
     heading: "Your learning journey",
     caveat: true,
   },
@@ -63,7 +63,7 @@ const pageVariants = [
     match: (path) => path.startsWith("/pages/instructor/"),
     kind: "instructor",
     bodyClass: "instructor-page",
-    title: "Instructor Dashboard - EdTech",
+    title: "Instructor Dashboard - YigaTech",
     heading: "Your teaching space",
     caveat: false,
   },
@@ -71,7 +71,7 @@ const pageVariants = [
     match: (path) => path.startsWith("/pages/organisation/"),
     kind: "organisation",
     bodyClass: "organisation-page",
-    title: "Organisation Overview - EdTech",
+    title: "Organisation Overview - YigaTech",
     heading: "Programme overview",
     caveat: false,
   },
@@ -79,7 +79,7 @@ const pageVariants = [
     match: (path) => path.startsWith("/pages/admin/"),
     kind: "admin",
     bodyClass: "admin-page",
-    title: "Platform Overview - EdTech",
+    title: "Platform Overview - YigaTech",
     heading: "Platform overview",
     caveat: false,
   },
@@ -259,7 +259,7 @@ export default function Phase2Preview({ currentPath, variant }) {
           <h1>{variant.heading}</h1>
           <p>
             This representative {variant.kind} screen demonstrates shared
-            React components and the original EdTech styling. Page-specific
+            React components and the original YigaTech styling. Page-specific
             content remains unchanged until its migration phase.
           </p>
         </div>

@@ -104,192 +104,192 @@ const sourceRoutes = [
 const migratedPages = {
   "/pages/public/courses.html": {
     Page: CoursesPage,
-    title: "Courses - EdTech",
+    title: "Courses - YigaTech",
     bodyClass: "public-page",
   },
   "/pages/public/course-detail.html": {
     Page: CourseDetailPage,
-    title: "Course details - EdTech",
+    title: "Course details - YigaTech",
     bodyClass: "public-page",
   },
   "/pages/public/organisations.html": {
     Page: OrganisationsPage,
-    title: "For Organisations - EdTech",
+    title: "For Organisations - YigaTech",
     bodyClass: "public-page",
   },
   "/pages/public/about.html": {
     Page: AboutPage,
-    title: "About EdTech",
+    title: "About YigaTech",
     bodyClass: "public-page",
   },
   "/pages/public/contact.html": {
     Page: ContactPage,
-    title: "Contact EdTech",
+    title: "Contact YigaTech",
     bodyClass: "public-page",
   },
   "/pages/auth/login.html": {
     Page: LoginPage,
-    title: "Login - EdTech",
+    title: "Login - YigaTech",
     bodyClass: "auth-page",
   },
   "/pages/auth/register.html": {
     Page: RegisterPage,
-    title: "Join EdTech",
+    title: "Join YigaTech",
     bodyClass: "auth-page",
   },
   "/pages/auth/forgot-password.html": {
     Page: ForgotPasswordPage,
-    title: "Forgot Password - EdTech",
+    title: "Forgot Password - YigaTech",
     bodyClass: "auth-page",
   },
   "/pages/auth/reset-password.html": {
     Page: ResetPasswordPage,
-    title: "Reset Password - EdTech",
+    title: "Reset Password - YigaTech",
     bodyClass: "auth-page",
   },
   "/pages/auth/verify-email.html": {
     Page: VerifyEmailPage,
-    title: "Verify Email - EdTech",
+    title: "Verify Email - YigaTech",
     bodyClass: "auth-page",
   },
   "/pages/learner/dashboard.html": {
     Page: DashboardPage,
-    title: "Learner Dashboard - EdTech",
+    title: "Learner Dashboard - YigaTech",
     bodyClass: "learner-page",
   },
   "/pages/learner/my-learning.html": {
     Page: MyLearningPage,
-    title: "My Learning - EdTech",
+    title: "My Learning - YigaTech",
     bodyClass: "learner-page",
   },
   "/pages/learner/lesson.html": {
     Page: LessonPage,
-    title: "Lesson - EdTech",
+    title: "Lesson - YigaTech",
     bodyClass: "learner-page",
   },
   "/pages/learner/assessment.html": {
     Page: AssessmentPage,
-    title: "Assessment - EdTech",
+    title: "Assessment - YigaTech",
     bodyClass: "learner-page",
   },
   "/pages/learner/progress.html": {
     Page: ProgressPage,
-    title: "Progress - EdTech",
+    title: "Progress - YigaTech",
     bodyClass: "learner-page",
   },
   "/pages/learner/certificates.html": {
     Page: CertificatesPage,
-    title: "Certificates - EdTech",
+    title: "Certificates - YigaTech",
     bodyClass: "learner-page",
   },
   "/pages/learner/profile.html": {
     Page: ProfilePage,
-    title: "Profile - EdTech",
+    title: "Profile - YigaTech",
     bodyClass: "learner-page",
   },
   "/pages/instructor/dashboard.html": {
     Page: InstructorDashboardPage,
-    title: "Instructor Dashboard - EdTech",
+    title: "Instructor Dashboard - YigaTech",
     bodyClass: "instructor-page",
   },
   "/pages/instructor/classes.html": {
     Page: ClassesPage,
-    title: "My Classes - EdTech",
+    title: "My Classes - YigaTech",
     bodyClass: "instructor-page",
   },
   "/pages/instructor/class-detail.html": {
     Page: ClassDetailPage,
-    title: "Class Detail - EdTech",
+    title: "Class Detail - YigaTech",
     bodyClass: "instructor-page",
   },
   "/pages/instructor/learner-detail.html": {
     Page: LearnerDetailPage,
-    title: "Learner Detail - EdTech",
+    title: "Learner Detail - YigaTech",
     bodyClass: "instructor-page",
   },
   "/pages/instructor/practical-work.html": {
     Page: PracticalWorkPage,
-    title: "Practical Work - EdTech",
+    title: "Practical Work - YigaTech",
     bodyClass: "instructor-page",
   },
   "/pages/instructor/reports.html": {
     Page: ReportsPage,
-    title: "Teaching Reports - EdTech",
+    title: "Teaching Reports - YigaTech",
     bodyClass: "instructor-page",
   },
   "/pages/organisation/dashboard.html": {
     Page: OrganisationDashboardPage,
-    title: "Organisation Overview - EdTech",
+    title: "Organisation Overview - YigaTech",
     bodyClass: "organisation-page",
   },
   "/pages/organisation/programmes.html": {
     Page: ProgrammesPage,
-    title: "Training Programmes - EdTech",
+    title: "Training Programmes - YigaTech",
     bodyClass: "organisation-page",
   },
   "/pages/organisation/cohort-detail.html": {
     Page: CohortDetailPage,
-    title: "Cohort Detail - EdTech",
+    title: "Cohort Detail - YigaTech",
     bodyClass: "organisation-page",
   },
   "/pages/organisation/learners.html": {
     Page: LearnersPage,
-    title: "Manage Learners - EdTech",
+    title: "Manage Learners - YigaTech",
     bodyClass: "organisation-page",
   },
   "/pages/organisation/reports.html": {
     Page: OrganisationReportsPage,
-    title: "Programme Performance - EdTech",
+    title: "Programme Performance - YigaTech",
     bodyClass: "organisation-page",
   },
   "/pages/organisation/certificates.html": {
     Page: OrganisationCertificatesPage,
-    title: "Certificates and Achievements - EdTech",
+    title: "Certificates and Achievements - YigaTech",
     bodyClass: "organisation-page",
   },
   "/pages/organisation/settings.html": {
     Page: SettingsPage,
-    title: "Organisation Settings - EdTech",
+    title: "Organisation Settings - YigaTech",
     bodyClass: "organisation-page",
   },
   "/pages/admin/dashboard.html": {
     Page: AdminDashboardPage,
-    title: "Platform Overview - EdTech",
+    title: "Platform Overview - YigaTech",
     bodyClass: "admin-page",
   },
   "/pages/admin/organisations.html": {
     Page: AdminOrganisationsPage,
-    title: "Organisations - EdTech",
+    title: "Organisations - YigaTech",
     bodyClass: "admin-page",
   },
   "/pages/admin/users.html": {
     Page: UsersPage,
-    title: "User Management - EdTech",
+    title: "User Management - YigaTech",
     bodyClass: "admin-page",
   },
   "/pages/admin/content-library.html": {
     Page: ContentLibraryPage,
-    title: "Learning Content - EdTech",
+    title: "Learning Content - YigaTech",
     bodyClass: "admin-page",
   },
   "/pages/admin/lesson-editor.html": {
     Page: LessonEditorPage,
-    title: "Lesson Editor - EdTech",
+    title: "Lesson Editor - YigaTech",
     bodyClass: "admin-page",
   },
   "/pages/admin/translations.html": {
     Page: TranslationsPage,
-    title: "Translation Management - EdTech",
+    title: "Translation Management - YigaTech",
     bodyClass: "admin-page",
   },
   "/pages/admin/certificates.html": {
     Page: AdminCertificatesPage,
-    title: "Certificate Registry - EdTech",
+    title: "Certificate Registry - YigaTech",
     bodyClass: "admin-page",
   },
   "/pages/admin/subscriptions.html": {
     Page: SubscriptionsPage,
-    title: "Subscriptions - EdTech",
+    title: "Subscriptions - YigaTech",
     bodyClass: "admin-page",
   },
 };
@@ -317,13 +317,13 @@ function CertificateVerificationPage() {
   return (
     <main className="page-main" style={{minHeight:"60vh",padding:"var(--space-8)"}}>
       <section className="card" style={{maxWidth:"680px",margin:"0 auto"}}>
-        <span className="eyebrow">EdTech certificate verification</span>
+        <span className="eyebrow">YigaTech certificate verification</span>
         <h1>Credential status</h1>
         {error && <p role="alert">{error}</p>}
         {result && (
           <div>
             <h2>{result.status==="valid"?"Valid certificate":"Revoked certificate"}</h2>
-            <p><strong>Issuer:</strong> {result.issuer||"EdTech"}</p>
+            <p><strong>Issuer:</strong> {result.issuer||"YigaTech"}</p>
             <p><strong>Course:</strong> {result.course||"Learning programme"}</p>
             <p><strong>Achievement:</strong> {result.achievementType==="completion"?"Certificate of completion":"Certificate of assessed competency"}</p>
             <p><strong>Issued:</strong> {new Date(result.issuedAt).toLocaleDateString("en-UG")}</p>
@@ -347,7 +347,7 @@ function FoundationPage() {
     document.body.className =
       migratedPage?.bodyClass ?? (isLanding ? "landing-page" : variant.bodyClass);
     const title = isLanding
-      ? "EdTech - Digital Skills in Local Languages"
+      ? "YigaTech - Digital Skills in Local Languages"
       : migratedPage
         ? migratedPage.title
         : variant.title;

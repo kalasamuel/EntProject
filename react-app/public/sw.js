@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "edtech-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
 const APP_SHELL = ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon.svg"];
 
 async function precacheShell() {
@@ -37,6 +37,11 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Let the browser fetch lesson streams directly. Media requests use Range
+  // headers and may redirect to object storage; the generic API fallback below
+  // can turn a failed redirected fetch into a misleading synthetic 503.
+  if (/^\/api\/learner\/lessons\/[^/]+\/video$/.test(url.pathname)) return;
 
   if (url.pathname.startsWith("/api/")) {
     event.respondWith(fetch(request).catch(() => new Response(

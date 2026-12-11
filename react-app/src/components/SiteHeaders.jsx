@@ -14,8 +14,7 @@ const publicLinks = [
 
 const learnerLinks = [
   ["Dashboard", "/pages/learner/dashboard.html"],
-  ["My Learning", "/pages/learner/my-learning.html"],
-  ["Courses", "/pages/public/courses.html"],
+  ["Courses", "/pages/learner/my-learning.html"],
   ["Assessments", "/pages/learner/assessment.html"],
   ["Progress", "/pages/learner/progress.html"],
   ["Certificates", "/pages/learner/certificates.html"],

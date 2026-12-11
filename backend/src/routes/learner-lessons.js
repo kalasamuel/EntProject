@@ -3,6 +3,25 @@ import { canOpenLesson, hideQuizAnswers, scoreQuiz } from "../learner-lessons.js
 import { SUNBIRD_TARGET_LANGUAGES } from "../providers/sunbird-translate.js";
 import { createSessionGuard, handleRouteError, httpError } from "./access.js";
 
+const LUGANDA_COMPUTER_VIDEO_FILES = Object.freeze({
+  "fc61a3e1-03a9-43d0-989f-361178e2f299": "Computer-01_Wasswa_Luganda_DRAFT.mp4",
+  "15e63ba8-dff9-4fc7-9841-4dbe9b579cf7": "Computer-02_Wasswa_Luganda_DRAFT.mp4",
+  "2364a517-7777-41d6-aa51-c320ee7c471f": "Computer-03_Wasswa_Luganda_DRAFT.mp4",
+  "8ba56f4f-7470-42f4-bbc7-6dafb3c08f82": "Computer-04_Wasswa_Luganda_DRAFT.mp4",
+  "c930a2ad-67d7-40a8-858e-e4c7b3e435f5": "Computer-05_Wasswa_Luganda_DRAFT.mp4",
+  "895f09e0-7d3b-4511-aa56-e232273297d8": "Computer-06_Wasswa_Luganda_DRAFT.mp4",
+  "fc6fa80a-4aa7-4fdb-8a65-c3808ae9876b": "Computer-07_Wasswa_Luganda_DRAFT.mp4",
+  "27c873d3-8550-4fbd-956d-0eb2453a9bd0": "Computer-08_Wasswa_Luganda_DRAFT.mp4",
+  "d211ca3e-5e58-496b-936e-f26fb2906b24": "Computer-09_Wasswa_Luganda_DRAFT.mp4",
+});
+const LUGANDA_COMPUTER_VIDEO_BASE_URL =
+  "https://pub-735aa787016c48c6ae2320879efeac28.r2.dev/r2-video-upload/computer%20fundamentals/";
+
+function lugandaComputerVideoUrl(lessonId) {
+  const filename = LUGANDA_COMPUTER_VIDEO_FILES[lessonId];
+  return filename ? `${LUGANDA_COMPUTER_VIDEO_BASE_URL}${encodeURIComponent(filename)}` : null;
+}
+
 function pipeMedia(stream, response, next) {
   stream.once("error", (error) => {
     if (response.headersSent) response.destroy(error);
@@ -132,6 +151,9 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
         row.language,
         `/api/learner/lessons/${encodeURIComponent(lesson.id)}/video?language=${encodeURIComponent(row.language)}`,
       ]));
+      if (lugandaComputerVideoUrl(lesson.id)) {
+        videoUrls.lg = `/api/learner/lessons/${encodeURIComponent(lesson.id)}/video?language=lg`;
+      }
       const version = await db.pool.query(
         "SELECT version FROM lesson_versions WHERE id=$1",
         [lesson.published_lesson_version_id],
@@ -218,7 +240,9 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
           WHERE lesson_id=$1 AND role='video' AND language=$2 AND approved_at IS NOT NULL
           LIMIT 1
         `, [opened.lesson.id, language]);
-        videoKey = media.rows[0]?.storage_key || null;
+        videoKey = language === "lg"
+          ? lugandaComputerVideoUrl(opened.lesson.id) || media.rows[0]?.storage_key || null
+          : media.rows[0]?.storage_key || null;
       }
       if (!videoKey) {
         response.status(404).json({ error: "Published lesson media not found." });

@@ -14,7 +14,7 @@ const SITE_HEADERS = {
     + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
     + "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; "
     + "img-src 'self' data: https://images.unsplash.com; connect-src 'self'; "
-    + "media-src 'self' blob: https://*.blob.core.windows.net;",
+    + "media-src 'self' blob: https://*.blob.core.windows.net https://pub-735aa787016c48c6ae2320879efeac28.r2.dev;",
 };
 
 export function createStaticSite(distDir) {

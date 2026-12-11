@@ -562,10 +562,15 @@ function PublishedLessonPage({ currentPath, lessonId }) {
           throw new Error(payload.error || `Could not load lesson (${response.status}).`);
         }
         const contentLanguages = Object.keys(payload.lesson?.content || {});
-        if (!payload.lesson?.content?.en || !contentLanguages.some((code) => code !== "en")) {
-          throw new Error("This lesson does not have complete English and selected-language content.");
+        const initialLanguage = contentLanguages.includes("en") ? "en" : contentLanguages[0];
+        const initialContent = payload.lesson?.content?.[initialLanguage];
+        if (!initialLanguage || !Array.isArray(initialContent?.sections) || !Array.isArray(initialContent?.quiz)) {
+          throw new Error("This lesson does not have complete content in an available language.");
         }
-        if (active) setLesson(payload.lesson);
+        if (active) {
+          setLesson(payload.lesson);
+          setLanguage(initialLanguage);
+        }
         // A copy saved for offline study keeps the version it was saved with,
         // so tell the learner when the published lesson has changed since.
         getOfflineLesson(lessonId)
@@ -602,7 +607,9 @@ function PublishedLessonPage({ currentPath, lessonId }) {
     };
   }, [lessonId]);
 
-  const content = lesson?.content?.[language] || lesson?.content?.en;
+  const content = lesson?.content?.[language]
+    || lesson?.content?.en
+    || lesson?.content?.[Object.keys(lesson?.content || {})[0]];
   const answeredCount = content?.quiz?.filter((_, index) =>
     quizAnswers[index] !== undefined,
   ).length ?? 0;
@@ -858,7 +865,7 @@ function PublishedLessonPage({ currentPath, lessonId }) {
                   ref={videoRef}
                   controls
                   preload="metadata"
-                  src={offlineVideoUrl || lesson.videoUrl}
+                  src={offlineVideoUrl || lesson.videoUrls?.[language] || lesson.videoUrl}
                   aria-label={`${content.title} video`}
                   onLoadedMetadata={() => {
                     if (pendingSeekRef.current !== null && videoRef.current) {

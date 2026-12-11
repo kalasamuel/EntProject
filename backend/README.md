@@ -33,9 +33,10 @@ server to the internet or use real learner personal data.
 ## Database
 
 `npm run dev` uses the SQLite file at `DATA_DIR/edtech.sqlite`, even when
-`DATABASE_URL` is set in `.env`. `npm start` uses PostgreSQL when
-`DATABASE_URL` is set, and SQLite when it is empty. Both databases run the
-same API and features.
+`DATABASE_URL` is set in `.env`. Use `npm run dev:neon` to load `.env` and run
+the local backend against the PostgreSQL database named by `DATABASE_URL`.
+`npm start` also uses PostgreSQL when `DATABASE_URL` is set, and SQLite when
+it is empty. Both databases run the same API and features.
 
 Migrations run automatically when the server starts. The PostgreSQL files are
 in `migrations/` and the SQLite versions with the same names are in
@@ -46,8 +47,8 @@ runs the PostgreSQL migrations without starting the server.
 ## Setup
 
 1. Copy `.env.example` to `.env`.
-2. Set `DATABASE_URL` for PostgreSQL when using `npm start`. `npm run dev`
-   uses SQLite for local testing.
+2. Set `DATABASE_URL` for PostgreSQL when using `npm start` or `npm run dev:neon`.
+   `npm run dev` uses SQLite for local testing.
 3. Set `GEMINI_API_KEY` for lesson generation. Optionally set `GEMINI_MODEL`
    to select a Gemini model (the default is `gemini-3.5-flash-lite`). Luganda
    translation uses Gemini; set `SUNBIRD_AI_TRANSLATION` to enable Sunbird for

@@ -152,7 +152,7 @@ export function LoginPage() {
           </p>
         </section>
         <aside className="auth-support">
-          <span className="eyebrow">EdTech</span>
+          <span className="eyebrow">YigaTech</span>
           <h2>Learn in a way that feels close to home.</h2>
           <p>Short lessons, practical activities and English and Luganda support.</p>
           <ul>
@@ -228,7 +228,7 @@ function JoinPage() {
     <AuthLayout>
       <main className="page-main">
         <div className="section-heading">
-          <span className="eyebrow">Join EdTech</span>
+          <span className="eyebrow">Join YigaTech</span>
           <h1>Choose your path</h1>
           <p>
             Start learning as an individual, or set up your organisation and

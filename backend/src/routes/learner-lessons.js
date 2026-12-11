@@ -125,7 +125,13 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
         WHERE lesson_id=$1 AND role='video' AND approved_at IS NOT NULL
         ORDER BY language
       `, [lesson.id]);
-      const videoUrls = Object.fromEntries(videoRows.rows.map((row) => [row.language, row.storage_key]));
+      // Resolve every approved language track through this authenticated route. It
+      // can stream private app media or redirect public R2 URLs, and gives the
+      // browser a stable same-origin URL on hosted deployments.
+      const videoUrls = Object.fromEntries(videoRows.rows.map((row) => [
+        row.language,
+        `/api/learner/lessons/${encodeURIComponent(lesson.id)}/video?language=${encodeURIComponent(row.language)}`,
+      ]));
       const version = await db.pool.query(
         "SELECT version FROM lesson_versions WHERE id=$1",
         [lesson.published_lesson_version_id],
@@ -204,9 +210,22 @@ export function registerLearnerLessonRoutes(app, { db, auth, quizAttempts, media
     try {
       const opened = await openLesson(request, response);
       if (!opened) return;
-      const videoKey = opened.lesson.video_path || opened.lesson.video_storage_key;
+      const language = typeof request.query.language === "string" ? request.query.language : null;
+      let videoKey = opened.lesson.video_path || opened.lesson.video_storage_key;
+      if (language) {
+        const media = await db.pool.query(`
+          SELECT storage_key FROM lesson_media
+          WHERE lesson_id=$1 AND role='video' AND language=$2 AND approved_at IS NOT NULL
+          LIMIT 1
+        `, [opened.lesson.id, language]);
+        videoKey = media.rows[0]?.storage_key || null;
+      }
       if (!videoKey) {
         response.status(404).json({ error: "Published lesson media not found." });
+        return;
+      }
+      if (typeof videoKey === "string" && /^https:\/\//i.test(videoKey)) {
+        response.redirect(302, videoKey);
         return;
       }
       if (request.query.signed === "1" && opened.lesson.video_storage_key) {
